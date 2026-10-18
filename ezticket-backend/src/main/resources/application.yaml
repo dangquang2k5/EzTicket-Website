@@ -47,7 +47,21 @@ spring:
       host: localhost
       port: 6379
 
-# --- CẤU HÌNH JWT & BẢO MẬT (SCRUM-19: secret qua bien moi truong) ---
+  # --- SCRUM-28: MAIL (toàn bộ qua biến môi trường, không secret trong repo) ---
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+# --- /SCRUM-28 ---
+
+# --- CẤU HÌNH JWT & BẢO MẬT (SCRUM-19: secret qua biến môi trường) ---
 jwt:
   secret: ${JWT_SECRET}
   access-token-expiration: 900000
@@ -61,6 +75,11 @@ app:
     admin-email: ${ADMIN_EMAIL:admin@ezticket.local}
     admin-password: ${ADMIN_PASSWORD:Admin12345}
     admin-name: ${ADMIN_NAME:EzTicket Admin}
+
+  # --- SCRUM-28: MAIL FROM ---
+  mail:
+    from: ${MAIL_FROM:no-reply@ezticket.vn}
+  # --- /SCRUM-28 ---
 
 # --- SCRUM-27: QR + PDF vé điện tử (background worker) ---
 ticket:

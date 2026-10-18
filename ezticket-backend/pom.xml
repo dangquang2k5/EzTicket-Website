@@ -118,6 +118,16 @@
 			<version>3.5.3</version>
 		</dependency>
 		<!-- /SCRUM-27 -->
+		<!-- SCRUM-28 -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-mail</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-thymeleaf</artifactId>
+		</dependency>
+		<!-- /SCRUM-28 -->
 
 	</dependencies>
 
