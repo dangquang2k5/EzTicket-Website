@@ -27,7 +27,7 @@ export interface MockEvent {
   city: "Hà Nội" | "TP. Hồ Chí Minh" | "Đà Nẵng" | "Cần Thơ";
   startTime: string; // ISO date string
   endTime: string;
-  status: "OPEN" | "SOLD_OUT" | "CLOSED" | "ENDED";
+  status: "OPEN" | "SOLD_OUT" | "CLOSED" | "ENDED" | "DRAFT";
   minPrice: number;
   maxPrice: number;
   ticketTypes: MockTicketType[];

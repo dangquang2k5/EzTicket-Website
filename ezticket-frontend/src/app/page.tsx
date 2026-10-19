@@ -478,41 +478,47 @@ export default function Home() {
                 <Layers className="h-4 w-4" /> Kế hoạch triển khai Frontend 5 Scrum
               </div>
               <h3 className="mt-1 text-xl font-bold">
-                SCRUM-25: Đã hoàn thiện Chọn nhiều hạng vé, Form người nhận & Đếm ngược 10 phút!
+                SCRUM-26: Đã hoàn thiện Admin CRUD Sự kiện, Cấu hình linh hoạt Hạng vé & Quản lý Đơn hàng!
               </h3>
               <p className="mt-1 text-sm text-muted-foreground">
-                Hỗ trợ chọn đồng thời nhiều loại vé (VIP + Standard), đồng hồ đếm ngược giữ chỗ 10:00 chính xác, cảnh báo và tự động hủy phiên giao dịch khi hết giờ.
+                Toàn bộ 3 tiêu chuẩn nghiệm thu của SCRUM-26 đã sẵn sàng: Tạo/sửa sự kiện có upload ảnh bìa & lịch bắt đầu/kết thúc; Cấu hình nhiều hạng vé linh hoạt (tên, giá bán, tổng quota); Màn hình quản lý đơn hàng & trạng thái thanh toán người mua.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Link
-                  href="/booking/symphony-of-the-future-2026"
+                  href="/admin/events"
                   className={buttonVariants({ size: "sm" })}
                 >
-                  Thử nghiệm Luồng Đặt vé & Đếm ngược
+                  Admin: CRUD Sự kiện
+                </Link>
+                <Link
+                  href="/admin/tickets"
+                  className={buttonVariants({ size: "sm", variant: "outline" })}
+                >
+                  Admin: Cấu hình Hạng vé
+                </Link>
+                <Link
+                  href="/admin/orders"
+                  className={buttonVariants({ size: "sm", variant: "outline" })}
+                >
+                  Admin: Quản lý Đơn hàng
                 </Link>
                 <Link
                   href="/events"
                   className={buttonVariants({ size: "sm", variant: "outline" })}
                 >
-                  Khám phá Sự kiện
+                  Trang Sự kiện Client
                 </Link>
                 <Link
-                  href="/login"
+                  href="/booking/symphony-of-the-future-2026"
                   className={buttonVariants({ size: "sm", variant: "outline" })}
                 >
-                  Đăng nhập
-                </Link>
-                <Link
-                  href="/admin"
-                  className={buttonVariants({ size: "sm", variant: "outline" })}
-                >
-                  Cổng Admin
+                  Luồng Đặt vé & Đếm ngược
                 </Link>
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <Badge className="bg-emerald-500 text-white font-bold">Scrum 17, 18, 24, 25 Done</Badge>
-              <Badge variant="outline">Next: Scrum 26 (Admin CRUD)</Badge>
+              <Badge className="bg-emerald-500 text-white font-bold">5/5 Scrums Hoàn thành</Badge>
+              <Badge className="bg-primary text-white font-bold">SCRUM-26 Live</Badge>
             </div>
           </div>
         </div>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { INITIAL_ADMIN_ORDERS } from "@/data/mock-admin-data";
 import {
   Calendar,
   Ticket,
@@ -15,6 +16,10 @@ import {
   PlusCircle,
   Clock,
   Sparkles,
+  ShoppingBag,
+  CheckCircle2,
+  Layers,
+  ExternalLink,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -55,17 +60,25 @@ export default function AdminPage() {
       {/* Top Banner */}
       <div className="rounded-2xl border border-primary/20 bg-gradient-to-r from-primary/10 via-background to-amber-500/10 p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <Badge className="bg-amber-500 text-slate-950 font-bold mb-2">
-            SCRUM-18: Admin Sidebar & Khung giao diện
-          </Badge>
+          <div className="flex items-center gap-2 mb-2">
+            <Badge className="bg-amber-500 text-slate-950 font-bold">
+              Admin Portal
+            </Badge>
+            <Badge variant="outline" className="border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-semibold text-xs">
+              SCRUM-26: CRUD Sự kiện & Cấu hình Hạng vé
+            </Badge>
+          </div>
           <h2 className="text-2xl font-bold">Chào mừng trở lại, Ban Quản trị EzTicket!</h2>
           <p className="text-sm text-muted-foreground mt-1">
-            Hệ thống quản trị sẵn sàng cho các chức năng CRUD Sự kiện & Cấu hình hạng vé (SCRUM-26).
+            Cổng quản trị sự kiện, thiết lập giá và hạn mức phát hành từng hạng vé, cùng theo dõi trạng thái thanh toán người mua.
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <Link href="/admin/events" className={cn(buttonVariants(), "gap-2")}>
-            <PlusCircle className="h-4 w-4" /> Tạo sự kiện mới
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link href="/admin/events" className={cn(buttonVariants(), "gap-2 shadow-sm shadow-primary/25")}>
+            <PlusCircle className="h-4 w-4" /> Quản lý Sự kiện
+          </Link>
+          <Link href="/admin/orders" className={cn(buttonVariants({ variant: "outline" }), "gap-2")}>
+            <ShoppingBag className="h-4 w-4" /> Đơn hàng ({INITIAL_ADMIN_ORDERS.length})
           </Link>
         </div>
       </div>
@@ -96,48 +109,162 @@ export default function AdminPage() {
         })}
       </div>
 
-      {/* Quick Summary Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Sự kiện bán chạy nhất</CardTitle>
-            <CardDescription>Top sự kiện có lượng đặt vé cao nhất tuần này</CardDescription>
+      {/* Feature Modules Cards (Scrum-26 Core) */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <Card className="hover:border-primary/50 transition-colors">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <div className="p-2.5 rounded-xl bg-primary/10 text-primary">
+                <Calendar className="h-5 w-5" />
+              </div>
+              <Badge variant="secondary" className="text-[10px]">Tiêu chuẩn 1</Badge>
+            </div>
+            <CardTitle className="text-base mt-2">Quản lý Sự kiện (CRUD)</CardTitle>
+            <CardDescription className="text-xs">
+              Tạo mới, sửa sự kiện, tải ảnh bìa, chọn ngày bắt đầu & kết thúc.
+            </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center justify-between p-3 rounded-xl border border-border">
-              <div>
-                <p className="font-semibold text-sm">Symphony of the Future 2026</p>
-                <p className="text-xs text-muted-foreground">VIP: 200/200 • Standard: 850/1000</p>
-              </div>
-              <Badge className="bg-emerald-500 text-white">92% Đã bán</Badge>
-            </div>
-            <div className="flex items-center justify-between p-3 rounded-xl border border-border">
-              <div>
-                <p className="font-semibold text-sm">Tech Innovators Summit 2026</p>
-                <p className="text-xs text-muted-foreground">VIP: 80/100 • Standard: 400/500</p>
-              </div>
-              <Badge className="bg-blue-500 text-white">80% Đã bán</Badge>
-            </div>
+          <CardContent>
+            <Link
+              href="/admin/events"
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-full justify-between text-xs")}
+            >
+              <span>Vào quản lý sự kiện</span>
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
           </CardContent>
         </Card>
 
+        <Card className="hover:border-primary/50 transition-colors">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-600">
+                <Layers className="h-5 w-5" />
+              </div>
+              <Badge variant="secondary" className="text-[10px]">Tiêu chuẩn 2</Badge>
+            </div>
+            <CardTitle className="text-base mt-2">Cấu hình Hạng vé</CardTitle>
+            <CardDescription className="text-xs">
+              Thiết lập tên vé, đơn giá, tổng số lượng phát hành và khu vực.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Link
+              href="/admin/tickets"
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-full justify-between text-xs")}
+            >
+              <span>Vào cấu hình hạng vé</span>
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          </CardContent>
+        </Card>
+
+        <Card className="hover:border-primary/50 transition-colors">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600">
+                <ShoppingBag className="h-5 w-5" />
+              </div>
+              <Badge variant="secondary" className="text-[10px]">Tiêu chuẩn 3</Badge>
+            </div>
+            <CardTitle className="text-base mt-2">Đơn hàng & Trạng thái</CardTitle>
+            <CardDescription className="text-xs">
+              Theo dõi người mua, cổng thanh toán và trạng thái vé (Paid, Holding...).
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Link
+              href="/admin/orders"
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-full justify-between text-xs")}
+            >
+              <span>Xem danh sách đơn</span>
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Recent Orders & Sprint Progress Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Recent Orders Overview */}
         <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Tiến độ Sprint Frontend</CardTitle>
-            <CardDescription>Trạng thái các nhánh tính năng</CardDescription>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+              <CardTitle className="text-base">Giao dịch đặt vé mới nhất</CardTitle>
+              <CardDescription>Các đơn hàng gần đây của khách mua vé</CardDescription>
+            </div>
+            <Link
+              href="/admin/orders"
+              className="text-xs text-primary hover:underline font-medium flex items-center gap-1"
+            >
+              Xem tất cả <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
           </CardHeader>
           <CardContent className="space-y-3">
-            <div className="flex items-center justify-between text-sm p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400">
-              <span className="font-medium">SCRUM-17: Setup Next.js, Tailwind, shadcn, Palette</span>
-              <Badge className="bg-emerald-500 text-white">Hoàn thành</Badge>
+            {INITIAL_ADMIN_ORDERS.slice(0, 4).map((order) => (
+              <div
+                key={order.id}
+                className="flex items-center justify-between p-3 rounded-xl border border-border bg-card hover:bg-muted/30 transition-colors"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-bold text-xs">{order.orderCode}</span>
+                    <Badge
+                      className={cn(
+                        "text-[10px]",
+                        order.status === "PAID" && "bg-emerald-500 text-white",
+                        order.status === "HOLDING" && "bg-amber-500 text-slate-950",
+                        order.status === "EXPIRED" && "bg-slate-500 text-white",
+                        order.status === "CANCELLED" && "bg-rose-500 text-white"
+                      )}
+                    >
+                      {order.status}
+                    </Badge>
+                  </div>
+                  <p className="text-xs font-semibold text-foreground mt-0.5 truncate max-w-[240px]">
+                    {order.customerName} - {order.eventTitle}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">{order.createdAt}</p>
+                </div>
+                <div className="text-right">
+                  <p className="font-mono font-bold text-xs text-primary">
+                    {order.totalAmount.toLocaleString("vi-VN")} ₫
+                  </p>
+                  <p className="text-[10px] text-muted-foreground font-semibold">
+                    {order.paymentMethod}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        {/* Sprint Frontend Status */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Tiến độ Sprint Frontend (5 Scrums)</CardTitle>
+            <CardDescription>Tổng quan 5 nhánh tính năng theo yêu cầu đồ án</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2.5">
+            <div className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400">
+              <span className="font-medium">SCRUM-17: Next.js + Tailwind v4 + shadcn/ui + Palette</span>
+              <Badge className="bg-emerald-500 text-white text-[10px]">Hoàn thành</Badge>
             </div>
-            <div className="flex items-center justify-between text-sm p-2 rounded-lg bg-primary/10 border border-primary/20 text-primary">
-              <span className="font-medium">SCRUM-18: Login, Register, Navbar, Footer, Admin Sidebar</span>
-              <Badge className="bg-primary text-white">Hoàn thành</Badge>
+            <div className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400">
+              <span className="font-medium">SCRUM-18: Login, Register, Navbar, Footer, Admin Layout</span>
+              <Badge className="bg-emerald-500 text-white text-[10px]">Hoàn thành</Badge>
             </div>
-            <div className="flex items-center justify-between text-sm p-2 rounded-lg bg-muted text-muted-foreground">
-              <span>SCRUM-24: Event Filter & Event Detail</span>
-              <Badge variant="outline">Tiếp theo</Badge>
+            <div className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400">
+              <span className="font-medium">SCRUM-24: Event Filter & Interactive Seat Map Detail</span>
+              <Badge className="bg-emerald-500 text-white text-[10px]">Hoàn thành</Badge>
+            </div>
+            <div className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400">
+              <span className="font-medium">SCRUM-25: Multi-Tier Booking, 10:00 Countdown & E-Ticket</span>
+              <Badge className="bg-emerald-500 text-white text-[10px]">Hoàn thành</Badge>
+            </div>
+            <div className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-primary/10 border border-primary/20 text-primary">
+              <span className="font-medium">SCRUM-26: CRUD Sự kiện, Cấu hình Hạng vé & Quản lý Đơn hàng</span>
+              <Badge className="bg-primary text-white text-[10px]">Hoàn thành</Badge>
             </div>
           </CardContent>
         </Card>
