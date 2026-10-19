@@ -478,23 +478,29 @@ export default function Home() {
                 <Layers className="h-4 w-4" /> Kế hoạch triển khai Frontend 5 Scrum
               </div>
               <h3 className="mt-1 text-xl font-bold">
-                SCRUM-18: Đã hoàn thiện Navbar, Footer, Đăng nhập, Đăng ký & Admin Sidebar!
+                SCRUM-24: Đã hoàn thiện Bộ lọc tìm kiếm & Trang chi tiết sự kiện!
               </h3>
               <p className="mt-1 text-sm text-muted-foreground">
-                Đã xây dựng đầy đủ khung giao diện chung, Navbar tự động đổi trạng thái đăng nhập, xác thực trực tiếp với API backend, và phân quyền Admin.
+                Bộ lọc tìm kiếm đa tiêu chí (tên, danh mục, thời gian, địa điểm) hoạt động chính xác. Trang chi tiết sự kiện hiển thị ảnh bìa, bài viết mô tả, sơ đồ phân khu tương tác và bảng giá vé từng hạng.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
+                <Link
+                  href="/events"
+                  className={buttonVariants({ size: "sm" })}
+                >
+                  Khám phá Sự kiện & Bộ lọc
+                </Link>
+                <Link
+                  href="/events/symphony-of-the-future-2026"
+                  className={buttonVariants({ size: "sm", variant: "outline" })}
+                >
+                  Xem Trang Chi tiết Mẫu
+                </Link>
                 <Link
                   href="/login"
                   className={buttonVariants({ size: "sm", variant: "outline" })}
                 >
-                  Trang Đăng nhập
-                </Link>
-                <Link
-                  href="/register"
-                  className={buttonVariants({ size: "sm", variant: "outline" })}
-                >
-                  Trang Đăng ký
+                  Đăng nhập
                 </Link>
                 <Link
                   href="/admin"
@@ -505,8 +511,8 @@ export default function Home() {
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <Badge className="bg-emerald-500 text-white font-bold">Scrum 17 & 18 Done</Badge>
-              <Badge variant="outline">Next: Scrum 24</Badge>
+              <Badge className="bg-emerald-500 text-white font-bold">Scrum 17, 18, 24 Done</Badge>
+              <Badge variant="outline">Next: Scrum 25</Badge>
             </div>
           </div>
         </div>
