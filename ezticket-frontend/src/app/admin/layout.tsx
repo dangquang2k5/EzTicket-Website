@@ -13,37 +13,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const { user, isAuthenticated, setDemoUser } = useAuth();
   const isAdmin = user?.role === "ROLE_ADMIN" || user?.role === "ADMIN";
 
-  if (!isAuthenticated || !isAdmin) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background p-4">
-        <div className="max-w-md w-full rounded-2xl border border-border bg-card p-6 text-center shadow-xl space-y-4">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-500">
-            <ShieldAlert className="h-8 w-8" />
-          </div>
-          <h2 className="text-xl font-bold">Yêu cầu quyền Quản trị viên (Admin)</h2>
-          <p className="text-sm text-muted-foreground">
-            Trang này dành riêng cho tài khoản quản trị hệ thống EzTicket. Vui lòng đăng nhập với tài khoản Admin để truy cập.
-          </p>
-          <div className="pt-2 flex flex-col gap-2">
-            <Button
-              className="w-full gap-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold"
-              onClick={() => setDemoUser("ROLE_ADMIN")}
-            >
-              <ShieldCheck className="h-4 w-4" />
-              Kích hoạt phiên Admin Demo ngay
-            </Button>
-            <Link
-              href="/login"
-              className={cn(buttonVariants({ variant: "outline" }), "w-full text-center")}
-            >
-              Đăng nhập bằng tài khoản khác
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="min-h-screen flex bg-background text-foreground">
       <AdminSidebar />
@@ -57,6 +26,34 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <ThemeToggle />
           </div>
         </header>
+
+        {/* Admin Permission Notice Banner (if not logged in as Admin) */}
+        {(!isAuthenticated || !isAdmin) && (
+          <div className="bg-amber-500/15 border-b border-amber-500/30 px-6 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400 font-medium">
+              <ShieldAlert className="h-4 w-4 shrink-0 text-amber-500" />
+              <span>
+                Bạn đang xem ở chế độ <strong>Khách thử nghiệm</strong>. Nhấn kích hoạt quyền Admin để chỉnh sửa và quản lý dữ liệu thực tế.
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                size="sm"
+                className="h-7 text-xs bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold gap-1.5 shadow-sm"
+                onClick={() => setDemoUser("ROLE_ADMIN")}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" /> Kích hoạt Admin Demo ngay
+              </Button>
+              <Link
+                href="/login"
+                className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-7 text-xs")}
+              >
+                Đăng nhập
+              </Link>
+            </div>
+          </div>
+        )}
+
         <main className="flex-1 p-6 overflow-auto">{children}</main>
       </div>
     </div>
