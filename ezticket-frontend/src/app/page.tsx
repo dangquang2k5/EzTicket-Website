@@ -478,23 +478,23 @@ export default function Home() {
                 <Layers className="h-4 w-4" /> Kế hoạch triển khai Frontend 5 Scrum
               </div>
               <h3 className="mt-1 text-xl font-bold">
-                SCRUM-24: Đã hoàn thiện Bộ lọc tìm kiếm & Trang chi tiết sự kiện!
+                SCRUM-25: Đã hoàn thiện Chọn nhiều hạng vé, Form người nhận & Đếm ngược 10 phút!
               </h3>
               <p className="mt-1 text-sm text-muted-foreground">
-                Bộ lọc tìm kiếm đa tiêu chí (tên, danh mục, thời gian, địa điểm) hoạt động chính xác. Trang chi tiết sự kiện hiển thị ảnh bìa, bài viết mô tả, sơ đồ phân khu tương tác và bảng giá vé từng hạng.
+                Hỗ trợ chọn đồng thời nhiều loại vé (VIP + Standard), đồng hồ đếm ngược giữ chỗ 10:00 chính xác, cảnh báo và tự động hủy phiên giao dịch khi hết giờ.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Link
-                  href="/events"
+                  href="/booking/symphony-of-the-future-2026"
                   className={buttonVariants({ size: "sm" })}
                 >
-                  Khám phá Sự kiện & Bộ lọc
+                  Thử nghiệm Luồng Đặt vé & Đếm ngược
                 </Link>
                 <Link
-                  href="/events/symphony-of-the-future-2026"
+                  href="/events"
                   className={buttonVariants({ size: "sm", variant: "outline" })}
                 >
-                  Xem Trang Chi tiết Mẫu
+                  Khám phá Sự kiện
                 </Link>
                 <Link
                   href="/login"
@@ -511,8 +511,8 @@ export default function Home() {
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <Badge className="bg-emerald-500 text-white font-bold">Scrum 17, 18, 24 Done</Badge>
-              <Badge variant="outline">Next: Scrum 25</Badge>
+              <Badge className="bg-emerald-500 text-white font-bold">Scrum 17, 18, 24, 25 Done</Badge>
+              <Badge variant="outline">Next: Scrum 26 (Admin CRUD)</Badge>
             </div>
           </div>
         </div>
