@@ -1,8 +1,11 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
+import { Navbar } from "@/components/navbar";
+import { Footer } from "@/components/footer";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -45,33 +48,9 @@ export default function Home() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground transition-colors duration-300">
-      {/* Top Header */}
-      <header className="sticky top-0 z-50 w-full border-b border-border/60 bg-background/80 backdrop-blur-md">
-        <div className="container mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-md shadow-primary/25">
-              <Ticket className="h-5 w-5" />
-            </div>
-            <div>
-              <span className="text-xl font-bold tracking-tight bg-gradient-to-r from-primary to-indigo-400 bg-clip-text text-transparent">
-                EzTicket
-              </span>
-              <span className="ml-2 hidden rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary sm:inline-block">
-                Design System v1.0
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <Badge variant="outline" className="hidden sm:flex items-center gap-1.5 border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-              <CheckCircle2 className="h-3 w-3" />
-              SCRUM-17: Ready
-            </Badge>
-            <ThemeToggle />
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen bg-background text-foreground transition-colors duration-300 flex flex-col">
+      {/* Top Navbar */}
+      <Navbar />
 
       {/* Hero Section */}
       <section className="relative overflow-hidden border-b border-border/40 py-16 sm:py-24">
@@ -499,24 +478,54 @@ export default function Home() {
                 <Layers className="h-4 w-4" /> Kế hoạch triển khai Frontend 5 Scrum
               </div>
               <h3 className="mt-1 text-xl font-bold">
-                SCRUM-17 đã hoàn thiện nền tảng mã nguồn và bảng màu!
+                SCRUM-26: Đã hoàn thiện Admin CRUD Sự kiện, Cấu hình linh hoạt Hạng vé & Quản lý Đơn hàng!
               </h3>
               <p className="mt-1 text-sm text-muted-foreground">
-                Sẵn sàng tiến hành các Scrum tiếp theo: Đăng ký/Đăng nhập (18), Tìm kiếm & Chi tiết (24), Đặt vé & Đếm ngược (25), Quản trị Admin (26).
+                Toàn bộ 3 tiêu chuẩn nghiệm thu của SCRUM-26 đã sẵn sàng: Tạo/sửa sự kiện có upload ảnh bìa & lịch bắt đầu/kết thúc; Cấu hình nhiều hạng vé linh hoạt (tên, giá bán, tổng quota); Màn hình quản lý đơn hàng & trạng thái thanh toán người mua.
               </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Link
+                  href="/admin/events"
+                  className={buttonVariants({ size: "sm" })}
+                >
+                  Admin: CRUD Sự kiện
+                </Link>
+                <Link
+                  href="/admin/tickets"
+                  className={buttonVariants({ size: "sm", variant: "outline" })}
+                >
+                  Admin: Cấu hình Hạng vé
+                </Link>
+                <Link
+                  href="/admin/orders"
+                  className={buttonVariants({ size: "sm", variant: "outline" })}
+                >
+                  Admin: Quản lý Đơn hàng
+                </Link>
+                <Link
+                  href="/events"
+                  className={buttonVariants({ size: "sm", variant: "outline" })}
+                >
+                  Trang Sự kiện Client
+                </Link>
+                <Link
+                  href="/booking/symphony-of-the-future-2026"
+                  className={buttonVariants({ size: "sm", variant: "outline" })}
+                >
+                  Luồng Đặt vé & Đếm ngược
+                </Link>
+              </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <Badge className="bg-emerald-500 text-white font-bold">Scrum 17 Done</Badge>
-              <Badge variant="outline">Next: Scrum 18</Badge>
+              <Badge className="bg-emerald-500 text-white font-bold">5/5 Scrums Hoàn thành</Badge>
+              <Badge className="bg-primary text-white font-bold">SCRUM-26 Live</Badge>
             </div>
           </div>
         </div>
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-border py-8 text-center text-xs text-muted-foreground">
-        <p>© 2026 EzTicket Platform. Thiết kế nền tảng Frontend chuẩn Scrum 17.</p>
-      </footer>
+      <Footer />
     </div>
   );
 }
