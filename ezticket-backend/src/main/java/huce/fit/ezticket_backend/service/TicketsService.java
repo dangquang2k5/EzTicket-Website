@@ -32,7 +32,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Ticket business logic (class diagram: TicketsService).
+ * Ticket business logic (SCRUM-29, class diagram: TicketsService).
  * Controller -&gt; Service -&gt; Repository. No business logic in the controller.
  *
  * <p>Phat hanh ve (SCRUM-27): BR-08, BR-09, BR-12.

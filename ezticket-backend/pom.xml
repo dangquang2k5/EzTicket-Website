@@ -118,7 +118,6 @@
 			<version>3.5.3</version>
 		</dependency>
 		<!-- /SCRUM-27 -->
-
 		<!-- SCRUM-28 -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
