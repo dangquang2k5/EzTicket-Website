@@ -2,6 +2,7 @@
   "name": "ezticket-frontend",
   "version": "0.1.0",
   "private": true,
+  "description": "EzTicket frontend (Next.js 16). SCRUM-29 scaffold: /my-tickets + /admin/scan [GĐ2]. Lead merges with SCRUM-16 frontend when available.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
