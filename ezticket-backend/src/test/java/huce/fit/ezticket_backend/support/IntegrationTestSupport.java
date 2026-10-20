@@ -17,16 +17,20 @@ import huce.fit.ezticket_backend.repository.UserRepository;
 import huce.fit.ezticket_backend.security.JwtUtils;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -35,13 +39,17 @@ import redis.embedded.RedisServer;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.ServerSocket;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+
+import static org.awaitility.Awaitility.await;
 
 /**
  * Ha tang test tich hop cho SCRUM-35.
@@ -138,12 +146,48 @@ public abstract class IntegrationTestSupport {
     @Autowired
     protected ObjectMapper objectMapper;
 
+    @Autowired
+    @Qualifier("ticketTaskExecutor")
+    private Executor ticketTaskExecutor;
+
+    /**
+     * Doi worker sinh ve/PDF chay xong truoc khi don DB cho test tiep theo.
+     * Neu khong, TRUNCATE co the deadlock voi transaction dang mo cua worker.
+     */
+    @AfterEach
+    void waitForAsyncWorkers() {
+        if (ticketTaskExecutor instanceof ThreadPoolTaskExecutor executor) {
+            await().atMost(Duration.ofSeconds(30))
+                    .pollInterval(Duration.ofMillis(100))
+                    .until(() -> executor.getActiveCount() == 0);
+        }
+    }
+
     /** DB rong + Redis sach truoc moi test. */
     @BeforeEach
     void resetState() {
-        jdbc.execute("TRUNCATE TABLE tickets, order_items, orders, ticket_types, events, categories, users "
-                + "RESTART IDENTITY CASCADE");
+        truncateWithRetry(3);
         redissonClient.getKeys().flushall();
+    }
+
+    private void truncateWithRetry(int attempts) {
+        for (int i = 1; ; i++) {
+            try {
+                jdbc.execute("TRUNCATE TABLE tickets, order_items, orders, ticket_types, events, "
+                        + "categories, users RESTART IDENTITY CASCADE");
+                return;
+            } catch (DataAccessException e) {
+                if (i >= attempts) {
+                    throw e;
+                }
+                try {
+                    Thread.sleep(500);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Bi ngat khi don DB test", interrupted);
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------------

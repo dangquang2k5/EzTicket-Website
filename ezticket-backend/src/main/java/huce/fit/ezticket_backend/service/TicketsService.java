@@ -174,7 +174,12 @@ public class TicketsService {
     @Transactional(readOnly = true)
     public Page<TicketItemResponse> listMine(String email, TicketStatus status,
                                              Boolean upcoming, Pageable pageable) {
-        LocalDateTime upcomingAfter = Boolean.TRUE.equals(upcoming) ? LocalDateTime.now() : null;
+        // BUG-02 (SCRUM-35): khong truyen tham so LocalDateTime null vao JPQL vi PostgreSQL
+        // bao "could not determine data type of parameter". Dung moc 1970 de giu nguyen
+        // nghia "khong loc theo thoi gian" ma van co kieu du lieu hop le.
+        LocalDateTime upcomingAfter = Boolean.TRUE.equals(upcoming)
+                ? LocalDateTime.now()
+                : LocalDateTime.of(1970, 1, 1, 0, 0);
         return ticketRepository.searchMine(email, status, upcomingAfter, pageable)
                 .map(t -> TicketItemResponse.builder()
                         .code(t.getTicketCode())

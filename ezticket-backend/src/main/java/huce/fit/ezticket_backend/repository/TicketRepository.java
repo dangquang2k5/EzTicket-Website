@@ -42,11 +42,11 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
             JOIN t.event e
             WHERE t.user.email = :email
               AND (:status IS NULL OR t.status = :status)
-              AND (:upcomingAfter IS NULL OR e.startTime > :upcomingAfter)
+              AND e.startTime > :after
             """)
     Page<Ticket> searchMine(@Param("email") String email,
                             @Param("status") TicketStatus status,
-                            @Param("upcomingAfter") LocalDateTime upcomingAfter,
+                            @Param("after") LocalDateTime after,
                             Pageable pageable);
 
     /**

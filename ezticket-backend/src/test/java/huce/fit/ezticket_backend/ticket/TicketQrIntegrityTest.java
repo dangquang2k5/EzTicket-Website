@@ -1,5 +1,6 @@
 package huce.fit.ezticket_backend.ticket;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import huce.fit.ezticket_backend.entity.Event;
 import huce.fit.ezticket_backend.entity.Ticket;
 import huce.fit.ezticket_backend.entity.TicketType;
@@ -184,5 +185,42 @@ class TicketQrIntegrityTest extends IntegrationTestSupport {
 
         assertEquals(400, response.getStatusCode().value());
         assertEquals("WRONG_EVENT", errorCode(response));
+    }
+
+    @Test
+    @DisplayName("TC-C06: GET /tickets/my tra ve dung ve cua nguoi dung (chong loi 42P18)")
+    void danhSachVeCuaToi() {
+        Event event = newEvent("my-tickets-" + uniqueSuffix());
+        TicketType type = newTicketType(event, "VIP", 2, 4);
+        User user = newUser("mytickets-" + uniqueSuffix() + "@ezticket.test");
+        String token = tokenFor(user.getEmail());
+
+        ResponseEntity<String> hold = postJson("/api/v1/bookings/hold",
+                Map.of("items", List.of(Map.of("ticketTypeId", type.getId(), "quantity", 1))), token);
+        assertEquals(201, hold.getStatusCode().value());
+        long orderId = readBody(hold).get("data").get("orderId").asLong();
+
+        assertEquals(200, postJson("/api/v1/orders/" + orderId + "/payment",
+                Map.of("paymentMethod", "VN_PAY_SANDBOX"), token).getStatusCode().value());
+
+        await().atMost(Duration.ofSeconds(30))
+                .pollInterval(Duration.ofMillis(200))
+                .until(() -> !ticketRepository.findByOrderId(orderId).isEmpty());
+        String code = ticketRepository.findByOrderId(orderId).get(0).getTicketCode();
+
+        // Khong truyen tham so loc: truoc day loi SQL 42P18 -> 500/403.
+        ResponseEntity<String> response = get("/api/v1/tickets/my", token);
+        assertEquals(200, response.getStatusCode().value(), response.getBody());
+        JsonNode data = readBody(response).get("data");
+        assertEquals(1, data.get("totalElements").asInt());
+        assertEquals(code, data.get("content").get(0).get("code").asText());
+
+        // Co tham so upcoming=true cung phai hoat dong.
+        assertEquals(200, get("/api/v1/tickets/my?upcoming=true", token).getStatusCode().value());
+
+        // Nguoi khac khong thay ve nay.
+        User stranger = newUser("mytickets-other-" + uniqueSuffix() + "@ezticket.test");
+        ResponseEntity<String> other = get("/api/v1/tickets/my", tokenFor(stranger.getEmail()));
+        assertEquals(0, readBody(other).get("data").get("totalElements").asInt());
     }
 }

@@ -3,7 +3,7 @@
 - **Scrum:** SCRUM-35 — Integration test cho luong dat ve dong thoi + QR/PDF ve dien tu
 - **Nhanh:** `feature/SCRUM-35-concurrent-booking-qr-test-cases`
 - **Ngay chay:** 2026-10-20
-- **Ket qua tong hop:** 19/19 test SCRUM-35 PASS, 56/56 test toan bo module backend PASS
+- **Ket qua tong hop:** 20/20 test SCRUM-35 PASS, 57/57 test toan bo module backend PASS
 - **Lenh chay:** `cd ezticket-backend && ./mvnw test` (Windows: `.\mvnw.cmd test`)
 
 ## 1. Moi truong kiem thu
@@ -53,6 +53,7 @@ cac test doc lap voi nhau.
 | TC-C03 | Sửa chữ ký QR | Vé hợp lệ | Đổi ký tự cuối của chữ ký; gọi `verify` | `400 INVALID_SIGNATURE` | `400 INVALID_SIGNATURE` | **Pass** | So sánh bằng `MessageDigest.isEqual` (chống timing attack) |
 | TC-C04 | Quét lại vé đã sử dụng | Vé `VALID` | `check-in` lần 1; `check-in` lần 2; `verify` lại | Lần 1 `200 USED`; lần 2 `409 ALREADY_USED`; verify `409 ALREADY_USED`; trạng thái vẫn `USED` | Đúng như mong đợi; `checked_in_at` có giá trị | **Pass** | Check-in là `UPDATE ... WHERE status='VALID'` nguyên tử |
 | TC-C05 | Vé đúng chữ ký nhưng sai sự kiện | Vé của sự kiện A | Gọi `verify` với `eventId` của sự kiện khác | `400 WRONG_EVENT` | `400 WRONG_EVENT` | **Pass** | |
+| TC-C06 | Danh sách vé của tôi (hồi quy BUG-02) | 1 user có 1 vé đã phát hành, 1 user khác | `GET /tickets/my` (không tham số), `?upcoming=true`, rồi gọi bằng JWT người khác | Cả 2 lần `200`; `totalElements = 1`; đúng `code`; người khác thấy `0` vé | `200`; `totalElements = 1`; `200` với `upcoming=true`; người khác `0` | **Pass** | Trước khi sửa: `500` (SQL 42P18) rồi bị `/error` trả `403`. Xem BUG-02 |
 | TC-D01 | PDF chứa đúng thông tin trong DB | Vé đã có PDF | Sinh/đọc PDF, dùng PDFBox trích text | PDF bắt đầu `%PDF`; text chứa mã vé, tên người giữ, tên sự kiện, hạng vé | Khớp toàn bộ 4 trường | **Pass** | |
 | TC-D02 | QR nhúng trong PDF khớp DB | Vé đã có PDF | Render trang PDF 300 DPI, giải mã QR bằng ZXing | Chuỗi giải mã = `qr_payload + "." + qr_signature` trong DB; chữ ký khớp HMAC tính lại | Khớp tuyệt đối | **Pass** | |
 | TC-D03 | Mỗi vé có QR riêng | Đơn 2 vé | So sánh payload/chữ ký của 2 vé | 2 payload khác nhau, 2 chữ ký khác nhau | 2/2 khác nhau | **Pass** | `ticketCode` là UUID v4 nên payload luôn khác |
@@ -62,19 +63,26 @@ cac test doc lap voi nhau.
 ```
 huce.fit...booking.ConcurrentBookingTest       Tests run: 5, Failures: 0, Errors: 0
 huce.fit...booking.OrderLifecycleTest          Tests run: 6, Failures: 0, Errors: 0
-huce.fit...ticket.TicketQrIntegrityTest        Tests run: 5, Failures: 0, Errors: 0
+huce.fit...ticket.TicketQrIntegrityTest        Tests run: 6, Failures: 0, Errors: 0
 huce.fit...ticket.TicketPdfIntegrityTest       Tests run: 3, Failures: 0, Errors: 0
 -------------------------------------------------------------
-SCRUM-35 moi                                19 test, 0 fail
-Toan bo module backend                      56 test, 0 fail
-BUILD SUCCESS (36.4s)
+SCRUM-35 moi                                20 test, 0 fail
+Toan bo module backend                      57 test, 0 fail
+BUILD SUCCESS (39.9s)
 ```
+
+**Ghi chu ve do on dinh cua ha tang test:** lan chay dau tien cua bo test phat hien
+`TRUNCATE` bi deadlock voi thread `@Async` sinh ve/PDF cua test truoc do. Da sua
+trong `IntegrationTestSupport`: `@AfterEach` doi `ticketTaskExecutor` ve 0 thread
+dang chay (toi da 30s) va `TRUNCATE` duoc retry 3 lan. Sau khi sua, 57/57 test PASS
+on dinh qua 2 lan chay lien tiep.
 
 ## 4. Bug / van de phat hien (bao cao trung thuc)
 
 | Ma | Muc do | Mo ta | Anh huong | Trang thai |
 |---|---|---|---|---|
 | BUG-01 | Cao | `OrderMailServiceImpl` chay trong `@Async` + `AFTER_COMMIT` nhung doc `order.getUser().getFullName()/getEmail()` tren entity da detached, gay `LazyInitializationException`. Listener bat exception va chi log WARN, nen **email xac nhan kem PDF khong bao gio duoc gui** trong luong that. | SCRUM-28 (gui mail) khong dat AC tren thuc te | **Chua sua** — ngoai pham vi SCRUM-35; de xuat sua bang `JOIN FETCH` trong `OrderRepository.findById` hoac nap `user` truoc khi giao cho thread async |
+| BUG-02 | Cao | `GET /api/v1/tickets/my` tra `500` voi moi request khong truyen tham so loc: JPQL `(:upcomingAfter IS NULL OR e.startTime > :upcomingAfter)` truyen `LocalDateTime` null nen PostgreSQL bao `could not determine data type of parameter $4` (SQLState 42P18). Spring dispatch sang `/error`, bi `anyRequest().authenticated()` chan nen client chi nhan `403` rong. | Toan bo man "Ve cua toi" (US-KH-06 AC-01) khong dung duoc | **Da sua trong SCRUM-35** — thay tham so null bang moc `1970-01-01` (`TicketsService.listMine`) va doi ten tham so thanh `:after` (`TicketRepository.searchMine`); co test hoi quy TC-C06 |
 | GH-01 | Trung binh | `PaymentResponse.tickets` luon rong vi ve duoc sinh `AFTER_COMMIT` + `@Async`, trong khi API Spec 8.4 mong doi tra ve `tickets:[{code, qrUrl}]` ngay trong response thanh toan | Frontend phai goi them `GET /tickets/my` | Ghi nhan — can thong nhat lai contract voi SCRUM-13 |
 | GH-02 | Thap | Khi khach bam thanh toan tren don da qua han, he thong tra `400 HOLD_EXPIRED` nhung khong hoan kho ngay; kho chi duoc giai phong o lan quet ke tiep (toi da 30s) | Ton kho bi giu them ≤ 30s | Ghi nhan — hanh vi hien tai duoc test TC-B03 xac nhan |
 | GH-03 | Thap | API Spec 8.1/8.4/8.5 chi neu ma HTTP (400/409) chu **khong dat ten `errorCode`**. Module dung bo ma rieng: `TICKET_SOLD_OUT`, `TICKET_BUSY`, `HOLD_EXPIRED`, `INVALID_ORDER_STATUS`, `UNSUPPORTED_PAYMENT_METHOD`, `FORBIDDEN`... | Can bo sung bang ma loi vao tai lieu API | Ghi nhan — da dung on dinh trong test |
