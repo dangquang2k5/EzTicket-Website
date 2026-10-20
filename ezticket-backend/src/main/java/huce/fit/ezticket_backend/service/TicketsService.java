@@ -4,10 +4,15 @@ import huce.fit.ezticket_backend.dto.ticket.CheckInResponse;
 import huce.fit.ezticket_backend.dto.ticket.TicketDetailResponse;
 import huce.fit.ezticket_backend.dto.ticket.TicketItemResponse;
 import huce.fit.ezticket_backend.dto.ticket.VerifyTicketResponse;
+import huce.fit.ezticket_backend.entity.Order;
+import huce.fit.ezticket_backend.entity.OrderItem;
 import huce.fit.ezticket_backend.entity.Ticket;
 import huce.fit.ezticket_backend.entity.User;
+import huce.fit.ezticket_backend.entity.enums.OrderStatus;
 import huce.fit.ezticket_backend.entity.enums.TicketStatus;
 import huce.fit.ezticket_backend.exception.TicketException;
+import huce.fit.ezticket_backend.repository.OrderItemRepository;
+import huce.fit.ezticket_backend.repository.OrderRepository;
 import huce.fit.ezticket_backend.repository.TicketRepository;
 import huce.fit.ezticket_backend.repository.UserRepository;
 import huce.fit.ezticket_backend.service.pdf.TicketPdfService;
@@ -22,17 +27,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-
-/**
- * Ticket business logic (SCRUM-29, class diagram: TicketsService).
- * Controller -&gt; Service -&gt; Repository. No business logic in the controller.
- *
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 /**
- * Ticket business logic (class diagram: TicketsService).
+ * Ticket business logic (SCRUM-29, class diagram: TicketsService).
  * Controller -&gt; Service -&gt; Repository. No business logic in the controller.
  *
  * <p>Phat hanh ve (SCRUM-27): BR-08, BR-09, BR-12.
