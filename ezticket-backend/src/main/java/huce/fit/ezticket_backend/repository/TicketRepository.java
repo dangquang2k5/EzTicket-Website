@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Ticket repository (SCRUM-29).
+ * Ticket repository (hop nhat SCRUM-27 + SCRUM-28 + SCRUM-29).
  * BR-25: check-in is a single atomic UPDATE ... WHERE status='VALID'.
  */
 @Repository

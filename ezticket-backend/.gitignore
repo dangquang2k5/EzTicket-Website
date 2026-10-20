@@ -1,7 +1,7 @@
 HELP.md
 target/
 
-# --- SCRUM-19: khong commit file chua secret local ---
+# Local secret files (SCRUM-19/20/27/28: never commit)
 .env
 .mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
