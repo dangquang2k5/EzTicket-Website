@@ -57,6 +57,11 @@ public class TicketsService {
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
 
+    @Transactional(readOnly = true)
+    public List<Ticket> findIssuedTickets(Long orderId) {
+        return ticketRepository.findByOrderId(orderId);
+    }
+
     /**
      * Sinh ve dien tu cho don da PAID (BR-08, BR-09, BR-12).
      * Moi don vi trong order_items sinh dung mot ve, ticketCode = UUID v4 (C-04 theo DD).

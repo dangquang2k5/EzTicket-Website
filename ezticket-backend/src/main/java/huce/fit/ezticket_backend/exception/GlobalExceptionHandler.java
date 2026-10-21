@@ -19,6 +19,12 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(PaymentException.class)
+    public ResponseEntity<ApiResponse<?>> handlePayment(PaymentException ex, HttpServletRequest request) {
+        return ResponseEntity.status(ex.getHttpStatus())
+                .body(ApiResponse.fail(ex.getMessage(), ex.getErrorCode(), Map.of(), request.getRequestURI()));
+    }
+
     @ExceptionHandler(BookingException.class)
     public ResponseEntity<ApiResponse<?>> handleBooking(BookingException ex, HttpServletRequest request) {
         return ResponseEntity.status(ex.getHttpStatus())

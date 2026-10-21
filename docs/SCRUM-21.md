@@ -74,7 +74,7 @@ V3 chỉ thêm index cho truy vấn giữ vé và dọn đơn hết hạn; V1/V2
 ## Tích hợp với công việc của các thành viên
 
 - Frontend gọi hold bằng ID thật từ backend, dùng `orderId` trả về cho thanh toán và hiển thị thông báo 409/503. Các trang sự kiện/checkout hiện vẫn dùng dữ liệu mẫu; chưa nối thanh toán hoặc giả định ID mẫu trùng database.
-- SCRUM-22 dùng `TicketInventoryLock.withLocks(...)` bên ngoài transaction, khóa dòng hạng vé và dòng đơn, rồi kiểm tra lại trạng thái HOLDING và hạn giữ chỗ **sau khi lấy đủ khóa**. Cập nhật `sold_quantity` và `Order.PAID` cùng transaction; phát `OrderPaidEvent` để nối pipeline vé/PDF/email hiện có. Sau commit có thể gọi `ReservationStore.remove(orderId)`.
+- SCRUM-22 dùng `TicketInventoryLock.withLocks(...)` bên ngoài transaction, khóa dòng hạng vé và dòng đơn, rồi kiểm tra lại trạng thái HOLDING và hạn giữ chỗ **sau khi lấy đủ khóa**. Cập nhật `sold_quantity`, `Order.PAID` và tạo bản ghi Ticket cùng transaction; phát `OrderPaidEvent` để nối pipeline PDF/email sau commit. Hợp đồng thanh toán đã được triển khai và mô tả trong [SCRUM-22.md](SCRUM-22.md).
 - Hủy đơn chuyển HOLDING thành CANCELLED trong transaction có khóa dòng đơn. Không giảm `sold_quantity` hoặc counter Redis để hoàn lại chỗ.
 - Khi tích hợp SCRUM-35, cập nhật test để chấp nhận cả `TICKET_BUSY` và `TICKET_SOLD_OUT` trong đợt tranh vé; không mang lại bộ đếm Redis cũ hoặc việc chờ khóa 5 giây. Tổng số lần thành công có thể thấp hơn tồn trong một đợt đồng thời do chính sách trả xung đột ngay.
 

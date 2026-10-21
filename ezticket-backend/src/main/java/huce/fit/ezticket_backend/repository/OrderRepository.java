@@ -18,6 +18,13 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("select o from Order o where o.id = :id")
     Optional<Order> findByIdForUpdate(@Param("id") Long id);
 
+    Optional<Order> findByPaymentRequestRef(String paymentRequestRef);
+
+    @Query("select o.id from Order o where o.paymentRequestRef = :reference")
+    Optional<Long> findIdByPaymentRequestRef(@Param("reference") String reference);
+
+    boolean existsByPaymentRef(String paymentRef);
+
     @EntityGraph(attributePaths = {"user", "orderItems", "orderItems.ticketType"})
     @Query("select o from Order o where o.id = :id")
     Optional<Order> findForMail(@Param("id") Long id);
