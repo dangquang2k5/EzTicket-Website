@@ -1,0 +1,36 @@
+@baseUrl = http://localhost:8080
+@accessToken = REPLACE_WITH_ACCESS_TOKEN
+@orderId = REPLACE_WITH_ORDER_ID_FROM_HOLD
+
+### Login (replace with a registered/seeded account)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "replace-with-your-account@example.com",
+  "password": "replace-with-your-password"
+}
+
+### Hold tickets (replace ticketTypeId with an actual database ID)
+POST {{baseUrl}}/api/v1/bookings/hold
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "items": [{"ticketTypeId": 1, "quantity": 2}]
+}
+
+### Create signed Sandbox URL; open data.paymentUrl in the browser
+POST {{baseUrl}}/api/v1/payments/vnpay/orders/{{orderId}}/checkout
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{"bankCode":"NCB","locale":"vn"}
+
+### Query durable payment/order status after IPN
+GET {{baseUrl}}/api/v1/payments/orders/{{orderId}}
+Authorization: Bearer {{accessToken}}
+
+### Get issued tickets (after paymentStatus=SUCCEEDED)
+GET {{baseUrl}}/api/v1/tickets/my
+Authorization: Bearer {{accessToken}}

@@ -15,7 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Worker nền phát hành vé sau khi đơn PAID (BR-10).
+ * Worker nền sinh PDF sau khi Order, stock và Ticket đã commit cùng transaction (SCRUM-22).
  * Chạy AFTER_COMMIT + @Async("ticketTaskExecutor") nên không chặn request thanh toán.
  * Lỗi một vé không chặn các vé còn lại; xong thì bắn {@link TicketsReadyEvent} (cho SCRUM-28 gửi mail).
  */
@@ -32,12 +32,13 @@ public class TicketIssuanceListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onOrderPaid(OrderPaidEvent event) {
         Long orderId = event.orderId();
-        log.info("Bat dau phat hanh ve nen cho don {}", orderId);
+        log.info("Bat dau sinh PDF cho ve da commit cua don {}", orderId);
         List<Ticket> tickets;
         try {
-            tickets = ticketsService.generateTickets(orderId);
+            tickets = ticketsService.findIssuedTickets(orderId);
+            if (tickets.isEmpty()) throw new IllegalStateException("Paid order has no committed tickets");
         } catch (Exception e) {
-            log.error("Khong sinh duoc ve cho don {}", orderId, e);
+            log.error("Khong tai duoc ve da commit cua don {}", orderId, e);
             return;
         }
         List<Long> readyIds = new ArrayList<>();

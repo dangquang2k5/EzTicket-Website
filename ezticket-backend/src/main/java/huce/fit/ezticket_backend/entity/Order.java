@@ -1,6 +1,7 @@
 package huce.fit.ezticket_backend.entity;
 
 import huce.fit.ezticket_backend.entity.enums.OrderStatus;
+import huce.fit.ezticket_backend.entity.enums.PaymentStatus;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -45,6 +46,22 @@ public class Order {
 
     @Column(name = "payment_ref", unique = true, length = 100)
     private String paymentRef;
+
+    @Column(name = "payment_request_ref", unique = true, length = 50)
+    private String paymentRequestRef;
+
+    @Column(name = "payment_requested_at")
+    private LocalDateTime paymentRequestedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_status", length = 20)
+    private PaymentStatus paymentStatus;
+
+    @Column(name = "payment_response_code", length = 2)
+    private String paymentResponseCode;
+
+    @Column(name = "payment_transaction_status", length = 2)
+    private String paymentTransactionStatus;
 
     @Column(name = "hold_expires_at")
     private LocalDateTime holdExpiresAt;

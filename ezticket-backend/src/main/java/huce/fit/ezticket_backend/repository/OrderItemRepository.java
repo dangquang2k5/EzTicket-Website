@@ -14,6 +14,9 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
 
     List<OrderItem> findByOrderId(Long orderId);
 
+    @Query("select distinct i.ticketType.id from OrderItem i where i.order.id = :orderId order by i.ticketType.id")
+    List<Long> findTicketTypeIdsByOrderId(@Param("orderId") Long orderId);
+
     @Query("""
             select coalesce(sum(i.quantity), 0) from OrderItem i
             where i.ticketType.id = :ticketTypeId

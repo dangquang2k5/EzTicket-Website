@@ -6,6 +6,8 @@ import org.springframework.stereotype.Repository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.util.Optional;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 
 @Repository
 public interface TicketTypeRepository extends JpaRepository<TicketType, Long> {
@@ -14,4 +16,8 @@ public interface TicketTypeRepository extends JpaRepository<TicketType, Long> {
     // PostgreSQL row lock is a second guard if a Redis restart loses an in-flight RLock.
     @Query(value = "SELECT * FROM ticket_types WHERE id = :id FOR UPDATE NOWAIT", nativeQuery = true)
     Optional<TicketType> findByIdForUpdateNowait(@Param("id") Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from TicketType t where t.id = :id")
+    Optional<TicketType> findByIdForUpdate(@Param("id") Long id);
 }
