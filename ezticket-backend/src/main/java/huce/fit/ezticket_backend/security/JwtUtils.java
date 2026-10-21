@@ -32,6 +32,7 @@ public class JwtUtils {
         return Jwts.builder()
                 .subject(email)
                 .claim("role", role)
+                .claim("token_type", "access")
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + accessTokenExpiration))
                 .signWith(getSigningKey())
@@ -41,6 +42,7 @@ public class JwtUtils {
     public String generateRefreshToken(String email) {
         return Jwts.builder()
                 .subject(email)
+                .claim("token_type", "refresh")
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + refreshTokenExpiration))
                 .signWith(getSigningKey())
@@ -66,6 +68,14 @@ public class JwtUtils {
 
     public long getAccessTokenExpiration() {
         return accessTokenExpiration;
+    }
+
+    public boolean isTokenType(String token, String type) {
+        try {
+            return type.equals(extractAllClaims(token).get("token_type", String.class));
+        } catch (JwtException | IllegalArgumentException e) {
+            return false;
+        }
     }
 
     private Claims extractAllClaims(String token) {

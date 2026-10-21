@@ -82,7 +82,7 @@ class TicketGenerationTest {
     @Test
     void soVeBangTongQuantity() {
         Order order = paidOrder();
-        when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
         when(ticketRepository.findByOrderId(1L)).thenReturn(List.of());
         when(orderItemRepository.findByOrderId(1L)).thenReturn(twoItems(order));
         when(qrPayloadCodec.sign(anyString(), anyLong()))
@@ -107,7 +107,7 @@ class TicketGenerationTest {
         Order order = paidOrder();
         Ticket existing = Ticket.builder().id(100L).ticketCode(UUID.randomUUID().toString())
                 .order(order).status(huce.fit.ezticket_backend.entity.enums.TicketStatus.VALID).build();
-        when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
         when(ticketRepository.findByOrderId(1L)).thenReturn(List.of(existing));
 
         List<Ticket> first = ticketsService.generateTickets(1L);
@@ -122,7 +122,7 @@ class TicketGenerationTest {
     void donChuaPaidThiKhongSinhVe() {
         Order order = paidOrder();
         order.setStatus(OrderStatus.HOLDING);
-        when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
 
         assertThrows(IllegalStateException.class, () -> ticketsService.generateTickets(1L));
         verify(ticketRepository, never()).save(any(Ticket.class));

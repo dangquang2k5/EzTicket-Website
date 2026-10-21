@@ -1,0 +1,29 @@
+spring:
+  config:
+    import: ""
+  jpa:
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+  datasource:
+    hikari:
+      maximum-pool-size: 20
+  mail:
+    host: 127.0.0.1
+    port: 1
+app:
+  seed:
+    enabled: false
+  booking:
+    expiry-scan-ms: 3600000
+jwt:
+  secret: dGVzdC1zZWNyZXQtZm9yLWV6dGlja2V0LXRlc3RzLTEyMzQ1Ng==
+ticket:
+  qr:
+    secret: test-only-qr-secret
+  pdf:
+    storage-dir: ./target/test-storage/tickets
+logging:
+  level:
+    root: WARN

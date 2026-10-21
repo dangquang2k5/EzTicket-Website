@@ -1,4 +1,4 @@
-name: EzTicket Backend CI
+name: EzTicket CI
 
 on:
   push:
@@ -21,7 +21,22 @@ jobs:
           distribution: 'temurin'
           cache: 'maven'
 
-      - name: Build ứng dụng (Bỏ qua Unit Test liên quan DB local)
-        # BẮT BUỘC: Trỏ vào thư mục chứa mã nguồn Spring Boot
+      - name: Build and test with isolated PostgreSQL and Redis
         working-directory: ./ezticket-backend
-        run: mvn clean verify -DskipTests
+        run: mvn -B -ntp clean verify
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./ezticket-frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: ezticket-frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build

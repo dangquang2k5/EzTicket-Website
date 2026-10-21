@@ -121,7 +121,7 @@ class OrderMailServiceTest {
         Order order = orderFixture();
         Ticket t1 = ticketFixture(1L, "CODE-1", order);
         Ticket t2 = ticketFixture(2L, "CODE-2", order);
-        when(orderRepository.findById(501L)).thenReturn(Optional.of(order));
+        when(orderRepository.findForMail(501L)).thenReturn(Optional.of(order));
         when(ticketRepository.findAllByIdIn(List.of(1L, 2L))).thenReturn(List.of(t1, t2));
         when(ticketPdfService.getPdfBytes(1L)).thenReturn(new byte[]{1, 2, 3});
         when(ticketPdfService.getPdfBytes(2L)).thenReturn(new byte[]{4, 5, 6});
@@ -143,7 +143,7 @@ class OrderMailServiceTest {
     void sendThrows_doesNotPropagate() {
         Order order = orderFixture();
         Ticket t1 = ticketFixture(1L, "CODE-1", order);
-        when(orderRepository.findById(501L)).thenReturn(Optional.of(order));
+        when(orderRepository.findForMail(501L)).thenReturn(Optional.of(order));
         when(ticketRepository.findAllByIdIn(List.of(1L))).thenReturn(List.of(t1));
         when(ticketPdfService.getPdfBytes(1L)).thenReturn(new byte[]{9});
         MimeMessage mime = new MimeMessage(session);

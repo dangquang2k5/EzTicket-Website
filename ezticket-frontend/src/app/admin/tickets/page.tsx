@@ -555,7 +555,7 @@ export default function AdminTicketsPage() {
                 <select
                   id="tier-status"
                   value={formData.status}
-                  onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
+                  onChange={(e) => setFormData({ ...formData, status: e.target.value as typeof formData.status })}
                   className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs"
                 >
                   <option value="OPEN">Đang mở bán (OPEN)</option>

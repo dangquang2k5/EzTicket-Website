@@ -26,7 +26,7 @@ import { toast } from "sonner";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login, setDemoUser } = useAuth();
+  const { login } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -99,7 +99,7 @@ export default function LoginPage() {
           description: result.message || "Chào mừng bạn quay trở lại với EzTicket",
         });
         // Check if admin to redirect appropriately
-        if (email.toLowerCase().includes("admin")) {
+        if (result.role === "ADMIN" || result.role === "ROLE_ADMIN") {
           router.push("/admin");
         } else {
           router.push("/");
@@ -108,23 +108,14 @@ export default function LoginPage() {
         setErrors({ general: result.message || "Tài khoản hoặc mật khẩu không chính xác" });
         toast.error(result.message || "Đăng nhập thất bại");
       }
-    } catch (err: any) {
-      setErrors({ general: err?.message || "Đã xảy ra lỗi kết nối" });
+    } catch (err: unknown) {
+      setErrors({ general: err instanceof Error ? err.message : "Đã xảy ra lỗi kết nối" });
       toast.error("Không thể kết nối đến máy chủ");
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleQuickDemo = (role: "ROLE_ADMIN" | "ROLE_CUSTOMER") => {
-    setDemoUser(role);
-    toast.success(`Đã kích hoạt phiên đăng nhập ${role === "ROLE_ADMIN" ? "Admin" : "Khách hàng"}!`);
-    if (role === "ROLE_ADMIN") {
-      router.push("/admin");
-    } else {
-      router.push("/");
-    }
-  };
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background px-4 py-12 relative overflow-hidden">
@@ -285,34 +276,7 @@ export default function LoginPage() {
             </form>
           </CardContent>
 
-          {/* Quick Demo Login Helpers */}
-          <CardFooter className="flex flex-col border-t border-border pt-4 space-y-3 bg-muted/20">
-            <p className="text-[11px] text-muted-foreground text-center">
-              Chế độ thử nghiệm nhanh (Quick Demo)
-            </p>
-            <div className="grid grid-cols-2 gap-2 w-full">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => handleQuickDemo("ROLE_ADMIN")}
-                className="text-xs border-amber-500/40 hover:bg-amber-500/10 text-amber-600 dark:text-amber-400 gap-1.5"
-              >
-                <Shield className="h-3.5 w-3.5" />
-                Vào vai Admin
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => handleQuickDemo("ROLE_CUSTOMER")}
-                className="text-xs gap-1.5"
-              >
-                <Ticket className="h-3.5 w-3.5 text-primary" />
-                Vào vai Khách
-              </Button>
-            </div>
-          </CardFooter>
+
         </Card>
 
         {/* Link to Register */}

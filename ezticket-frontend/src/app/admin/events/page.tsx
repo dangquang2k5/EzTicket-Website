@@ -197,7 +197,7 @@ export default function AdminEventsPage() {
     }));
   };
 
-  const handleUpdateTicketTier = (index: number, field: string, value: any) => {
+  const handleUpdateTicketTier = <K extends keyof typeof formData.ticketTypes[number],>(index: number, field: K, value: typeof formData.ticketTypes[number][K]) => {
     setFormData((prev) => {
       const updated = [...prev.ticketTypes];
       updated[index] = { ...updated[index], [field]: value };
@@ -583,7 +583,7 @@ export default function AdminEventsPage() {
                   <select
                     id="evt-status"
                     value={formData.status}
-                    onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
+                    onChange={(e) => setFormData({ ...formData, status: e.target.value as typeof formData.status })}
                     className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs"
                   >
                     <option value="OPEN">Mở bán ngay (OPEN)</option>
@@ -619,7 +619,7 @@ export default function AdminEventsPage() {
                   <select
                     id="evt-city"
                     value={formData.city}
-                    onChange={(e) => setFormData({ ...formData, city: e.target.value as any })}
+                    onChange={(e) => setFormData({ ...formData, city: e.target.value as typeof formData.city })}
                     className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs"
                   >
                     <option value="Hà Nội">Hà Nội</option>
