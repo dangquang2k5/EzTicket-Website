@@ -63,7 +63,7 @@ public class AuthService {
         ResponseCookie cookie = ResponseCookie.from("refreshToken", refreshToken)
                 .httpOnly(true)
                 .secure(false) // Đổi thành true khi deploy production HTTPS
-                .path("/api/v1/auth/refresh")
+                .path("/api/auth/refresh")
                 .maxAge(Duration.ofDays(7))
                 .sameSite("Strict")
                 .build();
