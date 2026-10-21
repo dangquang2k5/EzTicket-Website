@@ -43,7 +43,10 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/events/**", "/api/categories/**").permitAll()
                         // Tiêu chuẩn 4: Guards ngăn tài khoản thường truy cập endpoint quản trị viên
-                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+                        // <!-- SCRUM-29: [GĐ2] soát vé chỉ trên Web Admin (C-06) -->
+                        .requestMatchers("/api/v1/tickets/verify", "/api/v1/tickets/*/check-in").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/tickets/**").authenticated()
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
