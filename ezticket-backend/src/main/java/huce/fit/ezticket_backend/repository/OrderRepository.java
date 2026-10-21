@@ -3,7 +3,31 @@ package huce.fit.ezticket_backend.repository;
 import huce.fit.ezticket_backend.entity.Order;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
+import java.time.LocalDateTime;
+import org.springframework.data.jpa.repository.Modifying;
 
 @Repository
 public interface OrderRepository extends JpaRepository<Order, Long> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from Order o where o.id = :id")
+    Optional<Order> findByIdForUpdate(@Param("id") Long id);
+
+    @EntityGraph(attributePaths = {"user", "orderItems", "orderItems.ticketType"})
+    @Query("select o from Order o where o.id = :id")
+    Optional<Order> findForMail(@Param("id") Long id);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update Order o set o.status = huce.fit.ezticket_backend.entity.enums.OrderStatus.EXPIRED,
+                o.updatedAt = :now
+            where o.status = huce.fit.ezticket_backend.entity.enums.OrderStatus.HOLDING
+              and o.holdExpiresAt <= :now
+            """)
+    int expireHolds(@Param("now") LocalDateTime now);
 }

@@ -23,8 +23,6 @@ export default function MyTicketsPage() {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
     const query = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : "";
     api
       .get<{ content: TicketItem[] }>(`/tickets/my${query}`)
@@ -70,7 +68,11 @@ export default function MyTicketsPage() {
 
       <label>
         Lọc trạng thái:{" "}
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+        <select value={statusFilter} onChange={(e) => {
+          setLoading(true);
+          setError(null);
+          setStatusFilter(e.target.value);
+        }}>
           <option value="">Tất cả</option>
           <option value="VALID">Đã thanh toán</option>
           <option value="USED">Đã sử dụng</option>

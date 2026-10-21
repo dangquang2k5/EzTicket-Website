@@ -125,7 +125,7 @@ export default function EventsPage() {
               <select
                 aria-label="Sắp xếp sự kiện"
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as any)}
+                onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
                 className="h-9 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
               >
                 <option value="NEWEST">Sắp diễn ra gần nhất</option>

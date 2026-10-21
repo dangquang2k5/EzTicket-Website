@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  reactStrictMode: true,
+  async redirects() {
+    return [{ source: "/admin/login", destination: "/login", permanent: false }];
+  },
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,

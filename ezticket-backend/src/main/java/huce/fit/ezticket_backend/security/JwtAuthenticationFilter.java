@@ -28,11 +28,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                     FilterChain filterChain) throws ServletException, IOException {
         String token = resolveToken(request);
 
-        if (StringUtils.hasText(token) && jwtUtils.validateToken(token)) {
+        if (StringUtils.hasText(token) && jwtUtils.isTokenType(token, "access")) {
             String email = jwtUtils.getEmailFromToken(token);
             String role = jwtUtils.getRoleFromToken(token);
 
-            if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
+            if (email != null && role != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 String roleAuthority = (role != null && role.startsWith("ROLE_")) ? role : "ROLE_" + role;
                 SimpleGrantedAuthority authority = new SimpleGrantedAuthority(roleAuthority);
 

@@ -64,7 +64,7 @@ public class TicketsService {
      */
     @Transactional
     public List<Ticket> generateTickets(Long orderId) {
-        Order order = orderRepository.findById(orderId)
+        Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new EntityNotFoundException("Khong tim thay don hang " + orderId));
         if (order.getStatus() != OrderStatus.PAID) {
             throw new IllegalStateException("Chi sinh ve cho don PAID, don " + orderId + " dang " + order.getStatus());

@@ -6,6 +6,7 @@ import huce.fit.ezticket_backend.entity.enums.TicketStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -28,6 +29,7 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
     boolean existsByOrderId(Long orderId);
 
+    @EntityGraph(attributePaths = {"event"})
     List<Ticket> findAllByIdIn(List<Long> ids);
 
     @Query("""
@@ -42,7 +44,7 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
             JOIN t.event e
             WHERE t.user.email = :email
               AND (:status IS NULL OR t.status = :status)
-              AND (:upcomingAfter IS NULL OR e.startTime > :upcomingAfter)
+              AND (cast(:upcomingAfter as timestamp) IS NULL OR e.startTime > :upcomingAfter)
             """)
     Page<Ticket> searchMine(@Param("email") String email,
                             @Param("status") TicketStatus status,
@@ -54,7 +56,7 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
      *
      * @return 1 when this call performed the check-in, 0 when already used/cancelled/expired.
      */
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             UPDATE Ticket t
             SET t.status = huce.fit.ezticket_backend.entity.enums.TicketStatus.USED,
@@ -70,7 +72,7 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     /**
      * Variant without staff link (staff email unknown). Keeps the same atomic guarantee.
      */
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE Ticket t SET t.status = huce.fit.ezticket_backend.entity.enums.TicketStatus.USED, "
             + "t.checkedInAt = :now, t.checkInGate = :gate "
             + "WHERE t.ticketCode = :code "

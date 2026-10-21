@@ -5,9 +5,20 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.time.LocalDateTime;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 @Repository
 public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
 
     List<OrderItem> findByOrderId(Long orderId);
+
+    @Query("""
+            select coalesce(sum(i.quantity), 0) from OrderItem i
+            where i.ticketType.id = :ticketTypeId
+              and i.order.status = huce.fit.ezticket_backend.entity.enums.OrderStatus.HOLDING
+              and i.order.holdExpiresAt > :now
+            """)
+    long heldQuantity(@Param("ticketTypeId") Long ticketTypeId, @Param("now") LocalDateTime now);
 }

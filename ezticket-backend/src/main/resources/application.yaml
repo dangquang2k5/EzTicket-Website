@@ -44,8 +44,15 @@ spring:
   # --- KẾT NỐI REDIS LOCAL ---
   data:
     redis:
-      host: localhost
-      port: 6379
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      username: ${REDIS_USERNAME:}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      connect-timeout: 2s
+      timeout: 2s
+      ssl:
+        enabled: ${REDIS_SSL:false}
 
   # --- SCRUM-28: MAIL (toàn bộ qua biến môi trường, không secret trong repo) ---
   mail:
@@ -71,6 +78,11 @@ jwt:
 # Giá trị nhạy cảm lấy từ biến môi trường, default là giá trị giả cho dev.
 # --- SCRUM-28: MAIL FROM (gộp chung khối app) ---
 app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+  booking:
+    hold-ttl-seconds: 600
+    expiry-scan-ms: 30000
   seed:
     enabled: true
     admin-email: ${ADMIN_EMAIL:admin@ezticket.local}

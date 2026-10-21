@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Navbar } from "@/components/navbar";
@@ -48,9 +48,13 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 export default function BookingClient({ slug }: { slug: string }) {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const initialTierId = searchParams ? Number(searchParams.get("tier")) : null;
+  return <BookingForm key={`${slug}-${initialTierId}`} slug={slug} initialTierId={initialTierId} />;
+}
+
+function BookingForm({ slug, initialTierId }: { slug: string; initialTierId: number | null }) {
+  const router = useRouter();
 
   const { user } = useAuth();
   const event = MOCK_EVENTS.find((e) => e.slug === slug);
@@ -59,7 +63,10 @@ export default function BookingClient({ slug }: { slug: string }) {
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
 
   // Multi-tier Ticket Quantities: { [ticketTypeId]: quantity }
-  const [ticketQuantities, setTicketQuantities] = useState<Record<number, number>>({});
+  const [ticketQuantities, setTicketQuantities] = useState<Record<number, number>>(() => {
+    const tier = event?.ticketTypes.find((t) => t.id === initialTierId);
+    return tier && tier.status !== "SOLD_OUT" ? { [tier.id]: 1 } : {};
+  });
 
   // Recipient Form State
   const [recipient, setRecipient] = useState({
@@ -80,16 +87,6 @@ export default function BookingClient({ slug }: { slug: string }) {
 
   // Form Validation Errors
   const [formErrors, setFormErrors] = useState<Record<string, string | undefined>>({});
-
-  // Initialize selected tier from query param
-  useEffect(() => {
-    if (event && initialTierId) {
-      const tierExists = event.ticketTypes.find((t) => t.id === initialTierId);
-      if (tierExists && tierExists.status !== "SOLD_OUT") {
-        setTicketQuantities({ [initialTierId]: 1 });
-      }
-    }
-  }, [event, initialTierId]);
 
   if (!event) {
     return (

@@ -49,7 +49,7 @@ export function Navbar() {
 
   const navLinks = [
     { label: "Trang chủ", href: "/" },
-    { label: "Sự kiện", href: "/#events" },
+    { label: "Sự kiện", href: "/events" },
     { label: "Khám phá", href: "/#explore" },
     { label: "Giới thiệu", href: "/#about" },
   ];
@@ -164,7 +164,7 @@ export function Navbar() {
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuItem
-                    render={<Link href="/#my-tickets" className="cursor-pointer flex items-center gap-2" />}
+                    render={<Link href="/my-tickets" className="cursor-pointer flex items-center gap-2" />}
                   >
                     <Ticket className="h-4 w-4" />
                     Vé của tôi

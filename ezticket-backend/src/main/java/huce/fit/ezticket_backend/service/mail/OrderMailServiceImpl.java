@@ -67,7 +67,7 @@ public class OrderMailServiceImpl implements OrderMailService {
         if (orderId == null || ticketIds == null || ticketIds.isEmpty()) {
             throw new IllegalArgumentException("orderId/ticketIds khong duoc rong");
         }
-        Order order = orderRepository.findById(orderId)
+        Order order = orderRepository.findForMail(orderId)
                 .orElseThrow(() -> new IllegalStateException("Khong tim thay don hang id=" + orderId));
         List<Ticket> tickets = ticketRepository.findAllByIdIn(ticketIds);
         if (tickets.isEmpty()) {
@@ -179,7 +179,7 @@ public class OrderMailServiceImpl implements OrderMailService {
 
     private String resolveRecipientSafe(Long orderId) {
         try {
-            return orderRepository.findById(orderId)
+            return orderRepository.findForMail(orderId)
                     .map(o -> o.getUser() != null ? o.getUser().getEmail() : null)
                     .orElse(null);
         } catch (Exception e) {
