@@ -53,6 +53,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
                         .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers("/ws-ezticket", "/ws-ezticket/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/payments/vnpay/ipn", "/api/v1/payments/vnpay/return").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/events/**", "/api/categories/**").permitAll()
                         // Tiêu chuẩn 4: Guards ngăn tài khoản thường truy cập endpoint quản trị viên

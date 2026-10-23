@@ -17,6 +17,7 @@ import java.time.LocalDateTime;
 public class TicketDetailResponse {
 
     private String code;
+    private Long showingId;
     private String eventTitle;
     private LocalDateTime eventTime;
     private String venue;

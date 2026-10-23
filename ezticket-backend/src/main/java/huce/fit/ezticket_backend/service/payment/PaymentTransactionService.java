@@ -4,6 +4,7 @@ import huce.fit.ezticket_backend.dto.payment.VnpayIpnResponse;
 import huce.fit.ezticket_backend.entity.*;
 import huce.fit.ezticket_backend.entity.enums.*;
 import huce.fit.ezticket_backend.event.OrderPaidEvent;
+import huce.fit.ezticket_backend.event.InventoryChangedEvent;
 import huce.fit.ezticket_backend.exception.PaymentException;
 import huce.fit.ezticket_backend.repository.*;
 import huce.fit.ezticket_backend.service.TicketsService;
@@ -77,6 +78,7 @@ public class PaymentTransactionService {
             if (order.getStatus() == OrderStatus.HOLDING) order.setStatus(
                     order.getHoldExpiresAt() != null && !order.getHoldExpiresAt().isAfter(now) ? OrderStatus.EXPIRED : OrderStatus.CANCELLED);
             removeMarkerAfterCommit(orderId);
+            publishInventory(locked.values(), "RESERVATION_RELEASED");
             return VnpayIpnResponse.accepted();
         }
 
@@ -92,7 +94,8 @@ public class PaymentTransactionService {
                         || afterSale + heldByOthers > type.getTotalQuantity()
                         || type.getStatus() == TicketTypeStatus.CLOSED
                         || type.getEvent().getStatus() != EventStatus.OPEN
-                        || !type.getEvent().getStartTime().isAfter(now)) canFulfill = false;
+                        || type.getShowing().getStatus() != ShowingStatus.OPEN
+                        || !type.getShowing().getStartTime().isAfter(now)) canFulfill = false;
             }
         }
         if (!canFulfill) {
@@ -102,6 +105,7 @@ public class PaymentTransactionService {
             if (order.getStatus() == OrderStatus.HOLDING) order.setStatus(
                     order.getHoldExpiresAt() != null && !order.getHoldExpiresAt().isAfter(now) ? OrderStatus.EXPIRED : OrderStatus.CANCELLED);
             removeMarkerAfterCommit(orderId);
+            publishInventory(locked.values(), "RESERVATION_RELEASED");
             return VnpayIpnResponse.accepted();
         }
 
@@ -120,7 +124,14 @@ public class PaymentTransactionService {
         tickets.flush();
         removeMarkerAfterCommit(orderId);
         events.publishEvent(new OrderPaidEvent(orderId));
+        publishInventory(locked.values(), "PAYMENT_SUCCEEDED");
         return VnpayIpnResponse.accepted();
+    }
+
+    private void publishInventory(Collection<TicketType> types, String reason) {
+        Set<Long> eventIds = new HashSet<>();
+        types.forEach(type -> eventIds.add(type.getEvent().getId()));
+        events.publishEvent(new InventoryChangedEvent(eventIds, reason));
     }
 
     private SortedMap<Long, Long> validateLines(Order order, List<OrderItem> lines, Set<Long> lockedIds) {

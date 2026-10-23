@@ -1,0 +1,8 @@
+# Local import tooling dependencies and credentials; leave the source directory untouched.
+/importDataTicketBox/node_modules/
+/importDataTicketBox/service-account.json
+/importDataTicketBox/cloudinary-config.json
+/importDataTicketBox/.env
+/importDataTicketBox/.env.*
+/importDataTicketBox/*.log
+/importDataTicketBox/backups/

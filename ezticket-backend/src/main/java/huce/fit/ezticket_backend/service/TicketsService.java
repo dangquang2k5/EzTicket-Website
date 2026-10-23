@@ -184,7 +184,8 @@ public class TicketsService {
                 .map(t -> TicketItemResponse.builder()
                         .code(t.getTicketCode())
                         .eventTitle(t.getEvent().getTitle())
-                        .eventTime(t.getEvent().getStartTime())
+                        .eventTime(t.getTicketType().getShowing().getStartTime())
+                        .showingId(t.getTicketType().getShowing().getId())
                         .venue(t.getEvent().getVenue())
                         .ticketType(t.getTicketType().getName())
                         .status(resolveStatus(t).name())
@@ -203,7 +204,8 @@ public class TicketsService {
         return TicketDetailResponse.builder()
                 .code(ticket.getTicketCode())
                 .eventTitle(ticket.getEvent().getTitle())
-                .eventTime(ticket.getEvent().getStartTime())
+                .eventTime(ticket.getTicketType().getShowing().getStartTime())
+                .showingId(ticket.getTicketType().getShowing().getId())
                 .venue(ticket.getEvent().getVenue())
                 .ticketType(ticket.getTicketType().getName())
                 .holderName(ticket.getHolderName())
@@ -231,7 +233,8 @@ public class TicketsService {
         if (ticket.getStatus() == TicketStatus.USED) {
             throw toAlreadyUsed(ticket);
         }
-        if (ticket.getStatus() == TicketStatus.CANCELLED) {
+        if (ticket.getStatus() == TicketStatus.CANCELLED
+                || ticket.getTicketType().getShowing().getStatus() == huce.fit.ezticket_backend.entity.enums.ShowingStatus.CANCELLED) {
             throw TicketException.cancelled();
         }
         if (ticket.getStatus() == TicketStatus.EXPIRED || isPastEvent(ticket)) {
@@ -240,12 +243,16 @@ public class TicketsService {
     }
 
     private boolean isPastEvent(Ticket ticket) {
-        return ticket.getEvent() != null
-                && ticket.getEvent().getEndTime() != null
-                && LocalDateTime.now().isAfter(ticket.getEvent().getEndTime());
+        var showing = ticket.getTicketType().getShowing();
+        return showing.getEndTime() != null && LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"))
+                .isAfter(showing.getEndTime());
     }
 
     private TicketStatus resolveStatus(Ticket ticket) {
+        if (ticket.getStatus() == TicketStatus.VALID
+                && ticket.getTicketType().getShowing().getStatus() == huce.fit.ezticket_backend.entity.enums.ShowingStatus.CANCELLED) {
+            return TicketStatus.CANCELLED;
+        }
         if (ticket.getStatus() == TicketStatus.VALID && isPastEvent(ticket)) {
             return TicketStatus.EXPIRED;
         }

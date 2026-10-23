@@ -82,7 +82,7 @@ class DataSeederTest {
             e.setId(100L);
             return e;
         });
-        when(ticketTypeRepository.existsByEventIdAndName(any(), anyString())).thenReturn(false);
+        when(ticketTypeRepository.existsByShowingIdAndName(any(), anyString())).thenReturn(false);
         when(ticketTypeRepository.save(any(TicketType.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
@@ -192,7 +192,7 @@ class DataSeederTest {
             e.setId(100L);
             return e;
         });
-        when(ticketTypeRepository.existsByEventIdAndName(any(), anyString())).thenReturn(false);
+        when(ticketTypeRepository.existsByShowingIdAndName(any(), anyString())).thenReturn(false);
         when(ticketTypeRepository.save(any(TicketType.class))).thenAnswer(inv -> inv.getArgument(0));
 
         seeder.run();

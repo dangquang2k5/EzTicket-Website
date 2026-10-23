@@ -162,10 +162,10 @@ public class TicketPdfServiceImpl implements TicketPdfService {
     }
 
     private String formatTime(Ticket ticket) {
-        String start = ticket.getEvent().getStartTime() != null
-                ? ticket.getEvent().getStartTime().format(VN_TIME) : "?";
-        String end = ticket.getEvent().getEndTime() != null
-                ? " - " + ticket.getEvent().getEndTime().format(VN_TIME) : "";
+        String start = ticket.getTicketType().getShowing().getStartTime() != null
+                ? ticket.getTicketType().getShowing().getStartTime().format(VN_TIME) : "?";
+        String end = ticket.getTicketType().getShowing().getEndTime() != null
+                ? " - " + ticket.getTicketType().getShowing().getEndTime().format(VN_TIME) : "";
         return start + end;
     }
 

@@ -34,17 +34,17 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
     @Query("""
             SELECT t FROM Ticket t
-            JOIN FETCH t.event e JOIN FETCH t.ticketType tt JOIN FETCH t.user u
+            JOIN FETCH t.event e JOIN FETCH t.ticketType tt JOIN FETCH tt.showing JOIN FETCH t.user u
             WHERE t.ticketCode = :code
             """)
     Optional<Ticket> findDetailByTicketCode(@Param("code") String code);
 
     @Query("""
             SELECT t FROM Ticket t
-            JOIN t.event e
+            JOIN t.ticketType tt JOIN tt.showing s
             WHERE t.user.email = :email
               AND (:status IS NULL OR t.status = :status)
-              AND (cast(:upcomingAfter as timestamp) IS NULL OR e.startTime > :upcomingAfter)
+              AND (cast(:upcomingAfter as timestamp) IS NULL OR s.startTime > :upcomingAfter)
             """)
     Page<Ticket> searchMine(@Param("email") String email,
                             @Param("status") TicketStatus status,

@@ -4,6 +4,8 @@ import huce.fit.ezticket_backend.dto.booking.*;
 import huce.fit.ezticket_backend.entity.*;
 import huce.fit.ezticket_backend.entity.enums.*;
 import huce.fit.ezticket_backend.exception.BookingException;
+import huce.fit.ezticket_backend.event.InventoryChangedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import huce.fit.ezticket_backend.repository.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -26,11 +28,13 @@ public class BookingService {
     private final Clock clock;
     private final long holdTtlSeconds;
     private final TransactionTemplate transaction;
+    private final ApplicationEventPublisher events;
 
     public BookingService(TicketInventoryLock inventoryLock, ReservationStore reservations,
                           UserRepository users, TicketTypeRepository ticketTypes, OrderRepository orders,
                           OrderItemRepository items, Clock bookingClock, PlatformTransactionManager manager,
-                          @Value("${app.booking.hold-ttl-seconds:600}") long holdTtlSeconds) {
+                          @Value("${app.booking.hold-ttl-seconds:600}") long holdTtlSeconds,
+                          ApplicationEventPublisher events) {
         if (holdTtlSeconds <= 0) throw new IllegalArgumentException("Hold TTL must be positive");
         this.inventoryLock = inventoryLock;
         this.reservations = reservations;
@@ -40,6 +44,7 @@ public class BookingService {
         this.items = items;
         this.clock = bookingClock;
         this.holdTtlSeconds = holdTtlSeconds;
+        this.events = events;
         transaction = new TransactionTemplate(manager);
         transaction.setTimeout(15);
     }
@@ -55,6 +60,7 @@ public class BookingService {
                 .orElseThrow(() -> new BookingException(HttpStatus.FORBIDDEN, "ACCOUNT_UNAVAILABLE", "Tài khoản không khả dụng."));
         List<TicketType> selected = new ArrayList<>();
         Long eventId = null;
+        Long showingId = null;
         LocalDateTime now = LocalDateTime.now(clock);
         for (var entry : requested.entrySet()) {
             TicketType type = ticketTypes.findByIdForUpdateNowait(entry.getKey())
@@ -63,9 +69,19 @@ public class BookingService {
                 throw BookingException.invalid("MIXED_EVENTS", "Một đơn chỉ được chứa vé của cùng một sự kiện.");
             }
             eventId = type.getEvent().getId();
-            if (type.getEvent().getStatus() != EventStatus.OPEN || !type.getEvent().getStartTime().isAfter(now)) {
+            if (showingId != null && !showingId.equals(type.getShowing().getId())) {
+                throw BookingException.invalid("MIXED_SHOWINGS", "Một đơn chỉ được chứa vé của cùng một suất diễn.");
+            }
+            showingId = type.getShowing().getId();
+            if (type.getEvent().getStatus() != EventStatus.OPEN) {
                 throw BookingException.invalid("EVENT_NOT_OPEN", "Sự kiện không còn mở bán.");
             }
+            if (!type.getShowing().getStartTime().isAfter(now)
+                    || type.getShowing().getStatus() == ShowingStatus.CLOSED
+                    || type.getShowing().getStatus() == ShowingStatus.CANCELLED) {
+                throw BookingException.invalid("SHOWING_NOT_OPEN", "Suất diễn không còn mở bán.");
+            }
+            if (type.getShowing().getStatus() == ShowingStatus.SOLD_OUT) throw BookingException.soldOut();
             if (type.getStatus() == TicketTypeStatus.CLOSED) {
                 throw BookingException.invalid("TICKET_TYPE_CLOSED", "Hạng vé đã đóng bán.");
             }
@@ -96,6 +112,7 @@ public class BookingService {
             }
         });
         reservations.create(order.getId(), order.getOrderCode(), order.getHoldExpiresAt());
+        events.publishEvent(new InventoryChangedEvent(eventId, "HOLD_CREATED"));
         return new HoldTicketResponse(order.getId(), order.getOrderCode(), order.getStatus(), total,
                 heldAt.atZone(clock.getZone()).toOffsetDateTime(),
                 order.getHoldExpiresAt().atZone(clock.getZone()).toOffsetDateTime());

@@ -84,8 +84,8 @@ public class OrderMailServiceImpl implements OrderMailService {
         // Sự kiện đầu tiên (giả định tối thiểu [CHƯA CÓ TRONG TÀI LIỆU]: 1 đơn = 1 sự kiện).
         Ticket first = tickets.get(0);
         String eventTitle = first.getEvent() != null ? first.getEvent().getTitle() : "Sự kiện EzTicket";
-        String startTime = first.getEvent() != null && first.getEvent().getStartTime() != null
-                ? first.getEvent().getStartTime().format(DATE_TIME_FMT) : "Đang cập nhật";
+        String startTime = first.getEvent() != null && first.getTicketType().getShowing().getStartTime() != null
+                ? first.getTicketType().getShowing().getStartTime().format(DATE_TIME_FMT) : "Đang cập nhật";
         String venue = first.getEvent() != null
                 ? joinNonBlank(first.getEvent().getVenue(), first.getEvent().getCity()) : "Đang cập nhật";
 

@@ -74,7 +74,7 @@ class TicketsServiceTest {
                 .startTime(LocalDateTime.now().plusDays(1))
                 .endTime(LocalDateTime.now().plusDays(2))
                 .build();
-        TicketType type = TicketType.builder().id(11L).name("VIP").build();
+        TicketType type = TicketType.builder().id(11L).name("VIP").showing(huce.fit.ezticket_backend.entity.EventShowing.builder().id(21L).event(futureEvent).startTime(futureEvent.getStartTime()).endTime(futureEvent.getEndTime()).build()).build();
         validTicket = Ticket.builder().id(1L).ticketCode(CODE)
                 .user(owner).event(futureEvent).ticketType(type)
                 .qrPayload(CODE + ".101.1700000000").qrSignature("sig")
@@ -158,6 +158,7 @@ class TicketsServiceTest {
         Event past = Event.builder().id(101L).title("Old")
                 .startTime(LocalDateTime.now().minusDays(2))
                 .endTime(LocalDateTime.now().minusDays(1)).build();
+        validTicket.getTicketType().getShowing().setEndTime(past.getEndTime());
         Ticket t = Ticket.builder().ticketCode(CODE).user(owner).event(past)
                 .ticketType(validTicket.getTicketType())
                 .qrPayload("p").qrSignature("s").status(TicketStatus.VALID).build();

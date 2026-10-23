@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "ticket_types", uniqueConstraints = {
-        @UniqueConstraint(name = "uq_ticket_types_event_name", columnNames = {"event_id", "name"})
+        @UniqueConstraint(name = "uq_ticket_types_showing_name", columnNames = {"showing_id", "name"})
 })
 @Getter
 @Setter
@@ -27,6 +27,19 @@ public class TicketType {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "event_id", nullable = false)
     private Event event;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "showing_id", nullable = false)
+    private EventShowing showing;
+
+    @Column(length = 30)
+    private String color;
+    @Column(length = 100)
+    private String zone;
+    @Column(columnDefinition = "TEXT")
+    private String description;
+    @Column(name = "ticketbox_id")
+    private Long ticketboxId;
 
     @Column(nullable = false, length = 100)
     private String name;

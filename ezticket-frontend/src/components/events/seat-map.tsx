@@ -1,13 +1,13 @@
 "use client";
 
 import React, { useState } from "react";
-import { MockTicketType } from "@/data/mock-events";
+import { availableTickets, type TicketTier } from "@/types/events";
 import { Badge } from "@/components/ui/badge";
 import { Sparkles, Info, Users, CheckCircle2 } from "lucide-react";
 
 interface SeatMapProps {
-  ticketTypes: MockTicketType[];
-  onSelectTier?: (tier: MockTicketType) => void;
+  ticketTypes: TicketTier[];
+  onSelectTier?: (tier: TicketTier) => void;
   selectedTierId?: number;
 }
 
@@ -228,7 +228,7 @@ export function SeatMap({ ticketTypes, onSelectTier, selectedTierId }: SeatMapPr
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Còn lại: {activeTier.totalQuantity - activeTier.soldQuantity} / {activeTier.totalQuantity} vé
+                Còn lại: {availableTickets(activeTier)} / {activeTier.totalQuantity} vé
               </p>
             </div>
             <div className="text-right">

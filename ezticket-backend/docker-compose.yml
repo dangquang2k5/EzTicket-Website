@@ -1,11 +1,9 @@
-version: '3.8'
-
 services:
   # --- CONTAINER POSTGRESQL 17 ---
   postgres:
     image: postgres:17-alpine
     container_name: ezticket-postgres
-    restart: unless-stopped
+    restart: always
     ports:
       - "5432:5432"
     environment:
@@ -21,12 +19,34 @@ services:
   redis:
     image: redis:7-alpine
     container_name: ezticket-redis
-    restart: unless-stopped
+    restart: always
     ports:
       - "6379:6379"
     command: redis-server --appendonly yes # Bật chế độ lưu dữ liệu xuống ổ cứng
     volumes:
       - redis_data:/data
+    networks:
+      - ezticket-network
+
+  # Frontend in Docker; backend still runs in IntelliJ on the host.
+  frontend:
+    build:
+      context: ../ezticket-frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8080
+    image: ezticket-frontend:local
+    container_name: ezticket-frontend
+    restart: always
+    init: true
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
     networks:
       - ezticket-network
 

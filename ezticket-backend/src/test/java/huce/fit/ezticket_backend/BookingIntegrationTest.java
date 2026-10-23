@@ -204,6 +204,8 @@ class BookingIntegrationTest extends DatabaseTestSupport {
                 .startTime(event.getStartTime()).endTime(event.getEndTime()).build());
         TicketType second = ticketType("Standard", 5);
         second.setEvent(otherEvent);
+        second.setShowing(showings.save(huce.fit.ezticket_backend.entity.EventShowing.builder().event(otherEvent)
+                .startTime(otherEvent.getStartTime()).endTime(otherEvent.getEndTime()).build()));
         types.save(second);
         var response = post("/api/v1/bookings/hold", new HoldTicketRequest(List.of(
                 new HoldTicketRequest.Item(first.getId(), 1), new HoldTicketRequest.Item(second.getId(), 1))), token);

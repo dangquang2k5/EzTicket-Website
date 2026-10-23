@@ -79,7 +79,7 @@ class OrderMailServiceTest {
         Order order = Order.builder().id(501L).user(user)
                 .orderCode("ORD-20260101-001")
                 .totalAmount(new BigDecimal("1000000.00")).build();
-        TicketType vip = TicketType.builder().id(11L).name("VIP")
+        TicketType vip = TicketType.builder().id(11L).showing(huce.fit.ezticket_backend.entity.EventShowing.builder().startTime(LocalDateTime.of(2026, 12, 20, 20, 0)).build()).name("VIP")
                 .price(new BigDecimal("500000")).build();
         OrderItem item = OrderItem.builder().id(1L).order(order)
                 .ticketType(vip).quantity(2)
@@ -94,6 +94,7 @@ class OrderMailServiceTest {
                 .startTime(LocalDateTime.of(2026, 12, 20, 20, 0)).build();
         User user = order.getUser();
         return Ticket.builder().id(id).ticketCode(code).order(order)
+                .ticketType(order.getOrderItems().getFirst().getTicketType())
                 .user(user).event(event).qrPayload("p").qrSignature("s").build();
     }
 

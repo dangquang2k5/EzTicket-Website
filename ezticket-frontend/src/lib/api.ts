@@ -1,4 +1,4 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080").replace(/\/+$/, "");
 
 export interface ApiResponse<T = unknown> {
   data?: T;
@@ -60,8 +60,7 @@ export async function apiClient<T>(
 // Shared API client for SCRUM-29 screens.
 // Token: Authorization Bearer (access token). Refresh token travels via HttpOnly cookie.
 
-const API_BASE =
-  (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080") + "/api/v1";
+const API_BASE = API_BASE_URL + "/api/v1";
 
 export interface ApiEnvelope<T> {
   success: boolean;

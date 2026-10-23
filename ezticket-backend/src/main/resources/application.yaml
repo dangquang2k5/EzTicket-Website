@@ -89,7 +89,9 @@ app:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
   booking:
     hold-ttl-seconds: 600
-    expiry-scan-ms: 30000
+    expiry-scan-ms: 1000
+  realtime:
+    publish-delay-ms: 100
   seed:
     enabled: true
     admin-email: ${ADMIN_EMAIL:admin@ezticket.local}

@@ -11,7 +11,8 @@ import org.springframework.data.jpa.repository.Lock;
 
 @Repository
 public interface TicketTypeRepository extends JpaRepository<TicketType, Long> {
-    boolean existsByEventIdAndName(Long eventId, String name);
+    boolean existsByShowingIdAndName(Long showingId, String name);
+    java.util.List<TicketType> findByShowingIdOrderByIdAsc(Long showingId);
 
     // PostgreSQL row lock is a second guard if a Redis restart loses an in-flight RLock.
     @Query(value = "SELECT * FROM ticket_types WHERE id = :id FOR UPDATE NOWAIT", nativeQuery = true)
