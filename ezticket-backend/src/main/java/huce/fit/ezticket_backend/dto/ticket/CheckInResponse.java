@@ -6,7 +6,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 
 /** [GĐ2] POST /api/v1/tickets/{code}/check-in response data. */
 @Getter
@@ -18,6 +18,6 @@ public class CheckInResponse {
 
     private String code;
     private String status;
-    private LocalDateTime checkInAt;
+    private OffsetDateTime checkInAt;
     private String gate;
 }

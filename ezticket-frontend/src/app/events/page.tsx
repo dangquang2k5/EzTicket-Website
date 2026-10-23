@@ -4,7 +4,7 @@ import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
-import { MOCK_EVENTS, MockEvent } from "@/data/mock-events";
+import { usePublicEvents } from "@/hooks/use-public-events";
 import { Input } from "@/components/ui/input";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -24,31 +24,26 @@ import {
 import { cn } from "@/lib/utils";
 
 export default function EventsPage() {
+  const { events, loading, error } = usePublicEvents();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [selectedCity, setSelectedCity] = useState("ALL");
   const [selectedTimeRange, setSelectedTimeRange] = useState("ALL");
   const [sortBy, setSortBy] = useState<"NEWEST" | "PRICE_ASC" | "PRICE_DESC">("NEWEST");
 
-  const categories = [
-    { id: "ALL", name: "Tất cả danh mục" },
-    { id: "music", name: "Âm nhạc & Concert" },
-    { id: "workshop", name: "Hội thảo & Workshop" },
-    { id: "sports", name: "Sự kiện Thể thao" },
-    { id: "arts", name: "Nghệ thuật & Kịch" },
-  ];
+  const categories = [{ id: "ALL", name: "Tất cả danh mục" },
+    ...Array.from(new Map(events.map(event => [event.category.slug,
+      { id: event.category.slug, name: event.category.name }])).values())];
 
-  const cities = ["ALL", "Hà Nội", "TP. Hồ Chí Minh", "Đà Nẵng"];
+  const cities = ["ALL", ...new Set(events.map(event => event.city).filter(Boolean))];
 
-  const timeRanges = [
-    { id: "ALL", name: "Tất cả thời gian" },
-    { id: "2026-11", name: "Tháng 11 / 2026" },
-    { id: "2026-12", name: "Tháng 12 / 2026" },
-  ];
+  const timeRanges = [{ id: "ALL", name: "Tất cả thời gian" },
+    ...Array.from(new Set(events.flatMap(event => event.showings.map(s => s.startTime.slice(0, 7))))).sort().map(month =>
+      ({ id: month, name: `Tháng ${month.slice(5)} / ${month.slice(0, 4)}` }))];
 
   // Filtering Logic
   const filteredEvents = useMemo(() => {
-    return MOCK_EVENTS.filter((event) => {
+    return events.filter((event) => {
       // 1. Keyword search (title, description, venue, city)
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase().trim();
@@ -73,7 +68,7 @@ export default function EventsPage() {
 
       // 4. Time range filter
       if (selectedTimeRange !== "ALL") {
-        if (!event.startTime.startsWith(selectedTimeRange)) {
+        if (!event.showings.some(s => s.startTime.startsWith(selectedTimeRange))) {
           return false;
         }
       }
@@ -82,9 +77,11 @@ export default function EventsPage() {
     }).sort((a, b) => {
       if (sortBy === "PRICE_ASC") return a.minPrice - b.minPrice;
       if (sortBy === "PRICE_DESC") return b.minPrice - a.minPrice;
-      return new Date(a.startTime).getTime() - new Date(b.startTime).getTime();
+      if (a.salesOpen !== b.salesOpen) return a.salesOpen ? -1 : 1;
+      const nextTime = (event: typeof a) => event.showings.find(showing => showing.salesOpen)?.startTime ?? event.startTime;
+      return new Date(nextTime(a)).getTime() - new Date(nextTime(b)).getTime();
     });
-  }, [searchQuery, selectedCategory, selectedCity, selectedTimeRange, sortBy]);
+  }, [events, searchQuery, selectedCategory, selectedCity, selectedTimeRange, sortBy]);
 
   const handleResetFilters = () => {
     setSearchQuery("");
@@ -110,7 +107,7 @@ export default function EventsPage() {
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
               <Badge variant="outline" className="text-xs border-primary/30 text-primary mb-2">
-                SCRUM-24: Bộ lọc nâng cao & Chi tiết sự kiện
+                Sự kiện trên EzTicket
               </Badge>
               <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
                 Khám phá & Đặt vé sự kiện
@@ -125,7 +122,7 @@ export default function EventsPage() {
               <select
                 aria-label="Sắp xếp sự kiện"
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as any)}
+                onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
                 className="h-9 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
               >
                 <option value="NEWEST">Sắp diễn ra gần nhất</option>
@@ -242,6 +239,8 @@ export default function EventsPage() {
 
       {/* Events Listing Grid */}
       <main className="container mx-auto max-w-7xl px-4 py-12 sm:px-6 flex-1">
+        {loading && <p role="status" className="mb-6 text-sm text-muted-foreground">Đang tải danh sách sự kiện…</p>}
+        {error && <p role="alert" className="mb-6 text-sm text-destructive">Không tải được sự kiện: {error}. Hãy kiểm tra backend đang chạy.</p>}
         {filteredEvents.length === 0 ? (
           /* Empty State */
           <div className="rounded-2xl border border-dashed border-border p-12 text-center max-w-lg mx-auto space-y-4 my-8">
@@ -280,6 +279,7 @@ export default function EventsPage() {
                   <div className="relative h-48 w-full overflow-hidden bg-muted">
                     <img
                       src={event.bannerUrl}
+                      onError={e => { e.currentTarget.src = "/event-placeholder.svg"; }}
                       alt={event.title}
                       className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                       loading="lazy"
@@ -300,7 +300,7 @@ export default function EventsPage() {
                     <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-xs text-white/90">
                       <span className="flex items-center gap-1.5 font-medium">
                         <Calendar className="h-3.5 w-3.5 text-primary" />
-                        {formattedTime}, {formattedDate}
+                        {formattedTime}, {formattedDate} · {event.showings.length} suất
                       </span>
                     </div>
                   </div>

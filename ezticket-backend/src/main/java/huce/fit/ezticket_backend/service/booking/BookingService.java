@@ -1,255 +1,137 @@
 package huce.fit.ezticket_backend.service.booking;
 
-import huce.fit.ezticket_backend.dto.booking.HoldTicketRequest;
-import huce.fit.ezticket_backend.dto.booking.HoldTicketResponse;
-import huce.fit.ezticket_backend.entity.Event;
-import huce.fit.ezticket_backend.entity.Order;
-import huce.fit.ezticket_backend.entity.OrderItem;
-import huce.fit.ezticket_backend.entity.TicketType;
-import huce.fit.ezticket_backend.entity.User;
-import huce.fit.ezticket_backend.entity.enums.EventStatus;
-import huce.fit.ezticket_backend.entity.enums.OrderStatus;
-import huce.fit.ezticket_backend.entity.enums.TicketTypeStatus;
+import huce.fit.ezticket_backend.dto.booking.*;
+import huce.fit.ezticket_backend.entity.*;
+import huce.fit.ezticket_backend.entity.enums.*;
 import huce.fit.ezticket_backend.exception.BookingException;
-import huce.fit.ezticket_backend.repository.OrderItemRepository;
-import huce.fit.ezticket_backend.repository.OrderRepository;
-import huce.fit.ezticket_backend.repository.TicketTypeRepository;
-import huce.fit.ezticket_backend.repository.UserRepository;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.redisson.api.RLock;
+import huce.fit.ezticket_backend.event.InventoryChangedEvent;
+import org.springframework.context.ApplicationEventPublisher;
+import huce.fit.ezticket_backend.repository.*;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
-
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.*;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.TimeUnit;
+import java.util.*;
 
-/**
- * Giu cho tam thoi 10 phut (API Spec 8.1, BR-01, BR-02, BR-03).
- *
- * <p>Khoa 2 cap:
- * <ol>
- *   <li>Redisson RLock theo ticket_type de tuan tu hoa cac yeu cau tranh mua.</li>
- *   <li>Ton kho kha dung = total_quantity - sold_quantity - so ve dang giu tren Redis.</li>
- * </ol>
- *
- * <p>Hold KHONG tru sold_quantity; sold_quantity chi tang khi thanh toan thanh cong.
- */
-@Slf4j
 @Service
-@RequiredArgsConstructor
 public class BookingService {
+    private final TicketInventoryLock inventoryLock;
+    private final ReservationStore reservations;
+    private final UserRepository users;
+    private final TicketTypeRepository ticketTypes;
+    private final OrderRepository orders;
+    private final OrderItemRepository items;
+    private final Clock clock;
+    private final long holdTtlSeconds;
+    private final TransactionTemplate transaction;
+    private final ApplicationEventPublisher events;
 
-    private static final int MAX_TICKETS_PER_ORDER = 4;
-    private static final DateTimeFormatter ORDER_CODE_FMT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+    public BookingService(TicketInventoryLock inventoryLock, ReservationStore reservations,
+                          UserRepository users, TicketTypeRepository ticketTypes, OrderRepository orders,
+                          OrderItemRepository items, Clock bookingClock, PlatformTransactionManager manager,
+                          @Value("${app.booking.hold-ttl-seconds:600}") long holdTtlSeconds,
+                          ApplicationEventPublisher events) {
+        if (holdTtlSeconds <= 0) throw new IllegalArgumentException("Hold TTL must be positive");
+        this.inventoryLock = inventoryLock;
+        this.reservations = reservations;
+        this.users = users;
+        this.ticketTypes = ticketTypes;
+        this.orders = orders;
+        this.items = items;
+        this.clock = bookingClock;
+        this.holdTtlSeconds = holdTtlSeconds;
+        this.events = events;
+        transaction = new TransactionTemplate(manager);
+        transaction.setTimeout(15);
+    }
 
-    private final UserRepository userRepository;
-    private final TicketTypeRepository ticketTypeRepository;
-    private final OrderRepository orderRepository;
-    private final OrderItemRepository orderItemRepository;
-    private final ReservationService reservationService;
-
-    @Value("${app.booking.hold-ttl-seconds:600}")
-    private long holdTtlSeconds;
-
-    @Value("${app.booking.lock-wait-seconds:5}")
-    private long lockWaitSeconds;
-
-    @Value("${app.booking.lock-lease-seconds:15}")
-    private long lockLeaseSeconds;
-
-    @Transactional
     public HoldTicketResponse hold(String email, HoldTicketRequest request) {
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(BookingException::forbidden);
-
-        Map<Long, Integer> quantities = normalize(request);
-        int totalTickets = quantities.values().stream().mapToInt(Integer::intValue).sum();
-        if (totalTickets > MAX_TICKETS_PER_ORDER) {
-            throw BookingException.invalidQuantity(
-                    "Mỗi đơn chỉ được mua tối đa " + MAX_TICKETS_PER_ORDER + " vé");
-        }
-
-        List<RLock> locks = acquireLocks(quantities.keySet().stream().sorted().toList());
-        boolean synchronizationRegistered = false;
-        try {
-            Map<Long, TicketType> ticketTypes = loadAndValidate(quantities);
-            BigDecimal totalAmount = calculateTotal(quantities, ticketTypes);
-            LocalDateTime expiresAt = LocalDateTime.now().plusSeconds(holdTtlSeconds);
-
-            Order order = orderRepository.save(Order.builder()
-                    .user(user)
-                    .orderCode(generateOrderCode())
-                    .totalAmount(totalAmount)
-                    .status(OrderStatus.HOLDING)
-                    .holdExpiresAt(expiresAt)
-                    .build());
-
-            List<OrderItem> items = new ArrayList<>();
-            for (Map.Entry<Long, Integer> entry : quantities.entrySet()) {
-                TicketType ticketType = ticketTypes.get(entry.getKey());
-                int quantity = entry.getValue();
-                BigDecimal subtotal = ticketType.getPrice().multiply(BigDecimal.valueOf(quantity));
-                items.add(orderItemRepository.save(OrderItem.builder()
-                        .order(order)
-                        .ticketType(ticketType)
-                        .quantity(quantity)
-                        .unitPrice(ticketType.getPrice())
-                        .subtotal(subtotal)
-                        .build()));
-            }
-            order.setOrderItems(items);
-
-            Long orderId = order.getId();
-            reserve(orderId, quantities);
-            registerAfterCompletion(orderId, locks);
-            synchronizationRegistered = true;
-
-            log.info("Giu cho thanh cong orderId={} user={} soVe={}", orderId, email, totalTickets);
-            return HoldTicketResponse.builder()
-                    .orderId(orderId)
-                    .orderCode(order.getOrderCode())
-                    .status(OrderStatus.HOLDING.name())
-                    .totalAmount(totalAmount)
-                    .expiresAt(expiresAt)
-                    .holdKey("holding:order:" + orderId)
-                    .build();
-        } finally {
-            if (!synchronizationRegistered) {
-                releaseLocks(locks);
-            }
-        }
+        SortedMap<Long, Integer> requested = normalize(request);
+        return inventoryLock.withLocks(requested.keySet(), () ->
+                transaction.execute(status -> createHold(email, requested)));
     }
 
-    private Map<Long, Integer> normalize(HoldTicketRequest request) {
-        Map<Long, Integer> quantities = new LinkedHashMap<>();
-        for (HoldTicketRequest.Item item : request.getItems()) {
-            if (quantities.putIfAbsent(item.getTicketTypeId(), item.getQuantity()) != null) {
-                throw BookingException.invalidQuantity("Hạng vé bị lặp trong cùng một đơn");
+    private HoldTicketResponse createHold(String email, SortedMap<Long, Integer> requested) {
+        User user = users.findByEmail(email).filter(u -> u.getStatus() == UserStatus.ACTIVE)
+                .orElseThrow(() -> new BookingException(HttpStatus.FORBIDDEN, "ACCOUNT_UNAVAILABLE", "Tài khoản không khả dụng."));
+        List<TicketType> selected = new ArrayList<>();
+        Long eventId = null;
+        Long showingId = null;
+        LocalDateTime now = LocalDateTime.now(clock);
+        for (var entry : requested.entrySet()) {
+            TicketType type = ticketTypes.findByIdForUpdateNowait(entry.getKey())
+                    .orElseThrow(() -> new BookingException(HttpStatus.NOT_FOUND, "TICKET_TYPE_NOT_FOUND", "Không tìm thấy hạng vé."));
+            if (eventId != null && !eventId.equals(type.getEvent().getId())) {
+                throw BookingException.invalid("MIXED_EVENTS", "Một đơn chỉ được chứa vé của cùng một sự kiện.");
             }
+            eventId = type.getEvent().getId();
+            if (showingId != null && !showingId.equals(type.getShowing().getId())) {
+                throw BookingException.invalid("MIXED_SHOWINGS", "Một đơn chỉ được chứa vé của cùng một suất diễn.");
+            }
+            showingId = type.getShowing().getId();
+            if (type.getEvent().getStatus() != EventStatus.OPEN) {
+                throw BookingException.invalid("EVENT_NOT_OPEN", "Sự kiện không còn mở bán.");
+            }
+            if (!type.getShowing().getStartTime().isAfter(now)
+                    || type.getShowing().getStatus() == ShowingStatus.CLOSED
+                    || type.getShowing().getStatus() == ShowingStatus.CANCELLED) {
+                throw BookingException.invalid("SHOWING_NOT_OPEN", "Suất diễn không còn mở bán.");
+            }
+            if (type.getShowing().getStatus() == ShowingStatus.SOLD_OUT) throw BookingException.soldOut();
+            if (type.getStatus() == TicketTypeStatus.CLOSED) {
+                throw BookingException.invalid("TICKET_TYPE_CLOSED", "Hạng vé đã đóng bán.");
+            }
+            if (type.getMaxPerOrder() != null && entry.getValue() > type.getMaxPerOrder()) {
+                throw BookingException.invalid("INVALID_QUANTITY", "Số lượng vượt giới hạn mỗi đơn của hạng vé.");
+            }
+            long available = (long) type.getTotalQuantity() - type.getSoldQuantity() - items.heldQuantity(type.getId(), now);
+            if (type.getStatus() == TicketTypeStatus.SOLD_OUT || entry.getValue() > available) throw BookingException.soldOut();
+            selected.add(type);
         }
-        return quantities;
-    }
 
-    private Map<Long, TicketType> loadAndValidate(Map<Long, Integer> quantities) {
-        Map<Long, TicketType> ticketTypes = new LinkedHashMap<>();
-        for (Map.Entry<Long, Integer> entry : quantities.entrySet()) {
-            Long ticketTypeId = entry.getKey();
-            int quantity = entry.getValue();
-            TicketType ticketType = ticketTypeRepository.findById(ticketTypeId)
-                    .orElseThrow(BookingException::ticketTypeNotFound);
-
-            Event event = ticketType.getEvent();
-            if (event.getStatus() != EventStatus.OPEN) {
-                throw BookingException.eventNotOpen();
-            }
-            if (ticketType.getStatus() != TicketTypeStatus.OPEN) {
-                throw BookingException.soldOut();
-            }
-            Integer maxPerOrder = ticketType.getMaxPerOrder();
-            if (maxPerOrder != null && quantity > maxPerOrder) {
-                throw BookingException.invalidQuantity(
-                        "Hạng vé " + ticketType.getName() + " chỉ cho phép tối đa "
-                                + maxPerOrder + " vé mỗi đơn");
-            }
-
-            long available = (long) ticketType.getTotalQuantity()
-                    - ticketType.getSoldQuantity()
-                    - reservationService.heldQuantity(ticketTypeId);
-            if (available < quantity) {
-                throw BookingException.soldOut();
-            }
-            ticketTypes.put(ticketTypeId, ticketType);
-        }
-        return ticketTypes;
-    }
-
-    private BigDecimal calculateTotal(Map<Long, Integer> quantities,
-                                      Map<Long, TicketType> ticketTypes) {
+        LocalDateTime heldAt = LocalDateTime.now(clock);
+        Order order = Order.builder().user(user).orderCode("ORD-" + UUID.randomUUID())
+                .status(OrderStatus.HOLDING).holdExpiresAt(heldAt.plusSeconds(holdTtlSeconds)).build();
         BigDecimal total = BigDecimal.ZERO;
-        for (Map.Entry<Long, Integer> entry : quantities.entrySet()) {
-            total = total.add(ticketTypes.get(entry.getKey()).getPrice()
-                    .multiply(BigDecimal.valueOf(entry.getValue())));
+        for (TicketType type : selected) {
+            int quantity = requested.get(type.getId());
+            BigDecimal subtotal = type.getPrice().multiply(BigDecimal.valueOf(quantity));
+            order.getOrderItems().add(OrderItem.builder().order(order).ticketType(type).quantity(quantity)
+                    .unitPrice(type.getPrice()).subtotal(subtotal).build());
+            total = total.add(subtotal);
         }
-        return total;
-    }
-
-    private void reserve(Long orderId, Map<Long, Integer> quantities) {
-        try {
-            quantities.forEach((ticketTypeId, quantity) ->
-                    reservationService.addHeld(ticketTypeId, quantity));
-            reservationService.storeHold(orderId, quantities);
-        } catch (RuntimeException e) {
-            // Redis loi giua chung: tra lai phan da tang de khong leak ton kho.
-            reservationService.releaseQuantities(quantities);
-            throw e;
-        }
-    }
-
-    /**
-     * Mo khoa sau khi transaction commit/rollback xong, tranh khe ho giua luc commit
-     * va luc mo khoa lam mot hold khac doc sold_quantity cu.
-     * Rollback thi hoan luon phan da giu tren Redis.
-     */
-    private void registerAfterCompletion(Long orderId, List<RLock> locks) {
+        order.setTotalAmount(total);
+        orders.saveAndFlush(order);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                releaseLocks(locks);
-                if (status != STATUS_COMMITTED) {
-                    reservationService.release(orderId);
-                }
+            @Override public void afterCompletion(int status) {
+                if (status != STATUS_COMMITTED) reservations.remove(order.getId());
             }
         });
+        reservations.create(order.getId(), order.getOrderCode(), order.getHoldExpiresAt());
+        events.publishEvent(new InventoryChangedEvent(eventId, "HOLD_CREATED"));
+        return new HoldTicketResponse(order.getId(), order.getOrderCode(), order.getStatus(), total,
+                heldAt.atZone(clock.getZone()).toOffsetDateTime(),
+                order.getHoldExpiresAt().atZone(clock.getZone()).toOffsetDateTime());
     }
 
-    private List<RLock> acquireLocks(List<Long> ticketTypeIds) {
-        List<RLock> acquired = new ArrayList<>();
-        try {
-            for (Long ticketTypeId : ticketTypeIds) {
-                RLock lock = reservationService.ticketTypeLock(ticketTypeId);
-                boolean locked = lock.tryLock(lockWaitSeconds, lockLeaseSeconds, TimeUnit.SECONDS);
-                if (!locked) {
-                    throw BookingException.ticketBusy();
-                }
-                acquired.add(lock);
-            }
-            return acquired;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            releaseLocks(acquired);
-            throw BookingException.ticketBusy();
-        } catch (RuntimeException e) {
-            releaseLocks(acquired);
-            throw e;
+    private SortedMap<Long, Integer> normalize(HoldTicketRequest request) {
+        if (request == null || request.items() == null || request.items().isEmpty() || request.items().size() > 10) {
+            throw BookingException.invalid("INVALID_ITEMS", "Chọn từ 1 đến 10 hạng vé.");
         }
-    }
-
-    private void releaseLocks(List<RLock> locks) {
-        for (int i = locks.size() - 1; i >= 0; i--) {
-            RLock lock = locks.get(i);
-            try {
-                if (lock.isHeldByCurrentThread()) {
-                    lock.unlock();
-                }
-            } catch (Exception e) {
-                log.warn("Khong mo duoc khoa {}", lock.getName());
+        SortedMap<Long, Integer> result = new TreeMap<>();
+        for (var item : request.items()) {
+            if (item == null || item.ticketTypeId() == null || item.ticketTypeId() <= 0
+                    || item.quantity() == null || item.quantity() <= 0) {
+                throw BookingException.invalid("INVALID_QUANTITY", "Hạng vé và số lượng phải là số dương.");
+            }
+            if (result.putIfAbsent(item.ticketTypeId(), item.quantity()) != null) {
+                throw BookingException.invalid("DUPLICATE_TICKET_TYPE", "Mỗi hạng vé chỉ được xuất hiện một lần.");
             }
         }
-    }
-
-    private String generateOrderCode() {
-        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 6).toUpperCase();
-        return "ORD-" + LocalDateTime.now().format(ORDER_CODE_FMT) + "-" + suffix;
+        return result;
     }
 }

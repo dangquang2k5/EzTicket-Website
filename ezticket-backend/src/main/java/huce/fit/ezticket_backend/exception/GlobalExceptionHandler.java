@@ -17,16 +17,38 @@ import java.util.Map;
 
 /**
  * Envelope error mapper (Context Pack 7.1).
- * Scope: only the endpoints owned by the ticket + booking modules
- * (TicketsController from SCRUM-29, BookingController/OrderController from SCRUM-35).
- * AuthController and other controllers keep their current behaviour.
+ * Shared validation and domain errors for all API controllers.
  */
-@RestControllerAdvice(assignableTypes = {
-        TicketsController.class,
-        BookingController.class,
-        OrderController.class
-})
+@RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(PaymentException.class)
+    public ResponseEntity<ApiResponse<?>> handlePayment(PaymentException ex, HttpServletRequest request) {
+        return ResponseEntity.status(ex.getHttpStatus())
+                .body(ApiResponse.fail(ex.getMessage(), ex.getErrorCode(), Map.of(), request.getRequestURI()));
+    }
+
+    @ExceptionHandler(BookingException.class)
+    public ResponseEntity<ApiResponse<?>> handleBooking(BookingException ex, HttpServletRequest request) {
+        return ResponseEntity.status(ex.getHttpStatus())
+                .body(ApiResponse.fail(ex.getMessage(), ex.getErrorCode(), Map.of(), request.getRequestURI()));
+    }
+
+    @ExceptionHandler(org.springframework.dao.PessimisticLockingFailureException.class)
+    public ResponseEntity<ApiResponse<?>> handleInventoryBusy(RuntimeException ex, HttpServletRequest request) {
+        return handleBooking(BookingException.busy(), request);
+    }
+
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<?>> handleMalformedJson(RuntimeException ex, HttpServletRequest request) {
+        return ResponseEntity.badRequest().body(ApiResponse.fail("Dữ liệu JSON không hợp lệ", "VALIDATION_ERROR", Map.of(), request.getRequestURI()));
+    }
+
+    @ExceptionHandler(AuthException.class)
+    public ResponseEntity<ApiResponse<?>> handleAuth(AuthException ex, HttpServletRequest request) {
+        return ResponseEntity.status(ex.getHttpStatus())
+                .body(ApiResponse.fail(ex.getMessage(), ex.getErrorCode(), Map.of(), request.getRequestURI()));
+    }
 
     @ExceptionHandler(TicketException.class)
     public ResponseEntity<ApiResponse<?>> handleTicket(TicketException ex, HttpServletRequest request) {

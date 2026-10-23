@@ -6,7 +6,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 
 /** GET /api/v1/tickets/{code} detail (US-KH-06 AC-02). No QR secret material is logged. */
 @Getter
@@ -17,8 +17,9 @@ import java.time.LocalDateTime;
 public class TicketDetailResponse {
 
     private String code;
+    private Long showingId;
     private String eventTitle;
-    private LocalDateTime eventTime;
+    private OffsetDateTime eventTime;
     private String venue;
     private String ticketType;
     private String holderName;
@@ -26,5 +27,5 @@ public class TicketDetailResponse {
     private String status;
     private String qrContent;
     private String qrSignature;
-    private LocalDateTime checkedInAt;
+    private OffsetDateTime checkedInAt;
 }

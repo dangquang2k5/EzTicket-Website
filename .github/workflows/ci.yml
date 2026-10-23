@@ -1,4 +1,4 @@
-name: EzTicket Backend CI
+name: EzTicket CI
 
 on:
   push:
@@ -21,7 +21,55 @@ jobs:
           distribution: 'temurin'
           cache: 'maven'
 
-      - name: Build ứng dụng (Bỏ qua Unit Test liên quan DB local)
-        # BẮT BUỘC: Trỏ vào thư mục chứa mã nguồn Spring Boot
+      - name: JUnit 5 and Mockito unit tests with core coverage checks
         working-directory: ./ezticket-backend
-        run: mvn clean verify -DskipTests
+        run: mvn -B -ntp -Punit-tests clean verify
+
+      - name: Upload unit test coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-unit-coverage
+          path: ezticket-backend/target/site/jacoco-unit/
+          if-no-files-found: ignore
+
+      - name: Build and test with isolated PostgreSQL and Redis
+        working-directory: ./ezticket-backend
+        run: mvn -B -ntp clean verify
+
+      - name: Upload complete backend test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-reports
+          path: |
+            ezticket-backend/target/site/jacoco/
+            ezticket-backend/target/surefire-reports/
+          if-no-files-found: ignore
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./ezticket-frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: ezticket-frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - name: Install browser for realtime UI tests
+        run: npx playwright install --with-deps chromium
+      - name: Test realtime inventory in browser
+        run: npm run test:e2e
+      - name: Upload browser failure traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-browser-failures
+          path: ezticket-frontend/test-results/
+          if-no-files-found: ignore

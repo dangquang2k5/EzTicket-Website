@@ -10,6 +10,14 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
+import java.time.LocalDateTime;
+import org.springframework.data.jpa.repository.Modifying;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -22,20 +30,27 @@ import java.util.Optional;
  */
 @Repository
 public interface OrderRepository extends JpaRepository<Order, Long> {
-
-    /** Khoa dong don de tuan tu hoa thanh toan / huy / het han. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT o FROM Order o WHERE o.id = :id")
+    @Query("select o from Order o where o.id = :id")
     Optional<Order> findByIdForUpdate(@Param("id") Long id);
 
-    /** GET /api/v1/orders/my (API Spec 8.3). */
-    Page<Order> findByUserEmail(String email, Pageable pageable);
+    Optional<Order> findByPaymentRequestRef(String paymentRequestRef);
 
-    /** Job quet don HOLDING qua han (BR-02). */
+    @Query("select o.id from Order o where o.paymentRequestRef = :reference")
+    Optional<Long> findIdByPaymentRequestRef(@Param("reference") String reference);
+
+    boolean existsByPaymentRef(String paymentRef);
+
+    @EntityGraph(attributePaths = {"user", "orderItems", "orderItems.ticketType"})
+    @Query("select o from Order o where o.id = :id")
+    Optional<Order> findForMail(@Param("id") Long id);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
-            SELECT o.id FROM Order o
-            WHERE o.status = :status AND o.holdExpiresAt IS NOT NULL AND o.holdExpiresAt < :now
+            update Order o set o.status = huce.fit.ezticket_backend.entity.enums.OrderStatus.EXPIRED,
+                o.updatedAt = :now
+            where o.status = huce.fit.ezticket_backend.entity.enums.OrderStatus.HOLDING
+              and o.holdExpiresAt <= :now
             """)
-    List<Long> findIdsByStatusAndHoldExpiresAtBefore(@Param("status") OrderStatus status,
-                                                     @Param("now") LocalDateTime now);
+    int expireHolds(@Param("now") LocalDateTime now);
 }

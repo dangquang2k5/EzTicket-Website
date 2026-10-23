@@ -1,36 +1,52 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# EzTicket frontend
 
-## Getting Started
+Frontend dùng Next.js 16, React và TypeScript. Backend Spring Boot mặc định chạy tại `http://localhost:8080`.
 
-First, run the development server:
+Trang chi tiết và đặt vé đã hỗ trợ ban tổ chức, nhiều suất diễn và tồn vé độc lập theo suất. Xem [tài liệu organizers/showings và dữ liệu Ticketbox](../docs/ORGANIZERS-SHOWINGS.md).
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Chạy bằng Docker, backend bằng IntelliJ
+
+Xem [hướng dẫn chạy local bằng Docker](../docs/CHAY-LOCAL-DOCKER.md) để thiết lập một lần, sau đó bật Docker Desktop và chạy backend trong IntelliJ là có thể mở http://localhost:3000.
+
+Từ thư mục `ezticket-backend`:
+
+```powershell
+docker compose up -d --build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Docker build frontend theo `Dockerfile`, chạy Next.js standalone và phục vụ cổng 3000. Sau khi sửa frontend, dùng `docker compose up -d --build frontend` để cập nhật image.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Chạy chế độ dev trên Windows
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Dừng container frontend nếu nó đang dùng cổng 3000. Từ thư mục `ezticket-frontend`:
 
-## Learn More
+```powershell
+npm.cmd ci
+if (-not (Test-Path .env.local)) { Copy-Item .env.example .env.local }
+npm.cmd run dev
+```
 
-To learn more about Next.js, take a look at the following resources:
+`NEXT_PUBLIC_API_URL` trong `.env.local` mặc định là `http://localhost:8080`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Mở http://localhost:3000. Backend cần đang chạy để đăng ký, đăng nhập và sử dụng API vé.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Kiểm tra trước khi bàn giao
 
-## Deploy on Vercel
+```powershell
+npm.cmd run lint
+npm.cmd run build
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Tồn vé realtime — SCRUM-23
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Danh sách sự kiện, trang chi tiết và đặt vé lấy dữ liệu thật từ backend. Các trang chi tiết/đặt vé nhận cập nhật tồn qua STOMP/SockJS, tự đồng bộ lại khi kết nối lại. Giữ vé và checkout VNPay gọi API thật; giao diện quản trị hiện có vẫn sử dụng dữ liệu mẫu.
+
+Xem [hướng dẫn SCRUM-23](../docs/SCRUM-23.md) để thử với hai cửa sổ và đọc hợp đồng payload.
+
+Khi frontend đang chạy ở localhost:3000, có thể kiểm tra bằng trình duyệt headless:
+
+```powershell
+npm.cmd run test:e2e
+```
+
+Windows mặc định dùng Edge có sẵn. Với hệ điều hành khác, cài Chromium bằng `npx playwright install chromium`; xem hướng dẫn SCRUM-23 để đổi trình duyệt hoặc URL chạy test.

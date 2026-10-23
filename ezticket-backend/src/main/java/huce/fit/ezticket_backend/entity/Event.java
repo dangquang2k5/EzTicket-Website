@@ -7,6 +7,8 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "events")
@@ -24,6 +26,21 @@ public class Event {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "category_id", nullable = false)
     private Category category;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "organizer_id")
+    private Organizer organizer;
+
+    @OneToMany(mappedBy = "event", cascade = CascadeType.PERSIST)
+    @OrderBy("startTime ASC, id ASC")
+    @Builder.Default
+    private List<EventShowing> showings = new ArrayList<>();
+
+    @Column(length = 500)
+    private String address;
+
+    @Column(name = "ticketbox_id", unique = true)
+    private Long ticketboxId;
 
     @Column(nullable = false, length = 255)
     private String title;
@@ -43,7 +60,8 @@ public class Event {
     @Column(length = 100)
     private String city;
 
-    @Column(name = "start_time", nullable = false)
+    // A draft without showings may have no dates. PostgreSQL requires a start for public events.
+    @Column(name = "start_time")
     private LocalDateTime startTime;
 
     @Column(name = "end_time")

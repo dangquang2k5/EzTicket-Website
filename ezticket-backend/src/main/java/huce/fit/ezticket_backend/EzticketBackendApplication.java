@@ -7,7 +7,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 public class EzticketBackendApplication {
 
 	public static void main(String[] args) {
-		SpringApplication.run(EzticketBackendApplication.class, args);
+		var context = SpringApplication.run(EzticketBackendApplication.class, args);
+		if (context.getEnvironment().containsProperty("app.import.ticketbox-file")) context.close();
 	}
 
 }

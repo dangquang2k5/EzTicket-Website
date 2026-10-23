@@ -186,8 +186,8 @@ export default function RegisterPage() {
         setErrors({ general: res.message || "Đăng ký không thành công" });
         toast.error(res.message || "Đăng ký thất bại");
       }
-    } catch (err: any) {
-      setErrors({ general: err?.message || "Lỗi kết nối máy chủ" });
+    } catch (err: unknown) {
+      setErrors({ general: err instanceof Error ? err.message : "Lỗi kết nối máy chủ" });
       toast.error("Không thể kết nối đến máy chủ");
     } finally {
       setIsSubmitting(false);

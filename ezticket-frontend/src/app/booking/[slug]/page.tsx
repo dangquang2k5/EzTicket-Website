@@ -1,29 +1,13 @@
-import React, { Suspense } from "react";
-import { MOCK_EVENTS } from "@/data/mock-events";
+import { Suspense } from "react";
 import BookingClient from "./booking-client";
 
-export function generateStaticParams() {
-  return MOCK_EVENTS.map((event) => ({
-    slug: event.slug,
-  }));
+type Props = { params: Promise<{ slug: string }> };
+
+async function Content({ params }: Props) {
+  const { slug } = await params;
+  return <BookingClient key={slug} slug={slug} />;
 }
 
-export default async function BookingPage({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
-  const { slug } = await params;
-
-  return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen flex items-center justify-center bg-background text-muted-foreground text-sm">
-          Đang khởi tạo phiên đặt vé...
-        </div>
-      }
-    >
-      <BookingClient slug={slug} />
-    </Suspense>
-  );
+export default function Page(props: Props) {
+  return <Suspense fallback={<p className="p-12 text-center">Đang tải phiên đặt vé…</p>}><Content {...props} /></Suspense>;
 }

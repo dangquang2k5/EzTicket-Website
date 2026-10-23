@@ -79,7 +79,7 @@ class OrderMailServiceTest {
         Order order = Order.builder().id(501L).user(user)
                 .orderCode("ORD-20260101-001")
                 .totalAmount(new BigDecimal("1000000.00")).build();
-        TicketType vip = TicketType.builder().id(11L).name("VIP")
+        TicketType vip = TicketType.builder().id(11L).showing(huce.fit.ezticket_backend.entity.EventShowing.builder().startTime(LocalDateTime.of(2026, 12, 20, 20, 0)).build()).name("VIP")
                 .price(new BigDecimal("500000")).build();
         OrderItem item = OrderItem.builder().id(1L).order(order)
                 .ticketType(vip).quantity(2)
@@ -94,6 +94,7 @@ class OrderMailServiceTest {
                 .startTime(LocalDateTime.of(2026, 12, 20, 20, 0)).build();
         User user = order.getUser();
         return Ticket.builder().id(id).ticketCode(code).order(order)
+                .ticketType(order.getOrderItems().getFirst().getTicketType())
                 .user(user).event(event).qrPayload("p").qrSignature("s").build();
     }
 
@@ -121,7 +122,7 @@ class OrderMailServiceTest {
         Order order = orderFixture();
         Ticket t1 = ticketFixture(1L, "CODE-1", order);
         Ticket t2 = ticketFixture(2L, "CODE-2", order);
-        when(orderRepository.findById(501L)).thenReturn(Optional.of(order));
+        when(orderRepository.findForMail(501L)).thenReturn(Optional.of(order));
         when(ticketRepository.findAllByIdIn(List.of(1L, 2L))).thenReturn(List.of(t1, t2));
         when(ticketPdfService.getPdfBytes(1L)).thenReturn(new byte[]{1, 2, 3});
         when(ticketPdfService.getPdfBytes(2L)).thenReturn(new byte[]{4, 5, 6});
@@ -143,7 +144,7 @@ class OrderMailServiceTest {
     void sendThrows_doesNotPropagate() {
         Order order = orderFixture();
         Ticket t1 = ticketFixture(1L, "CODE-1", order);
-        when(orderRepository.findById(501L)).thenReturn(Optional.of(order));
+        when(orderRepository.findForMail(501L)).thenReturn(Optional.of(order));
         when(ticketRepository.findAllByIdIn(List.of(1L))).thenReturn(List.of(t1));
         when(ticketPdfService.getPdfBytes(1L)).thenReturn(new byte[]{9});
         MimeMessage mime = new MimeMessage(session);

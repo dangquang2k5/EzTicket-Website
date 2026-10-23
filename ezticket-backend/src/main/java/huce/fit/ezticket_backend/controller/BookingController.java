@@ -1,7 +1,6 @@
 package huce.fit.ezticket_backend.controller;
 
-import huce.fit.ezticket_backend.dto.booking.HoldTicketRequest;
-import huce.fit.ezticket_backend.dto.booking.HoldTicketResponse;
+import huce.fit.ezticket_backend.dto.booking.*;
 import huce.fit.ezticket_backend.dto.common.ApiResponse;
 import huce.fit.ezticket_backend.service.booking.BookingService;
 import jakarta.validation.Valid;
@@ -22,16 +21,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/bookings")
 @RequiredArgsConstructor
 public class BookingController {
+    private final BookingService bookings;
 
-    private final BookingService bookingService;
-
-    /** POST /api/v1/bookings/hold — giữ vé 10 phút, trả orderId + holdKey. */
     @PostMapping("/hold")
     public ResponseEntity<ApiResponse<HoldTicketResponse>> hold(
-            @Valid @RequestBody HoldTicketRequest request,
-            Authentication authentication) {
-        HoldTicketResponse data = bookingService.hold(authentication.getName(), request);
+            @Valid @RequestBody HoldTicketRequest request, Authentication authentication) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok("Giữ chỗ thành công", data));
+                .body(ApiResponse.ok("Giữ vé thành công", bookings.hold(authentication.getName(), request)));
     }
 }

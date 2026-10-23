@@ -16,6 +16,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import huce.fit.ezticket_backend.exception.AuthException;
+import org.springframework.http.HttpStatus;
 
 @Service
 @RequiredArgsConstructor
@@ -28,7 +30,7 @@ public class AuthService {
     // Tiêu chuẩn 1: Đăng ký & mã hóa bcrypt
     public void register(RegisterRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
-            throw new IllegalArgumentException("Email đã được sử dụng");
+            throw new AuthException(HttpStatus.CONFLICT, "EMAIL_EXISTS", "Email đã được sử dụng");
         }
 
         User user = User.builder()
@@ -47,14 +49,14 @@ public class AuthService {
     // Tiêu chuẩn 2: Đăng nhập cấp Access Token và lưu Refresh Token trong HttpOnly Cookie
     public ResponseEntity<AuthResponse> login(LoginRequest request) {
         User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new IllegalArgumentException("Email hoặc mật khẩu không chính xác"));
+                .orElseThrow(() -> new AuthException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Email hoặc mật khẩu không chính xác"));
 
         if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
-            throw new IllegalArgumentException("Email hoặc mật khẩu không chính xác");
+            throw new AuthException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Email hoặc mật khẩu không chính xác");
         }
 
         if (user.getStatus() == UserStatus.LOCKED) {
-            throw new IllegalStateException("Tài khoản của bạn đã bị khóa");
+            throw new AuthException(HttpStatus.FORBIDDEN, "ACCOUNT_LOCKED", "Tài khoản của bạn đã bị khóa");
         }
 
         String accessToken = jwtUtils.generateAccessToken(user.getEmail(), user.getRole().name());
@@ -63,7 +65,7 @@ public class AuthService {
         ResponseCookie cookie = ResponseCookie.from("refreshToken", refreshToken)
                 .httpOnly(true)
                 .secure(false) // Đổi thành true khi deploy production HTTPS
-                .path("/api/v1/auth/refresh")
+                .path("/api/auth/refresh")
                 .maxAge(Duration.ofDays(7))
                 .sameSite("Strict")
                 .build();
@@ -83,13 +85,17 @@ public class AuthService {
 
     // Tiêu chuẩn 3: Endpoint /auth/refresh cấp Access Token mới
     public ResponseEntity<AuthResponse> refreshToken(String refreshToken) {
-        if (refreshToken == null || !jwtUtils.validateToken(refreshToken)) {
-            throw new IllegalArgumentException("Refresh Token không hợp lệ hoặc đã hết hạn");
+        if (refreshToken == null || !jwtUtils.isTokenType(refreshToken, "refresh")) {
+            throw new AuthException(HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN", "Refresh Token không hợp lệ hoặc đã hết hạn");
         }
 
         String email = jwtUtils.getEmailFromToken(refreshToken);
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalArgumentException("Người dùng không tồn tại"));
+                .orElseThrow(() -> new AuthException(HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN", "Người dùng không tồn tại"));
+
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            throw new AuthException(HttpStatus.FORBIDDEN, "ACCOUNT_LOCKED", "Tài khoản của bạn đã bị khóa");
+        }
 
         String newAccessToken = jwtUtils.generateAccessToken(user.getEmail(), user.getRole().name());
 

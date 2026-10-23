@@ -26,6 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.Clock;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -56,6 +57,12 @@ public class TicketsService {
     private final TicketPdfService ticketPdfService;
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
+    private final Clock bookingClock;
+
+    @Transactional(readOnly = true)
+    public List<Ticket> findIssuedTickets(Long orderId) {
+        return ticketRepository.findByOrderId(orderId);
+    }
 
     /**
      * Sinh ve dien tu cho don da PAID (BR-08, BR-09, BR-12).
@@ -64,7 +71,7 @@ public class TicketsService {
      */
     @Transactional
     public List<Ticket> generateTickets(Long orderId) {
-        Order order = orderRepository.findById(orderId)
+        Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new EntityNotFoundException("Khong tim thay don hang " + orderId));
         if (order.getStatus() != OrderStatus.PAID) {
             throw new IllegalStateException("Chi sinh ve cho don PAID, don " + orderId + " dang " + order.getStatus());
@@ -104,7 +111,7 @@ public class TicketsService {
      * [GĐ2] POST /tickets/verify. Read-only: never changes ticket state.
      */
     @Transactional(readOnly = true)
-    public VerifyTicketResponse verify(String qrContent, Long eventId) {
+    public VerifyTicketResponse verify(String qrContent, Long eventId, Long showingId) {
         // 1. Signature FIRST (BR-25). Never log full QR content.
         QrPayloadCodec.QrVerifyResult decoded = qrPayloadCodec.verify(qrContent);
         if (decoded == null || !decoded.signatureValid()) {
@@ -123,6 +130,7 @@ public class TicketsService {
         if (eventId != null && !eventId.equals(ticket.getEvent().getId())) {
             throw TicketException.wrongEvent();
         }
+        assertShowing(ticket, showingId);
 
         // 4. Status / expiry.
         assertUsable(ticket);
@@ -142,31 +150,34 @@ public class TicketsService {
      * A re-scan returns 409 ALREADY_USED with the original check-in time.
      */
     @Transactional
-    public CheckInResponse checkIn(String code, String gate, String staffEmail) {
+    public CheckInResponse checkIn(String code, Long showingId, String gate, String staffEmail) {
         Ticket ticket = ticketRepository.findByTicketCode(code)
                 .orElseThrow(TicketException::notFound);
+        assertShowing(ticket, showingId);
         assertUsable(ticket);
 
         Long staffId = userRepository.findByEmail(staffEmail)
                 .map(User::getId).orElse(null);
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(bookingClock);
         // getReferenceById creates a proxy without a SELECT; the UPDATE stays atomic.
         int updated = (staffId == null)
-                ? ticketRepository.checkInWithoutStaff(code, now, gate)
-                : ticketRepository.checkIn(code, now, gate,
+                ? ticketRepository.checkInWithoutStaff(code, showingId, now, gate)
+                : ticketRepository.checkIn(code, showingId, now, gate,
                         userRepository.getReferenceById(staffId));
 
         if (updated == 1) {
             return CheckInResponse.builder()
                     .code(code)
                     .status(TicketStatus.USED.name())
-                    .checkInAt(now)
+                    .checkInAt(now.atZone(bookingClock.getZone()).toOffsetDateTime())
                     .gate(gate)
                     .build();
         }
         // Lost the race or already used: reload and report the original state.
         Ticket current = ticketRepository.findByTicketCode(code)
                 .orElseThrow(TicketException::notFound);
+        assertShowing(current, showingId);
+        assertUsable(current);
         throw toAlreadyUsed(current);
     }
 
@@ -184,7 +195,8 @@ public class TicketsService {
                 .map(t -> TicketItemResponse.builder()
                         .code(t.getTicketCode())
                         .eventTitle(t.getEvent().getTitle())
-                        .eventTime(t.getEvent().getStartTime())
+                        .eventTime(t.getTicketType().getShowing().getStartTime().atZone(bookingClock.getZone()).toOffsetDateTime())
+                        .showingId(t.getTicketType().getShowing().getId())
                         .venue(t.getEvent().getVenue())
                         .ticketType(t.getTicketType().getName())
                         .status(resolveStatus(t).name())
@@ -203,7 +215,8 @@ public class TicketsService {
         return TicketDetailResponse.builder()
                 .code(ticket.getTicketCode())
                 .eventTitle(ticket.getEvent().getTitle())
-                .eventTime(ticket.getEvent().getStartTime())
+                .eventTime(ticket.getTicketType().getShowing().getStartTime().atZone(bookingClock.getZone()).toOffsetDateTime())
+                .showingId(ticket.getTicketType().getShowing().getId())
                 .venue(ticket.getEvent().getVenue())
                 .ticketType(ticket.getTicketType().getName())
                 .holderName(ticket.getHolderName())
@@ -211,12 +224,13 @@ public class TicketsService {
                 .status(resolveStatus(ticket).name())
                 .qrContent(ticket.getQrPayload() + "." + ticket.getQrSignature())
                 .qrSignature(ticket.getQrSignature())
-                .checkedInAt(ticket.getCheckedInAt())
+                .checkedInAt(ticket.getCheckedInAt() == null ? null
+                        : ticket.getCheckedInAt().atZone(bookingClock.getZone()).toOffsetDateTime())
                 .build();
     }
 
     /** GET /tickets/{code}/pdf (US-KH-06 AC-02, BR-17). */
-    @Transactional(readOnly = true)
+    @Transactional
     public byte[] getPdfBytes(String code, String email, boolean isAdmin) {
         Ticket ticket = ticketRepository.findByTicketCode(code)
                 .orElseThrow(TicketException::notFound);
@@ -227,11 +241,18 @@ public class TicketsService {
         return ticketPdfService.getPdfBytes(ticket.getId());
     }
 
+    private void assertShowing(Ticket ticket, Long showingId) {
+        if (showingId == null || !showingId.equals(ticket.getTicketType().getShowing().getId())) {
+            throw TicketException.wrongShowing();
+        }
+    }
+
     private void assertUsable(Ticket ticket) {
         if (ticket.getStatus() == TicketStatus.USED) {
             throw toAlreadyUsed(ticket);
         }
-        if (ticket.getStatus() == TicketStatus.CANCELLED) {
+        if (ticket.getStatus() == TicketStatus.CANCELLED
+                || ticket.getTicketType().getShowing().getStatus() == huce.fit.ezticket_backend.entity.enums.ShowingStatus.CANCELLED) {
             throw TicketException.cancelled();
         }
         if (ticket.getStatus() == TicketStatus.EXPIRED || isPastEvent(ticket)) {
@@ -240,12 +261,16 @@ public class TicketsService {
     }
 
     private boolean isPastEvent(Ticket ticket) {
-        return ticket.getEvent() != null
-                && ticket.getEvent().getEndTime() != null
-                && LocalDateTime.now().isAfter(ticket.getEvent().getEndTime());
+        var showing = ticket.getTicketType().getShowing();
+        return showing.getEndTime() != null && LocalDateTime.now(bookingClock)
+                .isAfter(showing.getEndTime());
     }
 
     private TicketStatus resolveStatus(Ticket ticket) {
+        if (ticket.getStatus() == TicketStatus.VALID
+                && ticket.getTicketType().getShowing().getStatus() == huce.fit.ezticket_backend.entity.enums.ShowingStatus.CANCELLED) {
+            return TicketStatus.CANCELLED;
+        }
         if (ticket.getStatus() == TicketStatus.VALID && isPastEvent(ticket)) {
             return TicketStatus.EXPIRED;
         }

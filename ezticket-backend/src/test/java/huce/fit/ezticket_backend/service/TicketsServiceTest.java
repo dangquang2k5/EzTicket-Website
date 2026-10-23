@@ -19,11 +19,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 
 import java.lang.reflect.Method;
 import java.time.LocalDateTime;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -58,6 +62,9 @@ class TicketsServiceTest {
     @Mock
     private TicketPdfService ticketPdfService;
 
+    @Spy
+    private Clock bookingClock = Clock.fixed(Instant.parse("2026-10-23T13:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
+
     @InjectMocks
     private TicketsService ticketsService;
 
@@ -71,10 +78,10 @@ class TicketsServiceTest {
                 .email("a@example.com").role(UserRole.USER).build();
         futureEvent = Event.builder().id(101L).title("Show X")
                 .venue("Hall 1")
-                .startTime(LocalDateTime.now().plusDays(1))
-                .endTime(LocalDateTime.now().plusDays(2))
+                .startTime(LocalDateTime.now(bookingClock).plusDays(1))
+                .endTime(LocalDateTime.now(bookingClock).plusDays(2))
                 .build();
-        TicketType type = TicketType.builder().id(11L).name("VIP").build();
+        TicketType type = TicketType.builder().id(11L).name("VIP").showing(huce.fit.ezticket_backend.entity.EventShowing.builder().id(21L).event(futureEvent).startTime(futureEvent.getStartTime()).endTime(futureEvent.getEndTime()).build()).build();
         validTicket = Ticket.builder().id(1L).ticketCode(CODE)
                 .user(owner).event(futureEvent).ticketType(type)
                 .qrPayload(CODE + ".101.1700000000").qrSignature("sig")
@@ -91,7 +98,7 @@ class TicketsServiceTest {
     void verify_validTicket_returnsHopLe() {
         stubValidQr();
 
-        VerifyTicketResponse res = ticketsService.verify("qr", 101L);
+        VerifyTicketResponse res = ticketsService.verify("qr", 101L, 21L);
 
         assertTrue(res.isValid());
         assertEquals("HỢP LỆ", res.getMessage());
@@ -104,7 +111,7 @@ class TicketsServiceTest {
                 new QrPayloadCodec.QrVerifyResult(false, null, null, null));
 
         TicketException ex = assertThrows(TicketException.class,
-                () -> ticketsService.verify("fake", null));
+                () -> ticketsService.verify("fake", null, 21L));
 
         assertEquals("INVALID_SIGNATURE", ex.getErrorCode());
         assertEquals(HttpStatus.BAD_REQUEST, ex.getHttpStatus());
@@ -116,7 +123,7 @@ class TicketsServiceTest {
         stubValidQr();
 
         TicketException ex = assertThrows(TicketException.class,
-                () -> ticketsService.verify("qr", 999L));
+                () -> ticketsService.verify("qr", 999L, 21L));
 
         assertEquals("WRONG_EVENT", ex.getErrorCode());
         assertEquals(HttpStatus.BAD_REQUEST, ex.getHttpStatus());
@@ -129,7 +136,7 @@ class TicketsServiceTest {
         when(ticketRepository.findByTicketCode(CODE)).thenReturn(Optional.of(validTicket));
 
         TicketException ex = assertThrows(TicketException.class,
-                () -> ticketsService.verify("qr", null));
+                () -> ticketsService.verify("qr", null, 21L));
 
         assertEquals("WRONG_EVENT", ex.getErrorCode());
     }
@@ -146,7 +153,7 @@ class TicketsServiceTest {
         when(ticketRepository.findByTicketCode(CODE)).thenReturn(Optional.of(used));
 
         TicketException ex = assertThrows(TicketException.class,
-                () -> ticketsService.verify("qr", 101L));
+                () -> ticketsService.verify("qr", 101L, 21L));
 
         assertEquals("ALREADY_USED", ex.getErrorCode());
         assertEquals(HttpStatus.CONFLICT, ex.getHttpStatus());
@@ -156,8 +163,9 @@ class TicketsServiceTest {
     @Test
     void verify_pastEvent_throwsExpired409() {
         Event past = Event.builder().id(101L).title("Old")
-                .startTime(LocalDateTime.now().minusDays(2))
-                .endTime(LocalDateTime.now().minusDays(1)).build();
+                .startTime(LocalDateTime.now(bookingClock).minusDays(2))
+                .endTime(LocalDateTime.now(bookingClock).minusDays(1)).build();
+        validTicket.getTicketType().getShowing().setEndTime(past.getEndTime());
         Ticket t = Ticket.builder().ticketCode(CODE).user(owner).event(past)
                 .ticketType(validTicket.getTicketType())
                 .qrPayload("p").qrSignature("s").status(TicketStatus.VALID).build();
@@ -166,7 +174,7 @@ class TicketsServiceTest {
         when(ticketRepository.findByTicketCode(CODE)).thenReturn(Optional.of(t));
 
         TicketException ex = assertThrows(TicketException.class,
-                () -> ticketsService.verify("qr", 101L));
+                () -> ticketsService.verify("qr", 101L, 21L));
 
         assertEquals("EXPIRED", ex.getErrorCode());
         assertEquals(HttpStatus.CONFLICT, ex.getHttpStatus());
@@ -176,9 +184,9 @@ class TicketsServiceTest {
     void checkIn_validTicket_flipsToUsed() {
         when(ticketRepository.findByTicketCode(CODE)).thenReturn(Optional.of(validTicket));
         when(userRepository.findByEmail("admin@ezticket.vn")).thenReturn(Optional.empty());
-        when(ticketRepository.checkInWithoutStaff(eq(CODE), any(), eq("A1"))).thenReturn(1);
+        when(ticketRepository.checkInWithoutStaff(eq(CODE), eq(21L), any(), eq("A1"))).thenReturn(1);
 
-        CheckInResponse res = ticketsService.checkIn(CODE, "A1", "admin@ezticket.vn");
+        CheckInResponse res = ticketsService.checkIn(CODE, 21L, "A1", "admin@ezticket.vn");
 
         assertEquals("USED", res.getStatus());
         assertEquals("A1", res.getGate());
@@ -190,9 +198,9 @@ class TicketsServiceTest {
         when(ticketRepository.findByTicketCode(CODE)).thenReturn(Optional.of(validTicket));
         when(userRepository.findByEmail("admin@ezticket.vn")).thenReturn(Optional.of(admin));
         when(userRepository.getReferenceById(9L)).thenReturn(admin);
-        when(ticketRepository.checkIn(eq(CODE), any(), eq("A1"), eq(admin))).thenReturn(1);
+        when(ticketRepository.checkIn(eq(CODE), eq(21L), any(), eq("A1"), eq(admin))).thenReturn(1);
 
-        CheckInResponse res = ticketsService.checkIn(CODE, "A1", "admin@ezticket.vn");
+        CheckInResponse res = ticketsService.checkIn(CODE, 21L, "A1", "admin@ezticket.vn");
 
         assertEquals("USED", res.getStatus());
     }
@@ -208,10 +216,10 @@ class TicketsServiceTest {
         when(ticketRepository.findByTicketCode(CODE))
                 .thenReturn(Optional.of(validTicket), Optional.of(used));
         when(userRepository.findByEmail("admin@ezticket.vn")).thenReturn(Optional.empty());
-        when(ticketRepository.checkInWithoutStaff(eq(CODE), any(), eq("A1"))).thenReturn(0);
+        when(ticketRepository.checkInWithoutStaff(eq(CODE), eq(21L), any(), eq("A1"))).thenReturn(0);
 
         TicketException ex = assertThrows(TicketException.class,
-                () -> ticketsService.checkIn(CODE, "A1", "admin@ezticket.vn"));
+                () -> ticketsService.checkIn(CODE, 21L, "A1", "admin@ezticket.vn"));
 
         assertEquals("ALREADY_USED", ex.getErrorCode());
         assertEquals("CẢNH BÁO: VÉ ĐÃ SỬ DỤNG LÚC [19:05:07]", ex.getMessage());
@@ -223,7 +231,7 @@ class TicketsServiceTest {
         when(userRepository.findByEmail("staff@ezticket.vn")).thenReturn(Optional.empty());
         // Simulate atomic UPDATE ... WHERE status='VALID': exactly one caller gets row-count 1.
         AtomicInteger winners = new AtomicInteger(0);
-        when(ticketRepository.checkInWithoutStaff(eq(CODE), any(), eq("A1")))
+        when(ticketRepository.checkInWithoutStaff(eq(CODE), eq(21L), any(), eq("A1")))
                 .thenAnswer(inv -> winners.getAndIncrement() == 0 ? 1 : 0);
         // After losing the race the reload still reports ALREADY_USED (BR-25).
         ExecutorService pool = Executors.newFixedThreadPool(2);
@@ -232,7 +240,7 @@ class TicketsServiceTest {
             Future<String> f1 = pool.submit(() -> {
                 start.await();
                 try {
-                    ticketsService.checkIn(CODE, "A1", "staff@ezticket.vn");
+                    ticketsService.checkIn(CODE, 21L, "A1", "staff@ezticket.vn");
                     return "OK";
                 } catch (TicketException e) {
                     return e.getErrorCode();
@@ -241,7 +249,7 @@ class TicketsServiceTest {
             Future<String> f2 = pool.submit(() -> {
                 start.await();
                 try {
-                    ticketsService.checkIn(CODE, "A1", "staff@ezticket.vn");
+                    ticketsService.checkIn(CODE, 21L, "A1", "staff@ezticket.vn");
                     return "OK";
                 } catch (TicketException e) {
                     return e.getErrorCode();

@@ -1,0 +1,16 @@
+node_modules
+.next
+out
+build
+coverage
+test-results
+playwright-report
+.git
+.idea
+.vscode
+.env
+.env.*
+!.env.example
+*.log
+*.tsbuildinfo
+next-env.d.ts

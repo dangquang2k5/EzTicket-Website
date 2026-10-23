@@ -67,11 +67,15 @@ public class OrderMailServiceImpl implements OrderMailService {
         if (orderId == null || ticketIds == null || ticketIds.isEmpty()) {
             throw new IllegalArgumentException("orderId/ticketIds khong duoc rong");
         }
-        Order order = orderRepository.findById(orderId)
+        Order order = orderRepository.findForMail(orderId)
                 .orElseThrow(() -> new IllegalStateException("Khong tim thay don hang id=" + orderId));
         List<Ticket> tickets = ticketRepository.findAllByIdIn(ticketIds);
         if (tickets.isEmpty()) {
             throw new IllegalStateException("Khong tim thay ve nao cho orderId=" + orderId);
+        }
+        if (tickets.stream().anyMatch(ticket -> ticket.getOrder() == null
+                || !orderId.equals(ticket.getOrder().getId()))) {
+            throw new IllegalArgumentException("Danh sach ve khong thuoc cung don hang");
         }
 
         String recipient = order.getUser() != null ? order.getUser().getEmail() : null;
@@ -81,11 +85,11 @@ public class OrderMailServiceImpl implements OrderMailService {
         String fullName = order.getUser().getFullName() != null
                 ? order.getUser().getFullName() : "Quý khách";
 
-        // Sự kiện đầu tiên (giả định tối thiểu [CHƯA CÓ TRONG TÀI LIỆU]: 1 đơn = 1 sự kiện).
+        // BookingService guarantees one showing per order; the mail query fetches these associations.
         Ticket first = tickets.get(0);
         String eventTitle = first.getEvent() != null ? first.getEvent().getTitle() : "Sự kiện EzTicket";
-        String startTime = first.getEvent() != null && first.getEvent().getStartTime() != null
-                ? first.getEvent().getStartTime().format(DATE_TIME_FMT) : "Đang cập nhật";
+        String startTime = first.getEvent() != null && first.getTicketType().getShowing().getStartTime() != null
+                ? first.getTicketType().getShowing().getStartTime().format(DATE_TIME_FMT) : "Đang cập nhật";
         String venue = first.getEvent() != null
                 ? joinNonBlank(first.getEvent().getVenue(), first.getEvent().getCity()) : "Đang cập nhật";
 
@@ -179,7 +183,7 @@ public class OrderMailServiceImpl implements OrderMailService {
 
     private String resolveRecipientSafe(Long orderId) {
         try {
-            return orderRepository.findById(orderId)
+            return orderRepository.findForMail(orderId)
                     .map(o -> o.getUser() != null ? o.getUser().getEmail() : null)
                     .orElse(null);
         } catch (Exception e) {

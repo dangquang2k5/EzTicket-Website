@@ -44,7 +44,7 @@ public class TicketsController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<VerifyTicketResponse>> verify(
             @Valid @RequestBody VerifyTicketRequest request) {
-        VerifyTicketResponse data = ticketsService.verify(request.getQrContent(), request.getEventId());
+        VerifyTicketResponse data = ticketsService.verify(request.getQrContent(), request.getEventId(), request.getShowingId());
         return ResponseEntity.ok(ApiResponse.ok("HỢP LỆ", data));
     }
 
@@ -53,11 +53,11 @@ public class TicketsController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<CheckInResponse>> checkIn(
             @PathVariable String code,
-            @RequestBody(required = false) CheckInRequest request,
+            @Valid @RequestBody CheckInRequest request,
             Authentication authentication) {
-        String gate = request == null ? null : request.getGate();
+        String gate = request.getGate();
         String staffEmail = authentication == null ? null : authentication.getName();
-        CheckInResponse data = ticketsService.checkIn(code, gate, staffEmail);
+        CheckInResponse data = ticketsService.checkIn(code, request.getShowingId(), gate, staffEmail);
         return ResponseEntity.ok(ApiResponse.ok("HỢP LỆ", data));
     }
 
