@@ -104,7 +104,7 @@ Các kiểm thử nâng cấp dùng PostgreSQL tạm. Việc sửa code và tạ
 
 ## 7. Kết quả kiểm thử
 
-Đã chạy `mvnw.cmd -B -ntp clean verify`: **119 test, 0 failure, 0 error, 0 skip**, đóng gói backend thành công.
+Đã chạy `mvnw.cmd -B -ntp clean verify`: **246 test, 0 failure, 0 error, 0 skip**, đóng gói backend thành công sau SCRUM-30. Xem [kết quả và cách chạy SCRUM-30](SCRUM-30.md).
 
 - `SchemaUpgradeV6Test`: 4 ca cho V1 có lịch sử, V1 chạy thủ công/baseline 1, sửa ngày cũ còn sót từ V5 và rollback khi có giá âm.
 - `DraftEventScheduleIntegrationTest`: 5 ca cho JPA lưu nháp chưa có ngày, xóa suất cuối/ẩn API công khai, chuyển suất, rollback và xóa đồng thời.

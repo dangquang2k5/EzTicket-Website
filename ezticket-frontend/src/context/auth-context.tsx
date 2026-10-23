@@ -1,7 +1,8 @@
 "use client";
 
-import React, { createContext, useContext, useMemo, useState, useSyncExternalStore } from "react";
-import { apiClient } from "@/lib/api";
+import React, { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { apiClient, refreshAccessToken } from "@/lib/api";
+import { clearSession, saveSession, tokenExpiresAt, SESSION_EVENT, TOKEN_KEY, USER_KEY } from "@/lib/session";
 
 export interface UserSession {
   email: string;
@@ -21,9 +22,6 @@ interface AuthContextType {
   logout: () => void;
 }
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
-const TOKEN_KEY = "ezticket_token";
-const USER_KEY = "ezticket_user";
-const SESSION_EVENT = "ezticket-session";
 const serverSnapshot = () => null;
 const getTokenSnapshot = () => localStorage.getItem(TOKEN_KEY);
 const getUserSnapshot = () => localStorage.getItem(USER_KEY);
@@ -42,6 +40,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const storedUser = useSyncExternalStore(subscribe, getUserSnapshot, serverSnapshot);
   const hydrated = useSyncExternalStore(subscribe, clientReady, serverReady);
   const [pending, setPending] = useState(false);
+  useEffect(() => {
+    if (!token) return;
+    const expiresAt = tokenExpiresAt(token);
+    if (expiresAt === null) return;
+    const timer = window.setTimeout(() => { void refreshAccessToken(); },
+      Math.min(2147483647, Math.max(0, expiresAt - Date.now() - 30000)));
+    const onFocus = () => { if (expiresAt - Date.now() < 30000) void refreshAccessToken(); };
+    window.addEventListener("focus", onFocus);
+    return () => { clearTimeout(timer); window.removeEventListener("focus", onFocus); };
+  }, [token]);
   const user = useMemo<UserSession | null>(() => {
     if (!token || token.startsWith("mock-") || !storedUser) return null;
     try { return JSON.parse(storedUser) as UserSession; } catch { return null; }
@@ -57,9 +65,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const session: UserSession = {
         email: res.data.email, fullName: res.data.email.split("@")[0], role: res.data.role,
       };
-      localStorage.setItem(TOKEN_KEY, res.data.accessToken);
-      localStorage.setItem(USER_KEY, JSON.stringify(session));
-      window.dispatchEvent(new Event(SESSION_EVENT));
+      saveSession(res.data);
       return { success: true, role: session.role };
     } finally { setPending(false); }
   };
@@ -71,9 +77,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally { setPending(false); }
   };
   const logout = () => {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
-    window.dispatchEvent(new Event(SESSION_EVENT));
+    clearSession();
   };
   return <AuthContext.Provider value={{ user, token, isAuthenticated: !!user, isLoading: !hydrated || pending, login, register, logout }}>
     {children}

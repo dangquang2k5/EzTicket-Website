@@ -19,6 +19,9 @@ class DevelopRegressionTest extends DatabaseTestSupport {
     @Test
     void actualAdminEndpointRejectsRegularUser() {
         assertThat(get("/api/admin/dashboard", token).getStatusCode().value()).isEqualTo(403);
+        assertThat(get("/api/admin/dashboard", jwt.generateAccessToken(buyer.getEmail(), "ADMIN")).getStatusCode().value()).isEqualTo(403);
+        buyer.setRole(UserRole.ADMIN);
+        users.save(buyer);
         assertThat(get("/api/admin/dashboard", jwt.generateAccessToken(buyer.getEmail(), "ADMIN")).getStatusCode().value()).isEqualTo(200);
         assertThat(get("/api/admin/dashboard", null).getStatusCode().value()).isEqualTo(401);
     }

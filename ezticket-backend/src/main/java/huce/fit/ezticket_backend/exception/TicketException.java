@@ -28,6 +28,10 @@ public class TicketException extends RuntimeException {
         return new TicketException("WRONG_EVENT", HttpStatus.BAD_REQUEST, "VÉ KHÔNG HỢP LỆ");
     }
 
+    public static TicketException wrongShowing() {
+        return new TicketException("WRONG_SHOWING", HttpStatus.BAD_REQUEST, "Vé không thuộc suất diễn đang soát.");
+    }
+
     public static TicketException alreadyUsed(String checkedInAtText) {
         return new TicketException("ALREADY_USED", HttpStatus.CONFLICT,
                 "CẢNH BÁO: VÉ ĐÃ SỬ DỤNG LÚC [" + checkedInAtText + "]");

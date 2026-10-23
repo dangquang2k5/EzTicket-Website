@@ -266,7 +266,7 @@ class BookingIntegrationTest extends DatabaseTestSupport {
         assertThat(hold(type.getId(), 1).getBody().path("errorCode").asText()).isEqualTo("EVENT_NOT_OPEN");
         buyer.setStatus(UserStatus.LOCKED);
         users.save(buyer);
-        assertThat(hold(type.getId(), 1).getStatusCode().value()).isEqualTo(403);
+        assertThat(hold(type.getId(), 1).getStatusCode().value()).isEqualTo(401);
         assertThat(orders.count()).isZero();
     }
 }

@@ -1,4 +1,55 @@
+import { clearSession, saveSession, sessionToken, type TokenResponse } from "@/lib/session";
+
 export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080").replace(/\/+$/, "");
+
+let refreshInFlight: { token: string; promise: Promise<string | null> } | null = null;
+
+/** One refresh per tab at a time; a late response must not restore a logged-out session. */
+export function refreshAccessToken(): Promise<string | null> {
+  const previous = sessionToken();
+  if (!previous) return Promise.resolve(null);
+  if (refreshInFlight?.token === previous) return refreshInFlight.promise;
+  const job = { token: previous, promise: Promise.resolve<string | null>(null) };
+  job.promise = (async () => {
+    try {
+      const response = await fetch(API_BASE_URL + "/api/auth/refresh", { method: "POST", credentials: "include" });
+      if (sessionToken() !== previous) return sessionToken();
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) clearSession(previous);
+        return null;
+      }
+      const data = await response.json() as TokenResponse;
+      if (sessionToken() !== previous) return sessionToken();
+      if (!data.accessToken || !data.email || !data.role) { clearSession(previous); return null; }
+      saveSession(data);
+      return data.accessToken;
+    } catch { return null; } // A temporary network outage does not delete the session.
+    finally { if (refreshInFlight === job) refreshInFlight = null; }
+  })();
+  refreshInFlight = job;
+  return job.promise;
+}
+
+async function fetchWithSession(url: string, init: RequestInit = {}): Promise<Response> {
+  if (new URL(url).origin !== new URL(API_BASE_URL).origin) {
+    return fetch(url, { ...init, credentials: "omit" });
+  }
+  const token = sessionToken();
+  const suppliedHeaders = new Headers(init.headers);
+  const authenticationRoute = new URL(url).pathname.startsWith("/api/auth/");
+  const send = (accessToken: string | null) => {
+    const headers = new Headers(suppliedHeaders);
+    if (accessToken && !authenticationRoute && !headers.has("Authorization")) headers.set("Authorization", `Bearer ${accessToken}`);
+    return fetch(url, { ...init, headers, credentials: "include" });
+  };
+  const response = await send(token);
+  if (response.status !== 401 || !token || authenticationRoute || suppliedHeaders.has("Authorization")) return response;
+  const nextToken = sessionToken() !== token ? sessionToken() : await refreshAccessToken();
+  if (!nextToken) return response;
+  const retried = await send(nextToken);
+  if (retried.status === 401) clearSession(nextToken);
+  return retried;
+}
 
 export interface ApiResponse<T = unknown> {
   data?: T;
@@ -10,20 +61,15 @@ export async function apiClient<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<{ ok: boolean; status: number; data?: T; message?: string }> {
-  const token = typeof window !== "undefined" ? localStorage.getItem("ezticket_token") : null;
-
   const headers = new Headers(options.headers || {});
   if (!headers.has("Content-Type") && !(options.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
-  }
-  if (token && !headers.has("Authorization")) {
-    headers.set("Authorization", `Bearer ${token}`);
   }
 
   const url = endpoint.startsWith("http") ? endpoint : `${API_BASE_URL}${endpoint}`;
 
   try {
-    const res = await fetch(url, {
+    const res = await fetchWithSession(url, {
       ...options,
       headers,
       credentials: "include",
@@ -83,8 +129,7 @@ export class ApiError extends Error {
 }
 
 export function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return window.localStorage.getItem("ezticket_token");
+  return sessionToken();
 }
 
 export function getRole(): string | null {
@@ -93,12 +138,10 @@ export function getRole(): string | null {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const token = getToken();
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetchWithSession(`${API_BASE}${path}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(init?.headers ?? {}),
     },
     credentials: "include",
@@ -122,9 +165,7 @@ export const api = {
 };
 
 export async function downloadTicketPdf(code: string): Promise<void> {
-  const token = getToken();
-  const res = await fetch(`${API_BASE}/tickets/${encodeURIComponent(code)}/pdf`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  const res = await fetchWithSession(`${API_BASE}/tickets/${encodeURIComponent(code)}/pdf`, {
     credentials: "include",
   });
   if (!res.ok) {
@@ -148,6 +189,7 @@ export interface TicketItem {
   venue: string;
   ticketType: string;
   status: string;
+  showingId: number;
 }
 
 export interface TicketDetail extends TicketItem {

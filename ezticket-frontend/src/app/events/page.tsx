@@ -77,7 +77,9 @@ export default function EventsPage() {
     }).sort((a, b) => {
       if (sortBy === "PRICE_ASC") return a.minPrice - b.minPrice;
       if (sortBy === "PRICE_DESC") return b.minPrice - a.minPrice;
-      return new Date(a.startTime).getTime() - new Date(b.startTime).getTime();
+      if (a.salesOpen !== b.salesOpen) return a.salesOpen ? -1 : 1;
+      const nextTime = (event: typeof a) => event.showings.find(showing => showing.salesOpen)?.startTime ?? event.startTime;
+      return new Date(nextTime(a)).getTime() - new Date(nextTime(b)).getTime();
     });
   }, [events, searchQuery, selectedCategory, selectedCity, selectedTimeRange, sortBy]);
 

@@ -1,6 +1,7 @@
 package huce.fit.ezticket_backend.service.payment;
 
 import huce.fit.ezticket_backend.dto.payment.VnpayIpnResponse;
+import huce.fit.ezticket_backend.dto.payment.PaymentStatusResponse;
 import huce.fit.ezticket_backend.entity.*;
 import huce.fit.ezticket_backend.entity.enums.*;
 import huce.fit.ezticket_backend.event.OrderPaidEvent;
@@ -12,6 +13,7 @@ import huce.fit.ezticket_backend.service.booking.ReservationStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -36,10 +38,7 @@ public class PaymentTransactionService {
     @Transactional(rollbackFor = Exception.class, timeout = 15)
     public VnpayIpnResponse apply(Long orderId, List<Long> expectedTypeIds, VerifiedVnpayNotification notification) {
         // Same sorted order as SCRUM-21. The database guard survives lost Redis locks/restarts.
-        Map<Long, TicketType> locked = new TreeMap<>();
-        for (Long id : expectedTypeIds.stream().distinct().sorted().toList()) {
-            locked.put(id, ticketTypes.findByIdForUpdate(id).orElseThrow(PaymentException::invalidNotification));
-        }
+        Map<Long, TicketType> locked = lockTypes(expectedTypeIds);
         Order order = orders.findByIdForUpdate(orderId).orElseThrow(PaymentException::invalidNotification);
         if (!notification.requestReference().equals(order.getPaymentRequestRef()) || !"VNPAY".equals(order.getPaymentMethod())) {
             throw PaymentException.invalidNotification();
@@ -83,22 +82,7 @@ public class PaymentTransactionService {
         }
 
         recordPaymentReference(order, notification);
-        boolean canFulfill = order.getStatus() == OrderStatus.HOLDING
-                && order.getHoldExpiresAt() != null && order.getHoldExpiresAt().isAfter(now);
-        if (canFulfill) {
-            for (var entry : quantities.entrySet()) {
-                TicketType type = locked.get(entry.getKey());
-                long heldByOthers = orderItems.heldQuantity(type.getId(), now) - entry.getValue();
-                long afterSale = (long) type.getSoldQuantity() + entry.getValue();
-                if (heldByOthers < 0 || afterSale > type.getTotalQuantity()
-                        || afterSale + heldByOthers > type.getTotalQuantity()
-                        || type.getStatus() == TicketTypeStatus.CLOSED
-                        || type.getEvent().getStatus() != EventStatus.OPEN
-                        || type.getShowing().getStatus() != ShowingStatus.OPEN
-                        || !type.getShowing().getStartTime().isAfter(now)) canFulfill = false;
-            }
-        }
-        if (!canFulfill) {
+        if (!canFulfill(order, quantities, locked, now)) {
             // A real payment after hold expiry cannot consume another buyer's reservation.
             // Persist the financial fact so it can be reconciled/refunded instead of losing it.
             order.setPaymentStatus(PaymentStatus.REVIEW_REQUIRED);
@@ -109,6 +93,67 @@ public class PaymentTransactionService {
             return VnpayIpnResponse.accepted();
         }
 
+        completeOrder(order, quantities, locked, "PAYMENT_SUCCEEDED");
+        return VnpayIpnResponse.accepted();
+    }
+
+    @Transactional(rollbackFor = Exception.class, timeout = 15)
+    public PaymentStatusResponse confirmFree(Long orderId, List<Long> expectedTypeIds, String email) {
+        var locked = lockTypes(expectedTypeIds);
+        var order = orders.findByIdForUpdate(orderId).orElseThrow(() ->
+                new PaymentException(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "Không tìm thấy đơn hàng."));
+        if (!order.getUser().getEmail().equals(email) || order.getUser().getStatus() != UserStatus.ACTIVE) {
+            throw new PaymentException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Bạn không có quyền xác nhận đơn này.");
+        }
+        if (order.getTotalAmount().signum() != 0) {
+            throw new PaymentException(HttpStatus.BAD_REQUEST, "NOT_FREE_ORDER", "Chỉ xác nhận miễn phí cho đơn có tổng tiền bằng 0.");
+        }
+        if (!(order.getStatus() == OrderStatus.PAID && order.getPaymentStatus() == PaymentStatus.SUCCEEDED
+                && "FREE".equals(order.getPaymentMethod()))) {
+            if (order.getStatus() != OrderStatus.HOLDING || order.getPaymentRequestRef() != null) {
+                throw new PaymentException(HttpStatus.CONFLICT, "ORDER_NOT_HOLDING", "Đơn không còn ở trạng thái giữ chỗ.");
+            }
+            var quantities = validateLines(order, orderItems.findByOrderId(orderId), locked.keySet());
+            var now = LocalDateTime.now(bookingClock);
+            if (!canFulfill(order, quantities, locked, now)) {
+                throw new PaymentException(HttpStatus.CONFLICT, "FREE_ORDER_UNAVAILABLE", "Đơn đã hết hạn giữ chỗ hoặc suất diễn không còn khả dụng.");
+            }
+            order.setPaymentMethod("FREE");
+            order.setPaidAt(now);
+            completeOrder(order, quantities, locked, "FREE_ORDER_CONFIRMED");
+        }
+        return new PaymentStatusResponse(orderId, order.getOrderCode(), order.getStatus(), order.getPaymentStatus(),
+                order.getTotalAmount(), "Đặt vé miễn phí thành công, vé đã được phát hành.");
+    }
+
+    private Map<Long, TicketType> lockTypes(List<Long> ids) {
+        Map<Long, TicketType> locked = new TreeMap<>();
+        for (Long id : ids.stream().distinct().sorted().toList()) {
+            locked.put(id, ticketTypes.findByIdForUpdate(id).orElseThrow(PaymentException::invalidNotification));
+        }
+        return locked;
+    }
+
+    private boolean canFulfill(Order order, SortedMap<Long, Long> quantities,
+                               Map<Long, TicketType> locked, LocalDateTime now) {
+        if (order.getStatus() != OrderStatus.HOLDING || order.getHoldExpiresAt() == null
+                || !order.getHoldExpiresAt().isAfter(now)) return false;
+        for (var entry : quantities.entrySet()) {
+            TicketType type = locked.get(entry.getKey());
+            long heldByOthers = orderItems.heldQuantity(type.getId(), now) - entry.getValue();
+            long afterSale = (long) type.getSoldQuantity() + entry.getValue();
+            if (heldByOthers < 0 || afterSale > type.getTotalQuantity()
+                    || afterSale + heldByOthers > type.getTotalQuantity()
+                    || type.getStatus() != TicketTypeStatus.OPEN
+                    || type.getEvent().getStatus() != EventStatus.OPEN
+                    || type.getShowing().getStatus() != ShowingStatus.OPEN
+                    || !type.getShowing().getStartTime().isAfter(now)) return false;
+        }
+        return true;
+    }
+
+    private void completeOrder(Order order, SortedMap<Long, Long> quantities,
+                               Map<Long, TicketType> locked, String reason) {
         for (var entry : quantities.entrySet()) {
             TicketType type = locked.get(entry.getKey());
             int sold = Math.toIntExact(type.getSoldQuantity() + entry.getValue());
@@ -118,14 +163,13 @@ public class PaymentTransactionService {
         order.setStatus(OrderStatus.PAID);
         order.setPaymentStatus(PaymentStatus.SUCCEEDED);
         // REQUIRED joins this transaction: QR/signing/insert failures roll back order and stock too.
-        List<Ticket> issued = ticketsService.generateTickets(orderId);
+        List<Ticket> issued = ticketsService.generateTickets(order.getId());
         long expected = quantities.values().stream().mapToLong(Long::longValue).sum();
         if (issued.size() != expected) throw new IllegalStateException("Incomplete ticket issuance");
         tickets.flush();
-        removeMarkerAfterCommit(orderId);
-        events.publishEvent(new OrderPaidEvent(orderId));
-        publishInventory(locked.values(), "PAYMENT_SUCCEEDED");
-        return VnpayIpnResponse.accepted();
+        removeMarkerAfterCommit(order.getId());
+        events.publishEvent(new OrderPaidEvent(order.getId()));
+        publishInventory(locked.values(), reason);
     }
 
     private void publishInventory(Collection<TicketType> types, String reason) {
@@ -138,11 +182,15 @@ public class PaymentTransactionService {
         if (lines.isEmpty()) throw new IllegalStateException("Payment order has no items");
         SortedMap<Long, Long> quantities = new TreeMap<>();
         BigDecimal total = BigDecimal.ZERO;
+        Long showingId = lines.getFirst().getTicketType().getShowing().getId();
         for (OrderItem line : lines) {
             if (line.getQuantity() == null || line.getQuantity() <= 0 || line.getUnitPrice() == null
                     || line.getUnitPrice().signum() < 0 || line.getSubtotal() == null
                     || line.getUnitPrice().multiply(BigDecimal.valueOf(line.getQuantity())).compareTo(line.getSubtotal()) != 0) {
                 throw new IllegalStateException("Invalid order price snapshot");
+            }
+            if (!showingId.equals(line.getTicketType().getShowing().getId())) {
+                throw new IllegalStateException("Order contains multiple showings");
             }
             quantities.merge(line.getTicketType().getId(), line.getQuantity().longValue(), Math::addExact);
             total = total.add(line.getSubtotal());

@@ -1,6 +1,8 @@
 package huce.fit.ezticket_backend.dto.ticket;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -18,5 +20,10 @@ public class VerifyTicketRequest {
     @NotBlank(message = "qrContent không được để trống")
     private String qrContent;
 
+    @Positive
     private Long eventId;
+
+    @NotNull(message = "Vui lòng chọn suất diễn cần soát vé")
+    @Positive
+    private Long showingId;
 }

@@ -45,8 +45,12 @@ public class InventoryQueryService {
                 revision, offset(now), reason, flatten(showings), showings);
     }
 
-    public List<PublicEventResponse> listEvents() {
-        return events.findPublicEvents(PageRequest.of(0, 100)).stream().map(this::view).toList();
+    public List<PublicEventResponse> listEvents(int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw BookingException.invalid("INVALID_PAGE", "Trang phải không âm, số sự kiện mỗi trang từ 1 đến 100.");
+        }
+        return events.findPublicEvents(LocalDateTime.now(bookingClock), PageRequest.of(page, size))
+                .stream().map(this::view).toList();
     }
 
     public PublicEventResponse eventBySlug(String slug) {

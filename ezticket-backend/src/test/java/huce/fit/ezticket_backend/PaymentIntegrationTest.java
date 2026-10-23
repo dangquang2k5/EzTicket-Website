@@ -19,6 +19,31 @@ import static org.mockito.Mockito.*;
 class PaymentIntegrationTest extends PaymentTestSupport {
     @Autowired QrPayloadCodec qr;
 
+    @Test void browserHtmlReturnRedirectsToFrontendButNeverMarksAnOrderPaid() {
+        long id = hold(ticketType("VIP", 3), 1);
+        checkout(id);
+        var headers = new org.springframework.http.HttpHeaders();
+        headers.setAccept(List.of(org.springframework.http.MediaType.TEXT_HTML));
+        var uri = URI.create(rest.getRootUri() + "/api/v1/payments/vnpay/return?" + signedQuery(success(id)));
+        var response = rest.exchange(uri, org.springframework.http.HttpMethod.GET,
+                new org.springframework.http.HttpEntity<>(headers), String.class);
+        assertThat(response.getStatusCode().value()).isEqualTo(303);
+        assertThat(response.getHeaders().getLocation()).hasToString("http://localhost:3000/payments/result?order=" + id);
+        assertThat(response.getHeaders().getFirst("Referrer-Policy")).isEqualTo("no-referrer");
+        assertThat(orders.findById(id).orElseThrow().getStatus()).isEqualTo(OrderStatus.HOLDING);
+        assertThat(tickets.count()).isZero();
+    }
+
+    @Test void unsignedBrowserReturnDoesNotRedirectOrShowSuccess() {
+        var headers = new org.springframework.http.HttpHeaders();
+        headers.setAccept(List.of(org.springframework.http.MediaType.TEXT_HTML));
+        var response = rest.exchange("/api/v1/payments/vnpay/return?vnp_TxnRef=forged", org.springframework.http.HttpMethod.GET,
+                new org.springframework.http.HttpEntity<>(headers), String.class);
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat(response.getHeaders().getLocation()).isNull();
+        assertThat(response.getBody()).contains("Không xác thực").doesNotContain("forged");
+    }
+
     @Test
     void checkoutUsesServerAmountAndUniqueReusableRequestReference() {
         Long id = hold(ticketType("VIP", 4), 2);
@@ -235,6 +260,8 @@ class PaymentIntegrationTest extends PaymentTestSupport {
         Long id = hold(ticketType("VIP", 3), 1);
         String path = "/api/v1/payments/vnpay/orders/" + id + "/checkout";
         assertThat(post(path, Map.of(), null).getStatusCode().value()).isEqualTo(401);
+        users.save(huce.fit.ezticket_backend.entity.User.builder().email("other@example.test")
+                .fullName("Other buyer").passwordHash("unused").build());
         String other = jwt.generateAccessToken("other@example.test", "USER");
         assertThat(post(path, Map.of(), other).getStatusCode().value()).isEqualTo(403);
         assertThat(get("/api/v1/payments/orders/" + id, other).getStatusCode().value()).isEqualTo(403);

@@ -3,6 +3,7 @@ package huce.fit.ezticket_backend.service.qr;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.Mac;
@@ -10,7 +11,10 @@ import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
+import java.time.Clock;
 import java.util.Base64;
+import java.util.UUID;
+import java.util.Objects;
 
 /**
  * Ký và kiểm tra QR vé bằng HMAC-SHA256 (BR-09, C-04 theo DD).
@@ -26,10 +30,16 @@ public class HmacQrPayloadCodec implements QrPayloadCodec {
     private static final String DEV_FALLBACK_SECRET = "ezticket-dev-secret-change-me";
 
     private final String secret;
+    private final Clock clock;
 
-    public HmacQrPayloadCodec(
-            @Value("${ticket.qr.secret:" + DEV_FALLBACK_SECRET + "}") String secret) {
+    public HmacQrPayloadCodec(String secret) {
+        this(secret, Clock.systemUTC());
+    }
+
+    @Autowired
+    public HmacQrPayloadCodec(@Value("${ticket.qr.secret:" + DEV_FALLBACK_SECRET + "}") String secret, Clock bookingClock) {
         this.secret = (secret == null || secret.isBlank()) ? DEV_FALLBACK_SECRET : secret;
+        this.clock = Objects.requireNonNull(bookingClock);
     }
 
     @PostConstruct
@@ -41,13 +51,13 @@ public class HmacQrPayloadCodec implements QrPayloadCodec {
 
     @Override
     public SignedQr sign(String ticketCode, Long eventId) {
-        if (ticketCode == null || ticketCode.isBlank()) {
-            throw new IllegalArgumentException("ticketCode is required");
+        if (!canonicalCode(ticketCode)) {
+            throw new IllegalArgumentException("ticketCode must be a canonical UUID");
         }
-        if (eventId == null) {
-            throw new IllegalArgumentException("eventId is required");
+        if (eventId == null || eventId <= 0) {
+            throw new IllegalArgumentException("eventId must be positive");
         }
-        long epochSec = Instant.now().getEpochSecond();
+        long epochSec = Instant.now(clock).getEpochSecond();
         String payload = ticketCode + "." + eventId + "." + epochSec;
         String signature = hmacBase64Url(payload);
         return new SignedQr(payload, signature, payload + "." + signature);
@@ -56,12 +66,14 @@ public class HmacQrPayloadCodec implements QrPayloadCodec {
     @Override
     public QrVerifyResult verify(String qrContent) {
         try {
-            if (qrContent == null || qrContent.isBlank()) {
+            if (qrContent == null || qrContent.isBlank() || qrContent.length() > 256) {
                 return invalid();
             }
             // ticketCode UUID v4 khong chua dau cham; signature base64url khong padding nen khong chua dau cham.
-            String[] parts = qrContent.split("\\.");
-            if (parts.length != 4) {
+            String[] parts = qrContent.split("\\.", -1);
+            if (parts.length != 4 || !canonicalCode(parts[0])
+                    || !parts[1].matches("[1-9][0-9]{0,18}")
+                    || !parts[2].matches("[0-9]{1,19}") || !parts[3].matches("[A-Za-z0-9_-]{43}")) {
                 return invalid();
             }
             String ticketCode = parts[0];
@@ -93,5 +105,11 @@ public class HmacQrPayloadCodec implements QrPayloadCodec {
 
     private static QrVerifyResult invalid() {
         return new QrVerifyResult(false, null, null, null);
+    }
+
+    private static boolean canonicalCode(String code) {
+        if (code == null || code.length() != 36) return false;
+        try { return UUID.fromString(code).toString().equals(code); }
+        catch (IllegalArgumentException invalid) { return false; }
     }
 }
