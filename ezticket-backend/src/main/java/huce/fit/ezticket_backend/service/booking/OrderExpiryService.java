@@ -1,34 +1,57 @@
 package huce.fit.ezticket_backend.service.booking;
 
+import huce.fit.ezticket_backend.entity.Order;
+import huce.fit.ezticket_backend.entity.enums.OrderStatus;
 import huce.fit.ezticket_backend.repository.OrderRepository;
-import huce.fit.ezticket_backend.repository.OrderItemRepository;
-import huce.fit.ezticket_backend.event.InventoryChangedEvent;
-import org.springframework.context.ApplicationEventPublisher;
 import lombok.RequiredArgsConstructor;
-import org.springframework.scheduling.annotation.Scheduled;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.time.Clock;
-import java.time.LocalDateTime;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * Job quet don HOLDING qua han (BR-02): chuyen EXPIRED va hoan ton kho Redis.
+ * Tach khoi scheduler de @Transactional khong bi self-invocation.
+ */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class OrderExpiryService {
-    private final OrderRepository orders;
-    private final Clock bookingClock;
-    private final OrderItemRepository items;
-    private final ApplicationEventPublisher events;
 
-    // Availability already ignores expired holds; this job only updates their displayed status.
-    @Scheduled(fixedDelayString = "${app.booking.expiry-scan-ms:1000}",
-            initialDelayString = "${app.booking.expiry-scan-ms:1000}")
+    private final OrderRepository orderRepository;
+    private final ReservationService reservationService;
+
     @Transactional
-    public int expireOverdueHolds() {
-        LocalDateTime now = LocalDateTime.now(bookingClock);
-        var affectedEvents = items.findEventIdsWithOverdueHolds(now);
-        int expired = orders.expireHolds(now);
-        if (expired > 0 && !affectedEvents.isEmpty()) {
-            events.publishEvent(new InventoryChangedEvent(new java.util.HashSet<>(affectedEvents), "HOLD_EXPIRED"));
+    public int expireOverdue(LocalDateTime now) {
+        List<Long> ids = orderRepository.findIdsByStatusAndHoldExpiresAtBefore(
+                OrderStatus.HOLDING, now);
+        int expired = 0;
+        for (Long orderId : ids) {
+            Order order = orderRepository.findByIdForUpdate(orderId).orElse(null);
+            if (order == null
+                    || order.getStatus() != OrderStatus.HOLDING
+                    || order.getHoldExpiresAt() == null
+                    || order.getHoldExpiresAt().isAfter(now)) {
+                continue;
+            }
+            order.setStatus(OrderStatus.EXPIRED);
+            orderRepository.save(order);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status == STATUS_COMMITTED) {
+                        reservationService.release(orderId);
+                    }
+                }
+            });
+            expired++;
+        }
+        if (expired > 0) {
+            log.info("Da het han {} don giu cho", expired);
         }
         return expired;
     }

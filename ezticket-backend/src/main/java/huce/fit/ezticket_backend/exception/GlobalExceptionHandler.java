@@ -1,5 +1,8 @@
 package huce.fit.ezticket_backend.exception;
 
+import huce.fit.ezticket_backend.controller.BookingController;
+import huce.fit.ezticket_backend.controller.OrderController;
+import huce.fit.ezticket_backend.controller.TicketsController;
 import huce.fit.ezticket_backend.dto.common.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
@@ -49,6 +52,14 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(TicketException.class)
     public ResponseEntity<ApiResponse<?>> handleTicket(TicketException ex, HttpServletRequest request) {
+        Map<String, String> errors = Map.of("reason", ex.getErrorCode());
+        return ResponseEntity.status(ex.getHttpStatus())
+                .body(ApiResponse.fail(ex.getMessage(), ex.getErrorCode(), errors, request.getRequestURI()));
+    }
+
+    /** SCRUM-35: loi nghiep vu giu cho / thanh toan / huy don. */
+    @ExceptionHandler(BookingException.class)
+    public ResponseEntity<ApiResponse<?>> handleBooking(BookingException ex, HttpServletRequest request) {
         Map<String, String> errors = Map.of("reason", ex.getErrorCode());
         return ResponseEntity.status(ex.getHttpStatus())
                 .body(ApiResponse.fail(ex.getMessage(), ex.getErrorCode(), errors, request.getRequestURI()));

@@ -1,29 +1,63 @@
+# ==========================================================
+# SCRUM-35: cau hinh profile test tich hop
+# Postgres + Redis duoc khoi dong bang embedded (xem IntegrationTestSupport).
+# Khong dung Docker nen chay duoc tren may khong co WSL2/Docker Desktop.
+# ==========================================================
+
 spring:
-  config:
-    import: ""
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      # 30 nguoi mua dong thoi => can du ket noi, tranh timeout gia tao
+      maximum-pool-size: 30
+      minimum-idle: 4
+      connection-timeout: 60000
+
   jpa:
     show-sql: false
     properties:
       hibernate:
         format_sql: false
-  datasource:
-    hikari:
-      maximum-pool-size: 20
+
+  flyway:
+    enabled: true
+    clean-disabled: false
+
+  # Mail that bai ngay lap tuc (connection refused) de test khong bi treo.
   mail:
     host: 127.0.0.1
     port: 1
+    username: ""
+    password: ""
+    properties:
+      mail:
+        smtp:
+          auth: false
+          starttls:
+            enable: false
+
 app:
   seed:
     enabled: false
   booking:
+    # Tat job quet dinh ky trong test; test goi OrderExpiryService truc tiep.
     expiry-scan-ms: 3600000
-jwt:
-  secret: dGVzdC1zZWNyZXQtZm9yLWV6dGlja2V0LXRlc3RzLTEyMzQ1Ng==
+
 ticket:
   qr:
-    secret: test-only-qr-secret
+    secret: test-secret-123
   pdf:
     storage-dir: ./target/test-storage/tickets
+
+jwt:
+  # base64("test-secret-for-ezticket-tests-123456") - chi dung trong test
+  secret: dGVzdC1zZWNyZXQtZm9yLWV6dGlja2V0LXRlc3RzLTEyMzQ1Ng==
+  access-token-expiration: 3600000
+  refresh-token-expiration: 86400000
+
 logging:
   level:
-    root: WARN
+    root: warn
+    huce.fit.ezticket_backend: info
+    org.redisson: warn
+    org.hibernate: warn
