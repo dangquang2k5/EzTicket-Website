@@ -62,7 +62,7 @@ Ví dụ response checkout:
 
 `GET /api/v1/payments/vnpay/return` là endpoint công khai nhưng bắt buộc callback có chữ ký hợp lệ. Endpoint trả envelope chứa trạng thái database; nếu IPN chưa tới thì hiển thị đang chờ xác nhận. Return không cập nhật Order, tồn kho hoặc Ticket. Dùng status API để đọc lại sau đó. Backend không tự chuyển sang PAID chỉ vì URL chứa `vnp_ResponseCode=00`.
 
-Các trang checkout frontend hiện vẫn dùng dữ liệu mẫu; chúng cần được nối với API trên bằng ID thật. Phạm vi nhánh này là backend thanh toán và tài liệu/kiểm thử.
+Tại mốc SCRUM-22, các trang checkout frontend còn dùng dữ liệu mẫu; phạm vi commit SCRUM-22 là backend thanh toán và tài liệu/kiểm thử. Việc nối trang đặt vé với ID thật và cập nhật tồn realtime được bổ sung ở [SCRUM-23](SCRUM-23.md).
 
 ## IPN và tính nhất quán
 

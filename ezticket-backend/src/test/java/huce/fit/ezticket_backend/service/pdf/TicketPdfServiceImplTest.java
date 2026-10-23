@@ -39,7 +39,7 @@ class TicketPdfServiceImplTest {
                 .city("Ha Noi").bannerUrl(bannerUrl)
                 .startTime(LocalDateTime.of(2026, 11, 20, 19, 30))
                 .endTime(LocalDateTime.of(2026, 11, 20, 22, 0)).build();
-        TicketType type = TicketType.builder().id(11L).event(event).name("VIP").build();
+        TicketType type = TicketType.builder().id(11L).event(event).showing(huce.fit.ezticket_backend.entity.EventShowing.builder().event(event).startTime(event.getStartTime()).endTime(event.getEndTime()).build()).name("VIP").build();
         User user = User.builder().id(7L).fullName("Nguyen Van A").build();
         return Ticket.builder().id(id).ticketCode(UUID.randomUUID().toString())
                 .event(event).ticketType(type).user(user).holderName("Nguyen Van A")

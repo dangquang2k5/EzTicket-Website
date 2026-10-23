@@ -1,0 +1,27 @@
+@baseUrl = http://localhost:8080
+@eventId = 1
+@eventSlug = le-hoi-am-nhac-mua-he
+@ticketTypeId = 1
+@accessToken = paste-access-token-here
+
+### Danh sách sự kiện thật: chọn ID/slug/ticketTypeId từ response.
+GET {{baseUrl}}/api/events
+
+### Chi tiết sự kiện
+GET {{baseUrl}}/api/events/by-slug/{{eventSlug}}
+
+### Snapshot công khai; cùng cấu trúc với payload /topic/events/{eventId}
+GET {{baseUrl}}/api/events/{{eventId}}/inventory
+
+### Thông tin SockJS
+GET {{baseUrl}}/ws-ezticket/info
+Origin: http://localhost:3000
+
+### Giữ vé thật: mở trang chi tiết ở cửa sổ khác để xem số vé giảm.
+POST {{baseUrl}}/api/v1/bookings/hold
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "items": [{"ticketTypeId": {{ticketTypeId}}, "quantity": 1}]
+}

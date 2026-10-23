@@ -2,6 +2,7 @@ package huce.fit.ezticket_backend.config;
 
 import huce.fit.ezticket_backend.entity.Category;
 import huce.fit.ezticket_backend.entity.Event;
+import huce.fit.ezticket_backend.entity.EventShowing;
 import huce.fit.ezticket_backend.entity.TicketType;
 import huce.fit.ezticket_backend.entity.User;
 import huce.fit.ezticket_backend.entity.enums.EventStatus;
@@ -197,7 +198,7 @@ public class DataSeeder implements CommandLineRunner {
                 .orElseThrow(() -> new IllegalStateException(
                         "Khong tim thay category '" + seed.categorySlug + "' de tao event '" + seed.slug + "'"));
         LocalDateTime endTime = seed.startTime.plusHours(seed.durationHours);
-        Event event = eventRepository.save(Event.builder()
+        Event event = Event.builder()
                 .category(category)
                 .title(seed.title)
                 .slug(seed.slug)
@@ -209,7 +210,10 @@ public class DataSeeder implements CommandLineRunner {
                 .endTime(endTime)
                 .status(EventStatus.OPEN)
                 .createdBy(admin)
-                .build());
+                .build();
+        event.getShowings().add(EventShowing.builder().event(event)
+                .startTime(seed.startTime).endTime(endTime).build());
+        event = eventRepository.save(event);
         // Moi event du 2 hang ve VIP va Standard (AC-5). VIP > Standard (BR-20: price >= 0).
         seedTicketType(event, "VIP", seed.vipPrice, seed.vipQuantity, 2);
         seedTicketType(event, "Standard", seed.standardPrice, seed.standardQuantity, 4);
@@ -217,12 +221,13 @@ public class DataSeeder implements CommandLineRunner {
     }
 
     private void seedTicketType(Event event, String name, BigDecimal price, int totalQuantity, int maxPerOrder) {
-        if (ticketTypeRepository.existsByEventIdAndName(event.getId(), name)) {
+        if (ticketTypeRepository.existsByShowingIdAndName(event.getShowings().getFirst().getId(), name)) {
             log.info("DataSeeder: ticket-type '{}' cua event '{}' da ton tai, bo qua", name, event.getSlug());
             return;
         }
         ticketTypeRepository.save(TicketType.builder()
                 .event(event)
+                .showing(event.getShowings().getFirst())
                 .name(name)
                 .price(price)
                 .totalQuantity(totalQuantity)

@@ -18,6 +18,13 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
     List<Long> findTicketTypeIdsByOrderId(@Param("orderId") Long orderId);
 
     @Query("""
+            select distinct i.ticketType.event.id from OrderItem i
+            where i.order.status = huce.fit.ezticket_backend.entity.enums.OrderStatus.HOLDING
+              and i.order.holdExpiresAt <= :now
+            """)
+    List<Long> findEventIdsWithOverdueHolds(@Param("now") LocalDateTime now);
+
+    @Query("""
             select coalesce(sum(i.quantity), 0) from OrderItem i
             where i.ticketType.id = :ticketTypeId
               and i.order.status = huce.fit.ezticket_backend.entity.enums.OrderStatus.HOLDING

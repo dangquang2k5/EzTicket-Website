@@ -25,12 +25,14 @@ public abstract class DatabaseTestSupport extends IntegrationTestSupport {
     @Autowired protected UserRepository users;
     @Autowired protected CategoryRepository categories;
     @Autowired protected EventRepository events;
+    @Autowired protected EventShowingRepository showings;
     @Autowired protected TicketTypeRepository types;
     @Autowired protected OrderRepository orders;
     @Autowired protected TicketRepository tickets;
     @Autowired protected PasswordEncoder passwords;
     @Autowired protected org.redisson.api.RedissonClient redisson;
     @Autowired @Qualifier("ticketTaskExecutor") private java.util.concurrent.Executor ticketExecutor;
+    @Autowired private huce.fit.ezticket_backend.service.inventory.InventoryBroadcaster inventoryBroadcaster;
     protected User buyer;
     protected Event event;
     protected String token;
@@ -40,7 +42,7 @@ public abstract class DatabaseTestSupport extends IntegrationTestSupport {
         awaitTicketWorkers();
         // JDK HttpClient preserves Origin and returns 401 bodies without HttpURLConnection retry errors.
         rest.getRestTemplate().setRequestFactory(new org.springframework.http.client.JdkClientHttpRequestFactory());
-        jdbc.execute("TRUNCATE tickets, order_items, orders, ticket_types, events, categories, users RESTART IDENTITY CASCADE");
+        jdbc.execute("TRUNCATE tickets, order_items, orders, ticket_types, event_showings, events, organizers, categories, users RESTART IDENTITY CASCADE");
         redisson.getKeys().flushdb();
         buyer = users.save(User.builder().fullName("Test Buyer").email("buyer@example.test")
                 .passwordHash(passwords.encode("Password123!")).role(UserRole.USER).status(UserStatus.ACTIVE).build());
@@ -53,6 +55,8 @@ public abstract class DatabaseTestSupport extends IntegrationTestSupport {
 
     @AfterEach
     protected void awaitTicketWorkers() {
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(15))
+                .until(inventoryBroadcaster::isIdle);
         if (ticketExecutor instanceof ThreadPoolTaskExecutor pool) {
             org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(15))
                     .until(() -> pool.getActiveCount() == 0 && pool.getThreadPoolExecutor().getQueue().isEmpty());
@@ -60,7 +64,10 @@ public abstract class DatabaseTestSupport extends IntegrationTestSupport {
     }
 
     protected TicketType ticketType(String name, int total) {
-        return types.save(TicketType.builder().event(event).name(name).price(new BigDecimal("100000"))
+        var showing = showings.findByEventIdOrderByStartTimeAscIdAsc(event.getId()).stream().findFirst()
+                .orElseGet(() -> showings.save(EventShowing.builder().event(event)
+                        .startTime(event.getStartTime()).endTime(event.getEndTime()).build()));
+        return types.save(TicketType.builder().event(event).showing(showing).name(name).price(new BigDecimal("100000"))
                 .totalQuantity(total).soldQuantity(0).maxPerOrder(4).status(TicketTypeStatus.OPEN).build());
     }
 
