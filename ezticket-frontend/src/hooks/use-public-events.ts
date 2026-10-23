@@ -10,7 +10,9 @@ export function usePublicEvents() {
   });
   useEffect(() => {
     const request = new AbortController();
-    listPublicEvents(request.signal).then(events => setState({ events, loading: false, error: null }))
+    listPublicEvents(request.signal).then(events => {
+      if (!request.signal.aborted) setState({ events, loading: false, error: null });
+    })
       .catch(error => {
         if (!request.signal.aborted) setState({ events: [], loading: false, error: error.message });
       });

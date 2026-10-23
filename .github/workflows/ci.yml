@@ -21,9 +21,31 @@ jobs:
           distribution: 'temurin'
           cache: 'maven'
 
+      - name: JUnit 5 and Mockito unit tests with core coverage checks
+        working-directory: ./ezticket-backend
+        run: mvn -B -ntp -Punit-tests clean verify
+
+      - name: Upload unit test coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-unit-coverage
+          path: ezticket-backend/target/site/jacoco-unit/
+          if-no-files-found: ignore
+
       - name: Build and test with isolated PostgreSQL and Redis
         working-directory: ./ezticket-backend
         run: mvn -B -ntp clean verify
+
+      - name: Upload complete backend test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-reports
+          path: |
+            ezticket-backend/target/site/jacoco/
+            ezticket-backend/target/surefire-reports/
+          if-no-files-found: ignore
 
   frontend:
     runs-on: ubuntu-latest

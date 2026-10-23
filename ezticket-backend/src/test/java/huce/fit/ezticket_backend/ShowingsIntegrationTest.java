@@ -53,7 +53,7 @@ class ShowingsIntegrationTest extends PaymentTestSupport {
         var issued = tickets.findByOrderId(order).getFirst();
         var ticket = get("/api/v1/tickets/" + issued.getTicketCode(), token).getBody().path("data");
         assertThat(ticket.path("showingId").asLong()).isEqualTo(future.getId());
-        assertThat(LocalDateTime.parse(ticket.path("eventTime").asText())).isEqualTo(future.getStartTime());
+        assertThat(java.time.OffsetDateTime.parse(ticket.path("eventTime").asText()).toLocalDateTime()).isEqualTo(future.getStartTime());
         assertThat(get("/api/v1/tickets/my?upcoming=true", token).getBody().path("data").path("totalElements").asLong()).isEqualTo(2);
         assertThat(types.findById(next.getId()).orElseThrow().getSoldQuantity()).isEqualTo(2);
     }

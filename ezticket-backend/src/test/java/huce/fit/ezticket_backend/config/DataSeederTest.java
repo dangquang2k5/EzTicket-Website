@@ -53,7 +53,7 @@ class DataSeederTest {
     @BeforeEach
     void setUp() {
         seeder = new DataSeeder(userRepository, categoryRepository, eventRepository,
-                ticketTypeRepository, passwordEncoder,
+                ticketTypeRepository, passwordEncoder, java.time.Clock.system(java.time.ZoneId.of("Asia/Ho_Chi_Minh")),
                 true, "admin@ezticket.local", "Admin12345", "EzTicket Admin");
     }
 
@@ -205,7 +205,7 @@ class DataSeederTest {
     @Test
     void run_skipped_whenDisabled() {
         DataSeeder disabled = new DataSeeder(userRepository, categoryRepository, eventRepository,
-                ticketTypeRepository, passwordEncoder,
+                ticketTypeRepository, passwordEncoder, java.time.Clock.system(java.time.ZoneId.of("Asia/Ho_Chi_Minh")),
                 false, "admin@ezticket.local", "Admin12345", "EzTicket Admin");
 
         disabled.run();
@@ -218,7 +218,7 @@ class DataSeederTest {
     @Test
     void run_logsErrorAndSeedsNothing_whenAdminConfigMissing() {
         DataSeeder noConfig = new DataSeeder(userRepository, categoryRepository, eventRepository,
-                ticketTypeRepository, passwordEncoder,
+                ticketTypeRepository, passwordEncoder, java.time.Clock.system(java.time.ZoneId.of("Asia/Ho_Chi_Minh")),
                 true, "", "", "EzTicket Admin");
 
         noConfig.run();

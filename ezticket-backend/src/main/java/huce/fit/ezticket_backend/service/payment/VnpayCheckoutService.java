@@ -5,6 +5,7 @@ import huce.fit.ezticket_backend.entity.Order;
 import huce.fit.ezticket_backend.entity.enums.*;
 import huce.fit.ezticket_backend.exception.PaymentException;
 import huce.fit.ezticket_backend.repository.OrderRepository;
+import huce.fit.ezticket_backend.config.VnpayProperties;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -14,6 +15,8 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
+import java.net.URI;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @Service
 @RequiredArgsConstructor
@@ -21,6 +24,11 @@ public class VnpayCheckoutService {
     private final OrderRepository orders;
     private final VnpayGateway gateway;
     private final Clock bookingClock;
+    private final VnpayProperties properties;
+
+    public URI frontendReturnLocation(Long orderId) {
+        return UriComponentsBuilder.fromUriString(properties.getResultUrl()).queryParam("order", orderId).build().toUri();
+    }
 
     @Transactional(rollbackFor = Exception.class, timeout = 15)
     public CheckoutResponse create(Long orderId, String email, CreatePaymentRequest request, String ipAddress) {

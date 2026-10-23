@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.domain.Pageable;
 import java.util.List;
 import java.util.Optional;
+import java.time.LocalDateTime;
+import org.springframework.data.repository.query.Param;
 
 @Repository
 public interface EventRepository extends JpaRepository<Event, Long> {
@@ -17,6 +19,12 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     Optional<Event> findBySlug(String slug);
 
     @EntityGraph(attributePaths = {"category", "organizer"})
-    @Query("select e from Event e where e.status <> huce.fit.ezticket_backend.entity.enums.EventStatus.DRAFT order by e.startTime, e.id")
-    List<Event> findPublicEvents(Pageable pageable);
+    @Query("""
+            select e from Event e where e.status <> huce.fit.ezticket_backend.entity.enums.EventStatus.DRAFT
+            order by case when e.status = huce.fit.ezticket_backend.entity.enums.EventStatus.OPEN
+                and exists (select 1 from EventShowing s where s.event = e and s.startTime > :now
+                    and s.status = huce.fit.ezticket_backend.entity.enums.ShowingStatus.OPEN)
+                then 0 else 1 end, e.startTime, e.id
+            """)
+    List<Event> findPublicEvents(@Param("now") LocalDateTime now, Pageable pageable);
 }

@@ -29,7 +29,7 @@ export function AdminSidebar() {
     { label: "Quản lý Sự kiện", href: "/admin/events", icon: Calendar, badge: "Scrum 26" },
     { label: "Cấu hình Hạng vé", href: "/admin/tickets", icon: Ticket, badge: "Scrum 26" },
     { label: "Đơn hàng & Vé bán", href: "/admin/orders", icon: ShoppingBag },
-    { label: "Soát vé QR Scanner", href: "/admin/scanner", icon: QrCode },
+    { label: "Soát vé QR Scanner", href: "/admin/scan", icon: QrCode },
     { label: "Cài đặt cổng bán vé", href: "/admin/settings", icon: Settings },
   ];
 

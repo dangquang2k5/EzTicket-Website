@@ -19,7 +19,7 @@ import { applyInventory, availableTickets, canSelectTickets, defaultShowing, for
 import { toast } from "sonner";
 
 interface Hold {
-  orderId: number; orderCode: string; totalAmount: number; heldAt: string; expiresAt: string;
+  orderId: number; orderCode: string; totalAmount: number; serverTime: string; expiresAt: string;
 }
 interface Payment {
   orderStatus: string; paymentStatus: string | null; totalAmount: number; message: string;
@@ -97,7 +97,7 @@ function BookingForm({ event: catalog, initialTierId, initialShowingId, owner, l
       checking = true;
       try {
         const result = await api.get<Payment>("/payments/orders/" + hold.orderId);
-        if (!disposed) setPayment(result);
+        if (!disposed) setPayment(current => current?.orderStatus === "PAID" && current.paymentStatus === "SUCCEEDED" ? current : result);
       } catch { /* Keep the reservation visible while reconnecting. */ }
       finally { checking = false; }
     };
@@ -150,6 +150,14 @@ function BookingForm({ event: catalog, initialTierId, initialShowingId, owner, l
     requestRunning.current = true;
     setBusy(true);
     try {
+      if (hold.totalAmount === 0) {
+        const confirmed = await api.post<Payment>("/payments/orders/" + hold.orderId + "/confirm-free");
+        setPayment(confirmed);
+        requestRunning.current = false;
+        setBusy(false);
+        void refresh().catch(() => {});
+        return;
+      }
       const result = await api.post<{ paymentUrl: string }>("/payments/vnpay/orders/" + hold.orderId + "/checkout", {});
       window.location.assign(result.paymentUrl);
     } catch (error) {
@@ -177,7 +185,7 @@ function BookingForm({ event: catalog, initialTierId, initialShowingId, owner, l
       {!owner && <p className="rounded-xl border p-4">Bạn cần <Link className="text-primary underline" href="/login">đăng nhập</Link> để giữ vé.</p>}
 
       {paid ? (
-        <Card><CardHeader><CardTitle>Thanh toán thành công</CardTitle></CardHeader><CardContent className="space-y-4">
+        <Card><CardHeader><CardTitle>{hold?.totalAmount === 0 ? "Đặt vé miễn phí thành công" : "Thanh toán thành công"}</CardTitle></CardHeader><CardContent className="space-y-4">
           <p>Đơn {hold?.orderCode} đã thanh toán và được phát hành vé.</p>
           <Link href="/my-tickets" className={buttonVariants()}>Xem vé của tôi</Link>
           <Button variant="outline" onClick={reset}>Đặt thêm vé</Button>
@@ -189,7 +197,9 @@ function BookingForm({ event: catalog, initialTierId, initialShowingId, owner, l
             : released ? <p role="alert" className="text-destructive">Phiên giữ chỗ đã kết thúc. Bạn có thể chọn vé và tạo đơn mới.</p>
             : <CountdownTimer key={hold.orderId} expiresAt={hold.expiresAt} onExpire={() => setExpired(true)} />}
           {!payment && <p role="status">Đang kiểm tra trạng thái đơn…</p>}
-          {holding && <Button disabled={busy} onClick={checkout}>{busy ? "Đang chuyển tới cổng thanh toán…" : "Thanh toán qua VNPay"}</Button>}
+          {holding && <Button disabled={busy} onClick={checkout}>{busy
+            ? hold.totalAmount === 0 ? "Đang xác nhận…" : "Đang chuyển tới cổng thanh toán…"
+            : hold.totalAmount === 0 ? "Xác nhận vé miễn phí" : "Thanh toán qua VNPay"}</Button>}
           {released && !needsReview && <Button onClick={reset}>Chọn vé lại</Button>}
           <p className="text-xs text-muted-foreground">Vé sẽ được cấp cho tài khoản {owner}. Việc quay lại trang này không gia hạn thời gian giữ chỗ.</p>
         </CardContent></Card>

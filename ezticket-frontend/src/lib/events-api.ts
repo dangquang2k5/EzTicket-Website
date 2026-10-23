@@ -32,7 +32,16 @@ function eventView(event: PublicEvent): EventView {
 }
 
 export async function listPublicEvents(signal?: AbortSignal): Promise<EventView[]> {
-  return (await publicGet<PublicEvent[]>("/api/events", signal)).map(eventView);
+  const events = new Map<number, EventView>();
+  const size = 100;
+  for (let page = 0; ; page++) {
+    const batch = await publicGet<PublicEvent[]>(`/api/events?page=${page}&size=${size}`, signal);
+    const previousSize = events.size;
+    batch.forEach(event => events.set(event.id, eventView(event)));
+    if (batch.length < size) break;
+    if (events.size === previousSize) throw new Error("Không thể tải trang sự kiện tiếp theo.");
+  }
+  return [...events.values()];
 }
 
 export async function getPublicEvent(slug: string, signal?: AbortSignal): Promise<EventView> {

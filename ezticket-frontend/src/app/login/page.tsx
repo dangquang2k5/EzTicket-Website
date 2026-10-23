@@ -98,8 +98,13 @@ export default function LoginPage() {
         toast.success("Đăng nhập thành công!", {
           description: result.message || "Chào mừng bạn quay trở lại với EzTicket",
         });
-        // Check if admin to redirect appropriately
-        if (result.role === "ADMIN" || result.role === "ROLE_ADMIN") {
+        const next = new URLSearchParams(window.location.search).get("next");
+        let returnTo: URL | null = null;
+        try { if (next?.startsWith("/")) returnTo = new URL(next, window.location.origin); }
+        catch { /* Ignore invalid return URLs and use the normal landing page. */ }
+        if (returnTo && returnTo.origin === window.location.origin && returnTo.pathname !== "/login") {
+          router.push(returnTo.pathname + returnTo.search + returnTo.hash);
+        } else if (result.role === "ADMIN" || result.role === "ROLE_ADMIN") {
           router.push("/admin");
         } else {
           router.push("/");

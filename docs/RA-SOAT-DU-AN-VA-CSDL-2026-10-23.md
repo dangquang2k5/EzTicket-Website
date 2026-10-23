@@ -1,6 +1,8 @@
 # Rà soát EzTicket và CSDL — 23/10/2026
 
-Kết luận: cấu trúc V6 phù hợp với chức năng bán vé theo sự kiện, ban tổ chức và nhiều suất diễn đang được triển khai. Không cần thiết kế lại toàn bộ CSDL. Tuy nhiên, hệ thống còn lỗi nghiệp vụ có thể tái hiện dù bộ kiểm thử hiện tại đều đạt; chưa nên coi là đã hoàn thiện để vận hành thực tế.
+Kết luận tại thời điểm rà soát trước SCRUM-30: cấu trúc V6 phù hợp với chức năng bán vé theo sự kiện, ban tổ chức và nhiều suất diễn đang được triển khai. Không cần thiết kế lại toàn bộ CSDL. Khi đó hệ thống còn các lỗi nghiệp vụ được mô tả bên dưới.
+
+**Cập nhật SCRUM-30:** 11 lỗi chức năng trong phần “Các lỗi cần sửa trước” đã được xử lý và có kiểm thử hồi quy. Kết quả mới: 153 unit test, 246 test backend tổng thể và 16 test trình duyệt đạt. Xem [SCRUM-30.md](SCRUM-30.md) để biết cách sửa, API mới và cách chạy. Những đề xuất về index/ràng buộc bổ sung, hàng đợi bền vững, phân quyền ban tổ chức và các quy tắc nghiệp vụ chưa chốt vẫn là công việc riêng. Nội dung rà soát dưới đây được giữ làm lịch sử và bằng chứng tái hiện ban đầu.
 
 Lượt rà soát chỉ chạy kiểm tra và lập báo cáo. Không sửa mã nguồn ứng dụng hoặc migration V1–V6; không chạy migration hoặc import vào Neon. Chương trình chẩn đoán nằm trong thư mục `ezticket-backend/target/` được Git bỏ qua, dùng PostgreSQL/Redis tạm riêng, sẽ bị xóa khi `mvn clean`.
 

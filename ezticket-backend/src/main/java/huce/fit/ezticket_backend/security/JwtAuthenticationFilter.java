@@ -1,5 +1,8 @@
 package huce.fit.ezticket_backend.security;
 
+import huce.fit.ezticket_backend.entity.enums.UserStatus;
+import huce.fit.ezticket_backend.repository.UserRepository;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,6 +24,7 @@ import java.util.Collections;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtUtils jwtUtils;
+    private final UserRepository users;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
@@ -29,18 +33,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String token = resolveToken(request);
 
         if (StringUtils.hasText(token) && jwtUtils.isTokenType(token, "access")) {
-            String email = jwtUtils.getEmailFromToken(token);
-            String role = jwtUtils.getRoleFromToken(token);
-
-            if (email != null && role != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-                String roleAuthority = (role != null && role.startsWith("ROLE_")) ? role : "ROLE_" + role;
-                SimpleGrantedAuthority authority = new SimpleGrantedAuthority(roleAuthority);
-
-                UsernamePasswordAuthenticationToken authentication =
-                        new UsernamePasswordAuthenticationToken(email, null, Collections.singletonList(authority));
-                authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-
-                SecurityContextHolder.getContext().setAuthentication(authentication);
+            try {
+                String email = jwtUtils.getEmailFromToken(token);
+                if (StringUtils.hasText(email) && SecurityContextHolder.getContext().getAuthentication() == null) {
+                    // Current account state is authoritative, including role changes after token issuance.
+                    users.findByEmail(email).filter(user -> user.getStatus() == UserStatus.ACTIVE).ifPresent(user -> {
+                        var authority = new SimpleGrantedAuthority("ROLE_" + user.getRole().name());
+                        var authentication = new UsernamePasswordAuthenticationToken(
+                                email, null, Collections.singletonList(authority));
+                        authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                        SecurityContextHolder.getContext().setAuthentication(authentication);
+                    });
+                }
+            } catch (JwtException | IllegalArgumentException expiredDuringParsing) {
+                SecurityContextHolder.clearContext();
             }
         }
 

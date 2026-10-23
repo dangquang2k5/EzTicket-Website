@@ -19,12 +19,14 @@ public class VnpayProperties {
     private String hashSecret = "";
     private String payUrl = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html";
     private String returnUrl = "http://localhost:8080/api/v1/payments/vnpay/return";
+    private String resultUrl = "http://localhost:3000/payments/result";
 
     @AssertTrue(message = "Enabled VNPay requires an 8-character merchant code, hash secret and valid HTTP(S) URLs")
     public boolean isConfigurationValid() {
         if (!enabled) return true;
         return tmnCode != null && tmnCode.matches("[A-Za-z0-9]{8}")
-                && hashSecret != null && !hashSecret.isBlank() && validUrl(payUrl) && validUrl(returnUrl);
+                && hashSecret != null && !hashSecret.isBlank()
+                && validUrl(payUrl) && validUrl(returnUrl) && validUrl(resultUrl);
     }
 
     private boolean validUrl(String value) {

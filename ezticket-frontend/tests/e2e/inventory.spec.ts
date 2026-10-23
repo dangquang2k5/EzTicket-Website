@@ -72,7 +72,7 @@ async function backend(context: BrowserContext, multiple = false) {
       orderTotal = quantity * selected.price;
       change(selected.totalQuantity - quantity, quantity, 0, "HOLD_CREATED", selected.showingId);
       data = { orderId: 17, orderCode: "ORD-BROWSER-TEST", totalAmount: orderTotal,
-        heldAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 600000).toISOString() };
+        serverTime: new Date().toISOString(), expiresAt: new Date(Date.now() + 600000).toISOString() };
     } else if (path === "/api/v1/payments/orders/17") {
       data = { orderStatus: paid ? "PAID" : "HOLDING", paymentStatus: paid ? "SUCCEEDED" : null,
         totalAmount: orderTotal, message: "" };

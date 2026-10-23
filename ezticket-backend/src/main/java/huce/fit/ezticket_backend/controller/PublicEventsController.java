@@ -17,9 +17,10 @@ public class PublicEventsController {
     private final InventoryBroadcaster broadcasts;
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<PublicEventResponse>>> list() {
+    public ResponseEntity<ApiResponse<List<PublicEventResponse>>> list(
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "100") int size) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(ApiResponse.ok("Danh sách sự kiện", queries.listEvents()));
+                .body(ApiResponse.ok("Danh sách sự kiện", queries.listEvents(page, size)));
     }
 
     @GetMapping("/by-slug/{slug}")

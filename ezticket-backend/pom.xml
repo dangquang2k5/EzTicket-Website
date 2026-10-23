@@ -18,6 +18,9 @@
 
 	<properties>
 		<java.version>21</java.version>
+		<jacoco.version>0.8.14</jacoco.version>
+		<coverage.dataFile>${project.build.directory}/jacoco.exec</coverage.dataFile>
+		<coverage.reportDirectory>${project.build.directory}/site/jacoco</coverage.reportDirectory>
 	</properties>
 
 	<dependencies>
@@ -164,6 +167,21 @@
 	<build>
 		<plugins>
 			<plugin>
+				<groupId>org.jacoco</groupId>
+				<artifactId>jacoco-maven-plugin</artifactId>
+				<version>${jacoco.version}</version>
+				<configuration>
+					<destFile>${coverage.dataFile}</destFile>
+					<dataFile>${coverage.dataFile}</dataFile>
+					<outputDirectory>${coverage.reportDirectory}</outputDirectory>
+					<append>false</append>
+				</configuration>
+				<executions>
+					<execution><id>coverage-agent</id><goals><goal>prepare-agent</goal></goals></execution>
+					<execution><id>coverage-report</id><goals><goal>report</goal></goals></execution>
+				</executions>
+			</plugin>
+			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
 				<configuration>
@@ -177,4 +195,50 @@
 			</plugin>
 		</plugins>
 	</build>
+
+	<profiles>
+		<profile>
+			<id>unit-tests</id>
+			<properties>
+				<coverage.dataFile>${project.build.directory}/jacoco-unit.exec</coverage.dataFile>
+				<coverage.reportDirectory>${project.build.directory}/site/jacoco-unit</coverage.reportDirectory>
+			</properties>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-surefire-plugin</artifactId>
+						<configuration>
+							<includes>
+								<include>**/service/**/*Test.java</include>
+								<include>**/security/**/*Test.java</include>
+								<include>**/config/**/*Test.java</include>
+							</includes>
+						</configuration>
+					</plugin>
+					<plugin>
+						<groupId>org.jacoco</groupId>
+						<artifactId>jacoco-maven-plugin</artifactId>
+						<executions>
+							<execution>
+								<id>core-unit-coverage</id>
+								<goals><goal>check</goal></goals>
+								<configuration>
+									<rules><rule>
+										<element>CLASS</element>
+										<includes>
+											<include>huce.fit.ezticket_backend.service.booking.BookingService</include>
+											<include>huce.fit.ezticket_backend.service.payment.PaymentTransactionService</include>
+											<include>huce.fit.ezticket_backend.service.qr.HmacQrPayloadCodec</include>
+										</includes>
+										<limits><limit><counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.80</minimum></limit></limits>
+									</rule></rules>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+	</profiles>
 </project>

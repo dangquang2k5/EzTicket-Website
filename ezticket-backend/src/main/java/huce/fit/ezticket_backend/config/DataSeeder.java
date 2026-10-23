@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.Clock;
 import java.util.List;
 
 /**
@@ -49,6 +50,7 @@ public class DataSeeder implements CommandLineRunner {
     private final EventRepository eventRepository;
     private final TicketTypeRepository ticketTypeRepository;
     private final PasswordEncoder passwordEncoder;
+    private final Clock bookingClock;
 
     private final boolean enabled;
     private final String adminEmail;
@@ -61,6 +63,7 @@ public class DataSeeder implements CommandLineRunner {
             EventRepository eventRepository,
             TicketTypeRepository ticketTypeRepository,
             PasswordEncoder passwordEncoder,
+            Clock bookingClock,
             @Value("${app.seed.enabled:true}") boolean enabled,
             @Value("${app.seed.admin-email:}") String adminEmail,
             @Value("${app.seed.admin-password:}") String adminPassword,
@@ -70,6 +73,7 @@ public class DataSeeder implements CommandLineRunner {
         this.eventRepository = eventRepository;
         this.ticketTypeRepository = ticketTypeRepository;
         this.passwordEncoder = passwordEncoder;
+        this.bookingClock = bookingClock;
         this.enabled = enabled;
         this.adminEmail = adminEmail == null ? "" : adminEmail.trim();
         this.adminPassword = adminPassword == null ? "" : adminPassword;
@@ -145,7 +149,7 @@ public class DataSeeder implements CommandLineRunner {
     }
 
     void seedEvents(User admin) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(bookingClock);
         List<EventSeed> defaults = List.of(
                 new EventSeed("am-nhac", "Le hoi Am nhac Mua He",
                         "le-hoi-am-nhac-mua-he",

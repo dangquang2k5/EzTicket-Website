@@ -121,7 +121,7 @@ Các ràng buộc:
 
 | Method | Path | Dùng cho |
 | --- | --- | --- |
-| GET | `/api/events` | Danh sách tối đa 100 sự kiện công khai, sắp theo thời gian |
+| GET | `/api/events?page=0&size=100` | Danh sách sự kiện công khai theo trang, size 1–100; ưu tiên sự kiện còn suất mở bán rồi sắp theo thời gian |
 | GET | `/api/events/by-slug/{slug}` | Metadata và các hạng vé của một sự kiện |
 | GET | `/api/events/{eventId}/inventory` | Snapshot tồn kho để khởi tạo hoặc đồng bộ lại |
 

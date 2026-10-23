@@ -6,7 +6,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 
 /** GET /api/v1/tickets/my item (US-KH-06 AC-01). */
 @Getter
@@ -19,7 +19,7 @@ public class TicketItemResponse {
     private String code;
     private Long showingId;
     private String eventTitle;
-    private LocalDateTime eventTime;
+    private OffsetDateTime eventTime;
     private String venue;
     private String ticketType;
     private String status;

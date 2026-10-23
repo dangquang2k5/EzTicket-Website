@@ -16,6 +16,16 @@ class QrImageServiceTest {
     private final QrImageService qrImageService = new QrImageService();
 
     @Test
+    void pngCanBeDecodedBackIntoTheExactSignedContent() throws Exception {
+        String content = new HmacQrPayloadCodec("test-only-roundtrip-secret")
+                .sign("11111111-1111-4111-8111-111111111111", 101L).qrContent();
+        BufferedImage image = ImageIO.read(new ByteArrayInputStream(qrImageService.generateQrPng(content)));
+        var bitmap = new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(
+                new com.google.zxing.client.j2se.BufferedImageLuminanceSource(image)));
+        assertEquals(content, new com.google.zxing.MultiFormatReader().decode(bitmap).getText());
+    }
+
+    @Test
     void qrPngSacNetToiThieu300x300() throws Exception {
         byte[] png = qrImageService.generateQrPng("ticket-code.101.1729000000.signature");
 
