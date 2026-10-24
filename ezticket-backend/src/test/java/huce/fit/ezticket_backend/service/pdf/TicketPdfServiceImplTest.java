@@ -20,9 +20,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -51,7 +52,7 @@ class TicketPdfServiceImplTest {
     void pdfSinhRaHopLeBatDauBangMagicBytes() {
         Ticket ticket = ticket(null, null);
         when(ticketRepository.findById(1L)).thenReturn(Optional.of(ticket));
-        when(ticketRepository.save(any(Ticket.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(ticketRepository.updatePdfUrl(eq(1L), anyString())).thenReturn(1);
         TicketPdfServiceImpl pdfService =
                 new TicketPdfServiceImpl(ticketRepository, new QrImageService(), tempDir.toString());
 
@@ -59,7 +60,7 @@ class TicketPdfServiceImplTest {
 
         String header = new String(pdf, 0, 4, StandardCharsets.US_ASCII);
         assertEquals("%PDF", header);
-        assertNotNull(ticket.getPdfUrl());
+        verify(ticketRepository).updatePdfUrl(1L, tempDir.resolve(ticket.getTicketCode() + ".pdf").toAbsolutePath().toString());
         assertTrue(tempDir.resolve(ticket.getTicketCode() + ".pdf").toFile().isFile());
     }
 
@@ -67,7 +68,7 @@ class TicketPdfServiceImplTest {
     void bannerLoiKhongLamHongPdf() {
         Ticket ticket = ticket(null, "file:///khong-ton-tai/banner.png");
         when(ticketRepository.findById(2L)).thenReturn(Optional.of(ticket));
-        when(ticketRepository.save(any(Ticket.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(ticketRepository.updatePdfUrl(eq(2L), anyString())).thenReturn(1);
         TicketPdfServiceImpl pdfService =
                 new TicketPdfServiceImpl(ticketRepository, new QrImageService(), tempDir.toString());
 

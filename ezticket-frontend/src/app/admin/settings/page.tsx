@@ -1,145 +1,18 @@
 "use client";
 
-import React, { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Settings, Save, ShieldCheck, Bell, CreditCard, Sparkles, CheckCircle2 } from "lucide-react";
-import { toast } from "sonner";
+import { useSyncExternalStore } from "react";
+import { useTheme } from "next-themes";
+import { Clock3, Globe2, Laptop, LockKeyhole, Moon, ShieldCheck, Sun } from "lucide-react";
+import { useAuth } from "@/context/auth-context";
+import { AdminCard, AdminHeading } from "@/components/admin/admin-ui";
 
+const subscribe = () => () => {};
 export default function AdminSettingsPage() {
-  const [countdownMinutes, setCountdownMinutes] = useState(10);
-  const [warningSeconds, setWarningSeconds] = useState(180);
-  const [maxTicketsPerCustomer, setMaxTicketsPerCustomer] = useState(6);
-  const [platformFeePercent, setPlatformFeePercent] = useState(0);
-
-  const handleSaveSettings = (e: React.FormEvent) => {
-    e.preventDefault();
-    toast.success("Đã lưu các thiết lập cổng bán vé EzTicket thành công!");
-  };
-
-  return (
-    <div className="space-y-6">
-      <div className="border-b border-border pb-4">
-        <div className="flex items-center gap-2">
-          <h2 className="text-xl font-bold text-foreground">Cài đặt Hệ thống & Cổng bán vé</h2>
-          <Badge variant="outline" className="text-xs">Cấu hình Global</Badge>
-        </div>
-        <p className="text-xs text-muted-foreground mt-0.5">
-          Quy định tham số giữ chỗ đếm ngược (Scrum 25), hạn mức đặt vé và tích hợp cổng thanh toán trực tuyến
-        </p>
-      </div>
-
-      <form onSubmit={handleSaveSettings} className="space-y-6 max-w-3xl">
-        {/* Booking & Countdown Parameters */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-primary" />
-              Quy định Giữ chỗ & Đồng hồ Đếm ngược (Scrum 25)
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Thiết lập thời gian timeout giữ chỗ vé tạm thời trong Redis/Database
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4 text-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="cfg-hold-time" className="text-xs font-semibold">
-                  Thời gian giữ chỗ tối đa (Phút)
-                </Label>
-                <Input
-                  id="cfg-hold-time"
-                  type="number"
-                  min="3"
-                  max="30"
-                  value={countdownMinutes}
-                  onChange={(e) => setCountdownMinutes(Number(e.target.value))}
-                  className="font-mono text-xs"
-                />
-                <p className="text-[11px] text-muted-foreground">Mặc định: 10 phút (600 giây)</p>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="cfg-warn-time" className="text-xs font-semibold">
-                  Ngưỡng bật cảnh báo khẩn cấp (Giây)
-                </Label>
-                <Input
-                  id="cfg-warn-time"
-                  type="number"
-                  min="30"
-                  max="300"
-                  value={warningSeconds}
-                  onChange={(e) => setWarningSeconds(Number(e.target.value))}
-                  className="font-mono text-xs"
-                />
-                <p className="text-[11px] text-muted-foreground">Đồng hồ nhấp nháy đỏ khi dưới ngưỡng này</p>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="cfg-max-tkt" className="text-xs font-semibold">
-                Số lượng vé tối đa trên 1 đơn hàng (Mặc định toàn sàn)
-              </Label>
-              <Input
-                id="cfg-max-tkt"
-                type="number"
-                min="1"
-                max="20"
-                value={maxTicketsPerCustomer}
-                onChange={(e) => setMaxTicketsPerCustomer(Number(e.target.value))}
-                className="font-mono text-xs max-w-xs"
-              />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Payment Gateways */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <CreditCard className="h-4 w-4 text-emerald-500" />
-              Tích hợp Cổng thanh toán (Payment Gateways)
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Trạng thái kết nối các đối tác thanh toán điện tử
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3 text-xs">
-            <div className="flex items-center justify-between p-3 rounded-lg border border-border bg-card">
-              <div>
-                <p className="font-bold text-foreground">VNPAY QR Gateway</p>
-                <p className="text-[11px] text-muted-foreground">Tích hợp thanh toán quét mã các ứng dụng ngân hàng</p>
-              </div>
-              <Badge className="bg-emerald-500 text-white text-[10px]">ĐÃ KẾT NỐI</Badge>
-            </div>
-
-            <div className="flex items-center justify-between p-3 rounded-lg border border-border bg-card">
-              <div>
-                <p className="font-bold text-foreground">MoMo Business</p>
-                <p className="text-[11px] text-muted-foreground">Thanh toán ví điện tử MoMo One-Pay</p>
-              </div>
-              <Badge className="bg-emerald-500 text-white text-[10px]">ĐÃ KẾT NỐI</Badge>
-            </div>
-
-            <div className="flex items-center justify-between p-3 rounded-lg border border-border bg-card">
-              <div>
-                <p className="font-bold text-foreground">VietQR Pro (Napas 247)</p>
-                <p className="text-[11px] text-muted-foreground">Chuyển khoản liên ngân hàng tự động đối soát giao dịch</p>
-              </div>
-              <Badge className="bg-emerald-500 text-white text-[10px]">ĐÃ KẾT NỐI</Badge>
-            </div>
-          </CardContent>
-        </Card>
-
-        <div className="flex justify-end">
-          <Button type="submit" className="gap-2 shadow-sm shadow-primary/25">
-            <Save className="h-4 w-4" /> Lưu cấu hình
-          </Button>
-        </div>
-      </form>
-    </div>
-  );
+  const { user } = useAuth();
+  const { theme, setTheme } = useTheme();
+  const mounted = useSyncExternalStore(subscribe, () => true, () => false);
+  return <div className="max-w-5xl space-y-7"><AdminHeading eyebrow="Cá nhân hóa không gian" title="Làm việc theo cách của bạn." description="Tùy chỉnh giao diện và xem các thông tin vận hành của hệ thống." />
+    <AdminCard className="p-5 sm:p-7"><div className="mb-6"><h2 className="text-sm font-semibold">Giao diện hiển thị</h2><p className="mt-1 text-xs text-muted-foreground">Lựa chọn được lưu trên trình duyệt của bạn.</p></div><div className="grid gap-3 sm:grid-cols-3">{[{ id: "light", label: "Sáng", icon: Sun, color: "bg-[#f5f8f6] text-[#172d29]" }, { id: "dark", label: "Tối", icon: Moon, color: "bg-[#13231e] text-[#d7eee1]" }, { id: "system", label: "Theo thiết bị", icon: Laptop, color: "bg-muted text-foreground" }].map(item => <button key={item.id} type="button" aria-pressed={mounted && theme === item.id} onClick={() => setTheme(item.id)} className={`overflow-hidden rounded-xl border p-3 text-left transition hover:border-primary/60 focus-visible:outline-2 focus-visible:outline-primary ${mounted && theme === item.id ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-border"}`}><div className={`mb-3 flex h-24 items-center justify-center rounded-lg ${item.color}`}><item.icon className="size-7" /></div><span className="text-xs font-semibold">{item.label}</span></button>)}</div></AdminCard>
+    <div className="grid gap-5 md:grid-cols-2"><AdminCard className="p-5 sm:p-7"><h2 className="mb-5 text-sm font-semibold">Tài khoản quản trị</h2><dl className="space-y-4 text-sm"><div><dt className="text-xs text-muted-foreground">Họ tên</dt><dd className="mt-1 font-medium">{user?.fullName || "Quản trị viên"}</dd></div><div><dt className="text-xs text-muted-foreground">Email</dt><dd className="mt-1 break-all font-medium">{user?.email}</dd></div><div className="flex items-center gap-2 rounded-xl bg-primary/7 p-3 text-xs text-primary"><ShieldCheck className="size-4" />Quyền quản trị nền tảng</div></dl></AdminCard><AdminCard className="p-5 sm:p-7"><h2 className="mb-5 text-sm font-semibold">Thông tin vận hành</h2><div className="space-y-5">{[{ icon: Clock3, title: "Giữ chỗ có thời hạn", detail: "Mỗi đơn có đồng hồ hết hạn riêng, hiển thị tại trang đặt vé." }, { icon: LockKeyhole, title: "Thanh toán được xác thực", detail: "Vé chỉ được phát hành khi thanh toán thành công hoặc xác nhận đơn miễn phí." }, { icon: Globe2, title: "Múi giờ Việt Nam", detail: "Lịch diễn và báo cáo hiển thị theo GMT+7." }].map(item => <div key={item.title} className="flex items-start gap-3"><span className="mt-0.5 rounded-lg bg-muted p-2 text-primary"><item.icon className="size-4" /></span><div><p className="text-xs font-medium">{item.title}</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{item.detail}</p></div></div>)}</div></AdminCard></div>
+  </div>;
 }

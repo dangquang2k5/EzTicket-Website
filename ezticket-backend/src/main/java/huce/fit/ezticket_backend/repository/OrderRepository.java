@@ -1,27 +1,18 @@
 package huce.fit.ezticket_backend.repository;
 
 import huce.fit.ezticket_backend.entity.Order;
-import huce.fit.ezticket_backend.entity.enums.OrderStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
-import org.springframework.data.jpa.repository.EntityGraph;
-import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
-import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import java.time.LocalDateTime;
-import org.springframework.data.jpa.repository.Modifying;
-
-import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Optional;
 
 /**
  * SCRUM-35: bo sung truy van phuc vu luong giu cho / thanh toan / huy don.
@@ -35,6 +26,8 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     Optional<Order> findByIdForUpdate(@Param("id") Long id);
 
     Optional<Order> findByPaymentRequestRef(String paymentRequestRef);
+
+    Page<Order> findByUserEmail(String email, Pageable pageable);
 
     @Query("select o.id from Order o where o.paymentRequestRef = :reference")
     Optional<Long> findIdByPaymentRequestRef(@Param("reference") String reference);

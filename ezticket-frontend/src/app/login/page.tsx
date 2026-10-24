@@ -7,8 +7,8 @@ import { useAuth } from "@/context/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { AuthShell } from "@/components/auth-shell";
 import {
   Ticket,
   Mail,
@@ -18,9 +18,7 @@ import {
   AlertCircle,
   CheckCircle2,
   ArrowRight,
-  Shield,
   Loader2,
-  Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -31,7 +29,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Validation Errors
@@ -123,10 +121,10 @@ export default function LoginPage() {
 
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4 py-12 relative overflow-hidden">
+    <AuthShell>
       {/* Background Glows */}
-      <div className="pointer-events-none absolute -top-40 -left-40 h-96 w-96 rounded-full bg-primary/15 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-40 -right-40 h-96 w-96 rounded-full bg-purple-500/15 blur-3xl" />
+
+
 
       <div className="w-full max-w-md space-y-6 relative z-10">
         {/* Brand header */}
@@ -145,20 +143,10 @@ export default function LoginPage() {
         </div>
 
         {/* Login Card */}
-        <Card className="border-border shadow-xl backdrop-blur-sm bg-card/90">
-          <CardHeader className="space-y-1 pb-4">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-lg">Xác thực tài khoản</CardTitle>
-              <Badge variant="outline" className="text-[11px] border-primary/30 text-primary">
-                SCRUM-18
-              </Badge>
-            </div>
-            <CardDescription className="text-xs">
-              Kết nối trực tiếp API Backend <code className="text-primary font-mono">/api/v1/auth/login</code>
-            </CardDescription>
-          </CardHeader>
+        <Card className="border-0 bg-transparent shadow-none ring-0">
+          <CardHeader className="hidden" />
 
-          <CardContent>
+          <CardContent className="px-0">
             {/* General Error Banner */}
             {errors.general && (
               <div className="mb-4 flex items-center gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
@@ -207,12 +195,7 @@ export default function LoginPage() {
                   <Label htmlFor="password" className="text-xs font-semibold">
                     Mật khẩu <span className="text-destructive">*</span>
                   </Label>
-                  <Link
-                    href="/#forgot-password"
-                    className="text-xs text-primary hover:underline"
-                  >
-                    Quên mật khẩu?
-                  </Link>
+
                 </div>
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -247,20 +230,6 @@ export default function LoginPage() {
                 )}
               </div>
 
-              {/* Remember Me Checkbox */}
-              <div className="flex items-center space-x-2 pt-1">
-                <input
-                  type="checkbox"
-                  id="remember"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="rounded border-border text-primary focus:ring-primary"
-                />
-                <Label htmlFor="remember" className="text-xs text-muted-foreground cursor-pointer">
-                  Ghi nhớ phiên đăng nhập trên thiết bị này
-                </Label>
-              </div>
-
               {/* Submit Button */}
               <Button
                 type="submit"
@@ -292,6 +261,6 @@ export default function LoginPage() {
           </Link>
         </p>
       </div>
-    </div>
+    </AuthShell>
   );
 }

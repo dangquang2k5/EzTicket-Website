@@ -7,7 +7,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.List;
 
 /** Order snapshot used by GET /orders/{id} and cancel response (API Spec 8.3/8.5). */
@@ -20,11 +20,13 @@ public class OrderResponse {
 
     private Long id;
     private String orderCode;
+    private Long eventId;
+    private Long showingId;
     private String status;
     private BigDecimal totalAmount;
-    private LocalDateTime holdExpiresAt;
-    private LocalDateTime paidAt;
-    private LocalDateTime createdAt;
+    private OffsetDateTime holdExpiresAt;
+    private OffsetDateTime paidAt;
+    private OffsetDateTime createdAt;
     private List<Item> items;
 
     @Getter

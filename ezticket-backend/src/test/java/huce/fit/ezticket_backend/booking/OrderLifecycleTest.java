@@ -4,7 +4,7 @@ import huce.fit.ezticket_backend.entity.Event;
 import huce.fit.ezticket_backend.entity.TicketType;
 import huce.fit.ezticket_backend.entity.User;
 import huce.fit.ezticket_backend.service.booking.OrderExpiryService;
-import huce.fit.ezticket_backend.support.IntegrationTestSupport;
+import huce.fit.ezticket_backend.support.Scrum35TestSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * SCRUM-35 - TC nhóm B: hoan kho khi huy don va khi het han giu cho.
  */
 @DisplayName("SCRUM-35 - Huy don / het han giai phong ton kho")
-class OrderLifecycleTest extends IntegrationTestSupport {
+class OrderLifecycleTest extends Scrum35TestSupport {
 
     @Autowired
     private OrderExpiryService orderExpiryService;
@@ -80,9 +80,9 @@ class OrderLifecycleTest extends IntegrationTestSupport {
 
         // Mo phong dong ho troi qua han giu cho (BR-02).
         jdbc.update("UPDATE orders SET hold_expires_at = ? WHERE id = ?",
-                LocalDateTime.now().minusMinutes(1), orderId);
+                LocalDateTime.now(bookingClock).minusMinutes(1), orderId);
 
-        int expired = orderExpiryService.expireOverdue(LocalDateTime.now());
+        int expired = orderExpiryService.expireOverdueHolds();
         assertEquals(1, expired, "Job phai het han dung 1 don");
 
         String status = jdbc.queryForObject(
@@ -96,33 +96,29 @@ class OrderLifecycleTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("TC-B03: thanh toan don da qua han -> 400 HOLD_EXPIRED")
+    @DisplayName("TC-B03: checkout don qua han -> 409 HOLD_EXPIRED, kho tu kha dung truoc job")
     void thanhToanDonQuaHan() {
         Event event = newEvent("pay-expired-" + uniqueSuffix());
         TicketType type = newTicketType(event, "VIP", 2, 4);
         User user = newUser("payexp-" + uniqueSuffix() + "@ezticket.test");
         String token = tokenFor(user.getEmail());
-
-        ResponseEntity<String> hold = hold(token, type.getId(), 1);
-        assertEquals(201, hold.getStatusCode().value());
-        long orderId = readBody(hold).get("data").get("orderId").asLong();
-
+        var held = hold(token, type.getId(), 1);
+        assertEquals(201, held.getStatusCode().value(), held.getBody());
+        long orderId = readBody(held).path("data").path("orderId").asLong();
         jdbc.update("UPDATE orders SET hold_expires_at = ? WHERE id = ?",
-                LocalDateTime.now().minusSeconds(1), orderId);
+                LocalDateTime.now(bookingClock).minusSeconds(1), orderId);
 
-        ResponseEntity<String> pay = postJson("/api/v1/orders/" + orderId + "/payment",
-                Map.of("paymentMethod", "VN_PAY_SANDBOX"), token);
-
-        assertEquals(400, pay.getStatusCode().value());
-        assertEquals("HOLD_EXPIRED", errorCode(pay));
-        assertEquals(0L, soldQuantity(type.getId()), "Don het han khong duoc tru kho");
-
-        // Giu cho chi duoc giai phong boi job het han (BR-02), khong phai boi request thanh toan.
-        assertEquals(1L, availableQuantity(type.getId()),
-                "Request thanh toan khong tu hoan kho; job het han moi hoan");
-        orderExpiryService.expireOverdue(LocalDateTime.now());
+        var checkout = postJson("/api/v1/payments/vnpay/orders/" + orderId + "/checkout", Map.of(), token);
+        assertEquals(409, checkout.getStatusCode().value(), checkout.getBody());
+        assertEquals("HOLD_EXPIRED", errorCode(checkout));
+        assertEquals(0L, soldQuantity(type.getId()));
+        assertTrue(tickets.findByOrderId(orderId).isEmpty());
         assertEquals(2L, availableQuantity(type.getId()),
-                "Sau khi job quet, ca ve dang giu phai duoc tra lai");
+                "Expired reservations never consume availability, even before the cleanup job runs");
+        assertEquals(1, orderExpiryService.expireOverdueHolds());
+        assertEquals("EXPIRED", jdbc.queryForObject("SELECT status FROM orders WHERE id = ?", String.class, orderId));
+        assertEquals(0, orderExpiryService.expireOverdueHolds(), "Expiry must be idempotent");
+        assertEquals(2L, availableQuantity(type.getId()));
     }
 
     @Test
@@ -136,9 +132,7 @@ class OrderLifecycleTest extends IntegrationTestSupport {
         ResponseEntity<String> hold = hold(token, type.getId(), 1);
         long orderId = readBody(hold).get("data").get("orderId").asLong();
 
-        ResponseEntity<String> pay = postJson("/api/v1/orders/" + orderId + "/payment",
-                Map.of("paymentMethod", "VN_PAY_SANDBOX"), token);
-        assertEquals(200, pay.getStatusCode().value());
+        pay(orderId, token);
 
         ResponseEntity<String> cancel = postJson(
                 "/api/v1/orders/" + orderId + "/cancel", Map.of("reason", "thu huy"), token);
@@ -162,7 +156,7 @@ class OrderLifecycleTest extends IntegrationTestSupport {
         ResponseEntity<String> hold = hold(tokenFor(owner.getEmail()), type.getId(), 1);
         long orderId = readBody(hold).get("data").get("orderId").asLong();
 
-        ResponseEntity<String> detail = get("/api/v1/orders/" + orderId,
+        ResponseEntity<String> detail = getJson("/api/v1/orders/" + orderId,
                 tokenFor(stranger.getEmail()));
         assertEquals(403, detail.getStatusCode().value());
         assertEquals("FORBIDDEN", errorCode(detail));
@@ -188,7 +182,7 @@ class OrderLifecycleTest extends IntegrationTestSupport {
         ResponseEntity<String> hold = hold(tokenFor(owner.getEmail()), type.getId(), 1);
         long orderId = readBody(hold).get("data").get("orderId").asLong();
 
-        ResponseEntity<String> detail = get("/api/v1/orders/" + orderId,
+        ResponseEntity<String> detail = getJson("/api/v1/orders/" + orderId,
                 adminTokenFor(admin.getEmail()));
         assertEquals(200, detail.getStatusCode().value());
         assertEquals(orderId, readBody(detail).get("data").get("id").asLong());

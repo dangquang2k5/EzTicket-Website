@@ -6,7 +6,7 @@ import huce.fit.ezticket_backend.entity.Ticket;
 import huce.fit.ezticket_backend.entity.TicketType;
 import huce.fit.ezticket_backend.entity.User;
 import huce.fit.ezticket_backend.repository.TicketRepository;
-import huce.fit.ezticket_backend.support.IntegrationTestSupport;
+import huce.fit.ezticket_backend.support.Scrum35TestSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,12 +16,10 @@ import org.springframework.http.ResponseEntity;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
-import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -34,9 +32,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * chứng minh chữ ký trong DB đúng chuẩn, và kiểm tra các trường hợp bị sửa.
  */
 @DisplayName("SCRUM-35 - Toan ven QR HMAC-SHA256")
-class TicketQrIntegrityTest extends IntegrationTestSupport {
+class TicketQrIntegrityTest extends Scrum35TestSupport {
 
-    private static final String QR_SECRET = "test-secret-123";
+    private static final String QR_SECRET = "test-only-qr-secret";
 
     @Autowired
     private TicketRepository ticketRepository;
@@ -56,17 +54,12 @@ class TicketQrIntegrityTest extends IntegrationTestSupport {
         assertEquals(201, hold.getStatusCode().value(), "Giu cho phai thanh cong");
         long orderId = readBody(hold).get("data").get("orderId").asLong();
 
-        ResponseEntity<String> pay = postJson("/api/v1/orders/" + orderId + "/payment",
-                Map.of("paymentMethod", "VN_PAY_SANDBOX"), token);
-        assertEquals(200, pay.getStatusCode().value(), "Thanh toan phai thanh cong");
+        pay(orderId, token);
 
-        await().atMost(Duration.ofSeconds(30))
-                .pollInterval(Duration.ofMillis(200))
-                .until(() -> !ticketRepository.findByOrderId(orderId).isEmpty());
 
         List<Ticket> tickets = ticketRepository.findByOrderId(orderId);
         assertEquals(1, tickets.size(), "Don 1 ve phai sinh dung 1 ve");
-        return tickets.get(0);
+        return ticketRepository.findDetailByTicketCode(tickets.get(0).getTicketCode()).orElseThrow();
     }
 
     private String hmacBase64Url(String payload) throws Exception {
@@ -76,10 +69,11 @@ class TicketQrIntegrityTest extends IntegrationTestSupport {
                 .encodeToString(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
     }
 
-    private ResponseEntity<String> verify(String qrContent, Long eventId, String adminToken) {
+    private ResponseEntity<String> verifyFor(Ticket ticket, String qrContent, Long eventId, String adminToken) {
+        Long showingId = ticket.getTicketType().getShowing().getId();
         Map<String, Object> body = eventId == null
-                ? Map.of("qrContent", qrContent)
-                : Map.of("qrContent", qrContent, "eventId", eventId);
+                ? Map.of("qrContent", qrContent, "showingId", showingId)
+                : Map.of("qrContent", qrContent, "eventId", eventId, "showingId", showingId);
         return postJson("/api/v1/tickets/verify", body, adminToken);
     }
 
@@ -97,7 +91,7 @@ class TicketQrIntegrityTest extends IntegrationTestSupport {
         assertEquals(4, qrContent.split("\\.").length,
                 "Format QR phai la ticketCode.eventId.epochSec.signature");
 
-        ResponseEntity<String> response = verify(qrContent, null, adminTokenFor(admin.getEmail()));
+        ResponseEntity<String> response = verifyFor(ticket, qrContent, null, adminTokenFor(admin.getEmail()));
         assertEquals(200, response.getStatusCode().value());
         assertTrue(readBody(response).get("data").get("valid").asBoolean());
         assertEquals(ticket.getTicketCode(),
@@ -116,7 +110,7 @@ class TicketQrIntegrityTest extends IntegrationTestSupport {
                 + "." + ticket.getQrSignature();
         assertNotEquals(ticket.getQrPayload() + "." + ticket.getQrSignature(), tampered);
 
-        ResponseEntity<String> response = verify(tampered, null, adminTokenFor(admin.getEmail()));
+        ResponseEntity<String> response = verifyFor(ticket, tampered, null, adminTokenFor(admin.getEmail()));
 
         assertEquals(400, response.getStatusCode().value());
         assertEquals("INVALID_SIGNATURE", errorCode(response));
@@ -133,7 +127,7 @@ class TicketQrIntegrityTest extends IntegrationTestSupport {
         char replacement = last == 'A' ? 'B' : 'A';
         String tamperedSignature = signature.substring(0, signature.length() - 1) + replacement;
 
-        ResponseEntity<String> response = verify(
+        ResponseEntity<String> response = verifyFor(ticket,
                 ticket.getQrPayload() + "." + tamperedSignature, null,
                 adminTokenFor(admin.getEmail()));
 
@@ -151,17 +145,17 @@ class TicketQrIntegrityTest extends IntegrationTestSupport {
 
         ResponseEntity<String> first = postJson(
                 "/api/v1/tickets/" + ticket.getTicketCode() + "/check-in",
-                Map.of("gate", "Cổng A"), adminToken);
+                Map.of("gate", "Cổng A", "showingId", ticket.getTicketType().getShowing().getId()), adminToken);
         assertEquals(200, first.getStatusCode().value());
         assertEquals("USED", readBody(first).get("data").get("status").asText());
 
         ResponseEntity<String> second = postJson(
                 "/api/v1/tickets/" + ticket.getTicketCode() + "/check-in",
-                Map.of("gate", "Cổng A"), adminToken);
+                Map.of("gate", "Cổng A", "showingId", ticket.getTicketType().getShowing().getId()), adminToken);
         assertEquals(409, second.getStatusCode().value());
         assertEquals("ALREADY_USED", errorCode(second));
 
-        ResponseEntity<String> verifyAgain = verify(qrContent, null, adminToken);
+        ResponseEntity<String> verifyAgain = verifyFor(ticket, qrContent, null, adminToken);
         assertEquals(409, verifyAgain.getStatusCode().value());
         assertEquals("ALREADY_USED", errorCode(verifyAgain));
 
@@ -178,7 +172,7 @@ class TicketQrIntegrityTest extends IntegrationTestSupport {
         Ticket ticket = issueOneTicket("qr-wrong-event");
         User admin = newAdmin("qr-admin5-" + uniqueSuffix() + "@ezticket.test");
 
-        ResponseEntity<String> response = verify(
+        ResponseEntity<String> response = verifyFor(ticket,
                 ticket.getQrPayload() + "." + ticket.getQrSignature(),
                 ticket.getEvent().getId() + 999,
                 adminTokenFor(admin.getEmail()));
@@ -200,27 +194,66 @@ class TicketQrIntegrityTest extends IntegrationTestSupport {
         assertEquals(201, hold.getStatusCode().value());
         long orderId = readBody(hold).get("data").get("orderId").asLong();
 
-        assertEquals(200, postJson("/api/v1/orders/" + orderId + "/payment",
-                Map.of("paymentMethod", "VN_PAY_SANDBOX"), token).getStatusCode().value());
+        pay(orderId, token);
 
-        await().atMost(Duration.ofSeconds(30))
-                .pollInterval(Duration.ofMillis(200))
-                .until(() -> !ticketRepository.findByOrderId(orderId).isEmpty());
         String code = ticketRepository.findByOrderId(orderId).get(0).getTicketCode();
 
         // Khong truyen tham so loc: truoc day loi SQL 42P18 -> 500/403.
-        ResponseEntity<String> response = get("/api/v1/tickets/my", token);
+        ResponseEntity<String> response = getJson("/api/v1/tickets/my", token);
         assertEquals(200, response.getStatusCode().value(), response.getBody());
         JsonNode data = readBody(response).get("data");
         assertEquals(1, data.get("totalElements").asInt());
         assertEquals(code, data.get("content").get(0).get("code").asText());
 
         // Co tham so upcoming=true cung phai hoat dong.
-        assertEquals(200, get("/api/v1/tickets/my?upcoming=true", token).getStatusCode().value());
+        assertEquals(200, getJson("/api/v1/tickets/my?upcoming=true", token).getStatusCode().value());
 
         // Nguoi khac khong thay ve nay.
         User stranger = newUser("mytickets-other-" + uniqueSuffix() + "@ezticket.test");
-        ResponseEntity<String> other = get("/api/v1/tickets/my", tokenFor(stranger.getEmail()));
+        ResponseEntity<String> other = getJson("/api/v1/tickets/my", tokenFor(stranger.getEmail()));
         assertEquals(0, readBody(other).get("data").get("totalElements").asInt());
     }
+
+    @Test
+    @DisplayName("TC-C07: ve cua suat A khong duoc verify/check-in tai suat B cung su kien")
+    void chanVeSaiSuatDienCungSuKien() {
+        Ticket ticket = issueOneTicket("qr-wrong-showing");
+        var original = ticket.getTicketType().getShowing();
+        var other = showings.save(huce.fit.ezticket_backend.entity.EventShowing.builder()
+                .event(ticket.getEvent()).startTime(original.getStartTime().plusDays(1))
+                .endTime(original.getEndTime().plusDays(1)).build());
+        String adminToken = adminTokenFor(newAdmin("showing-admin-" + uniqueSuffix() + "@ezticket.test").getEmail());
+        String qr = ticket.getQrPayload() + "." + ticket.getQrSignature();
+
+        var verify = postJson("/api/v1/tickets/verify",
+                Map.of("qrContent", qr, "showingId", other.getId()), adminToken);
+        assertEquals(400, verify.getStatusCode().value(), verify.getBody());
+        assertEquals("WRONG_SHOWING", errorCode(verify));
+        var checkin = postJson("/api/v1/tickets/" + ticket.getTicketCode() + "/check-in",
+                Map.of("showingId", other.getId()), adminToken);
+        assertEquals(400, checkin.getStatusCode().value(), checkin.getBody());
+        assertEquals("WRONG_SHOWING", errorCode(checkin));
+        assertEquals("VALID", ticketRepository.findById(ticket.getId()).orElseThrow().getStatus().name());
+        assertEquals(200, verifyFor(ticket, qr, null, adminToken).getStatusCode().value());
+    }
+
+    @Test
+    @DisplayName("TC-C08: verify/check-in thieu showingId bi tu choi va khong tieu thu ve")
+    void batBuocChonSuatDienTruocKhiSoatVe() {
+        Ticket ticket = issueOneTicket("qr-require-showing");
+        String adminToken = adminTokenFor(newAdmin("required-admin-" + uniqueSuffix() + "@ezticket.test").getEmail());
+        var verify = postJson("/api/v1/tickets/verify",
+                Map.of("qrContent", ticket.getQrPayload() + "." + ticket.getQrSignature()), adminToken);
+        assertEquals(400, verify.getStatusCode().value(), verify.getBody());
+        assertEquals("VALIDATION_ERROR", errorCode(verify));
+        var checkin = postJson("/api/v1/tickets/" + ticket.getTicketCode() + "/check-in",
+                Map.of("gate", "Gate A"), adminToken);
+        assertEquals(400, checkin.getStatusCode().value(), checkin.getBody());
+        assertEquals("VALIDATION_ERROR", errorCode(checkin));
+        assertEquals("VALID", ticketRepository.findById(ticket.getId()).orElseThrow().getStatus().name());
+        assertEquals(200, postJson("/api/v1/tickets/" + ticket.getTicketCode() + "/check-in",
+                Map.of("showingId", ticket.getTicketType().getShowing().getId()), adminToken)
+                .getStatusCode().value());
+    }
+
 }

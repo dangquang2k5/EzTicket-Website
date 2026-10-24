@@ -74,30 +74,30 @@
 
 :root {
   /* Base Light Theme */
-  --background: oklch(0.99 0.002 260);
-  --foreground: oklch(0.15 0.02 260);
+  --background: #f7f9f7;
+  --foreground: #182f29;
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.15 0.02 260);
+  --card-foreground: #182f29;
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.15 0.02 260);
+  --popover-foreground: #182f29;
 
-  /* Brand Primary: Electric Indigo */
-  --primary: oklch(0.52 0.24 275);
+  /* A calm emerald brand with contrast on white. */
+  --primary: #087f5b;
   --primary-foreground: oklch(0.99 0 0);
 
   /* Secondary & Neutral Tones */
-  --secondary: oklch(0.96 0.01 260);
-  --secondary-foreground: oklch(0.20 0.03 260);
-  --muted: oklch(0.96 0.008 260);
-  --muted-foreground: oklch(0.50 0.02 260);
-  --accent: oklch(0.95 0.03 275);
-  --accent-foreground: oklch(0.45 0.22 275);
+  --secondary: #edf3ee;
+  --secondary-foreground: #263e34;
+  --muted: #edf2ed;
+  --muted-foreground: #61736a;
+  --accent: #e4f3eb;
+  --accent-foreground: #086747;
 
   --destructive: oklch(0.58 0.22 25);
   --destructive-foreground: oklch(0.99 0 0);
-  --border: oklch(0.91 0.008 260);
-  --input: oklch(0.91 0.008 260);
-  --ring: oklch(0.52 0.24 275);
+  --border: #dce6de;
+  --input: #d5dfd7;
+  --ring: #087f5b;
 
   /* EzTicket Semantic Color Palette */
   --ticket-vip: oklch(0.72 0.18 70);       /* Gold / Amber */
@@ -110,51 +110,50 @@
   --timer-urgent: oklch(0.58 0.24 25);      /* Critical Red */
 
   /* Charts */
-  --chart-1: oklch(0.52 0.24 275);
+  --chart-1: #087f5b;
   --chart-2: oklch(0.72 0.18 70);
   --chart-3: oklch(0.62 0.17 155);
   --chart-4: oklch(0.58 0.19 240);
   --chart-5: oklch(0.58 0.22 25);
 
   /* Sidebar */
-  --sidebar: oklch(0.98 0.005 260);
-  --sidebar-foreground: oklch(0.20 0.02 260);
-  --sidebar-primary: oklch(0.52 0.24 275);
+  --sidebar: #ffffff;
+  --sidebar-foreground: #263e34;
+  --sidebar-primary: #087f5b;
   --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.94 0.02 275);
-  --sidebar-accent-foreground: oklch(0.45 0.22 275);
-  --sidebar-border: oklch(0.91 0.008 260);
-  --sidebar-ring: oklch(0.52 0.24 275);
+  --sidebar-accent: #eaf5ee;
+  --sidebar-accent-foreground: #086747;
+  --sidebar-border: #e2e9e3;
+  --sidebar-ring: #087f5b;
 
-  --radius: 0.75rem;
+  --radius: 0.875rem;
 }
 
 .dark {
-  /* Base Dark Theme (Deep Midnight Zinc) */
-  --background: oklch(0.13 0.02 260);
+  /* Evergreen surfaces retain the same hierarchy in dark mode. */
+  --background: #0c1915;
   --foreground: oklch(0.98 0.005 260);
-  --card: oklch(0.17 0.02 260);
+  --card: #12241d;
   --card-foreground: oklch(0.98 0.005 260);
-  --popover: oklch(0.17 0.02 260);
+  --popover: #142820;
   --popover-foreground: oklch(0.98 0.005 260);
 
-  /* Brand Primary: Glowing Indigo/Violet in Dark Mode */
-  --primary: oklch(0.65 0.22 275);
-  --primary-foreground: oklch(0.10 0.02 260);
+  --primary: #6bd5ac;
+  --primary-foreground: #0b2d20;
 
   /* Secondary & Neutral Tones */
-  --secondary: oklch(0.22 0.02 260);
+  --secondary: #1c3328;
   --secondary-foreground: oklch(0.96 0.01 260);
-  --muted: oklch(0.22 0.015 260);
-  --muted-foreground: oklch(0.65 0.02 260);
-  --accent: oklch(0.24 0.04 275);
-  --accent-foreground: oklch(0.85 0.12 275);
+  --muted: #1b3027;
+  --muted-foreground: #a8bbb0;
+  --accent: #1d3b2c;
+  --accent-foreground: #8ce3bc;
 
   --destructive: oklch(0.65 0.22 25);
   --destructive-foreground: oklch(0.99 0 0);
-  --border: oklch(0.25 0.02 260);
-  --input: oklch(0.25 0.02 260);
-  --ring: oklch(0.65 0.22 275);
+  --border: #2a4234;
+  --input: #34533e;
+  --ring: #6bd5ac;
 
   /* EzTicket Semantic Color Palette (Dark Mode Vibrance) */
   --ticket-vip: oklch(0.78 0.17 75);
@@ -167,21 +166,21 @@
   --timer-urgent: oklch(0.65 0.24 25);
 
   /* Charts */
-  --chart-1: oklch(0.65 0.22 275);
+  --chart-1: #6bd5ac;
   --chart-2: oklch(0.78 0.17 75);
   --chart-3: oklch(0.70 0.17 155);
   --chart-4: oklch(0.68 0.18 240);
   --chart-5: oklch(0.65 0.24 25);
 
   /* Sidebar */
-  --sidebar: oklch(0.15 0.02 260);
+  --sidebar: #102018;
   --sidebar-foreground: oklch(0.95 0.01 260);
-  --sidebar-primary: oklch(0.65 0.22 275);
-  --sidebar-primary-foreground: oklch(0.10 0.02 260);
-  --sidebar-accent: oklch(0.24 0.04 275);
-  --sidebar-accent-foreground: oklch(0.85 0.12 275);
-  --sidebar-border: oklch(0.25 0.02 260);
-  --sidebar-ring: oklch(0.65 0.22 275);
+  --sidebar-primary: #6bd5ac;
+  --sidebar-primary-foreground: #0b2d20;
+  --sidebar-accent: #1d3b2c;
+  --sidebar-accent-foreground: #8ce3bc;
+  --sidebar-border: #2a4234;
+  --sidebar-ring: #6bd5ac;
 }
 
 @layer base {
@@ -193,8 +192,28 @@
   }
   html {
     @apply font-sans;
+    scroll-behavior: smooth;
+    scroll-padding-top: 6rem;
   }
+  button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+  button, select, summary { cursor: pointer; }
+  button:disabled, select:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+  h1, h2, h3 { text-wrap: balance; }
 }
+
+.page-shell { width: min(100%, 1280px); margin-inline: auto; padding-inline: clamp(1rem, 3vw, 2rem); }
+/* Admin tables may keep a wide minimum for readability; contain that width inside their scroller. */
+#admin-main .overflow-x-auto { min-width: 0; max-width: 100%; }
+#admin-main { overflow-x: clip; }
+.surface-panel { border: 1px solid var(--border); border-radius: 1.25rem; background: var(--card); box-shadow: 0 3px 18px #142c1d04; }
+.eyebrow { color: var(--primary); font-size: .72rem; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+.auth-shell { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.auth-story { position: relative; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; padding: clamp(2rem, 6vw, 5rem); background: #123d2f; color: #f2fbf3; }
+.auth-form { display: flex; align-items: center; justify-content: center; padding: 3rem clamp(1.25rem, 5vw, 4rem); }
+.auth-orbit { position: absolute; width: 36rem; height: 36rem; border: 1px solid #b8dfc32b; border-radius: 50%; right: -18rem; bottom: -9rem; pointer-events: none; }
+@media (max-width: 900px) { .auth-shell { grid-template-columns: 1fr; } .auth-story { display: none; } .auth-form { min-height: 100dvh; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 
 /* Custom EzTicket Utility Classes */
 .glass-panel {

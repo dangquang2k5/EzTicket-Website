@@ -181,6 +181,24 @@ export async function downloadTicketPdf(code: string): Promise<void> {
   window.URL.revokeObjectURL(url);
 }
 
+/** Binary downloads use the same single-flight refresh and origin policy as API requests. */
+export async function downloadAuthenticatedFile(path: string, filename: string): Promise<void> {
+  const response = await fetchWithSession(`${API_BASE}${path}`, { cache: "no-store" });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as ApiEnvelope<unknown> | null;
+    throw new ApiError(response.status, body?.message ?? "Không thể tải tệp. Vui lòng thử lại.", body?.errorCode);
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 // ---- Ticket types (camelCase JSON per Context Pack 3.5) ----
 export interface TicketItem {
   code: string;

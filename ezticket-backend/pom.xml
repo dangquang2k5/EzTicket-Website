@@ -67,6 +67,13 @@
 			<artifactId>flyway-database-postgresql</artifactId>
 		</dependency>
 
+		<!-- SCRUM-33: streaming .xlsx attendee export. -->
+		<dependency>
+			<groupId>org.apache.poi</groupId>
+			<artifactId>poi-ooxml</artifactId>
+			<version>5.5.1</version>
+		</dependency>
+
 		<!-- Lombok -->
 		<dependency>
 			<groupId>org.projectlombok</groupId>
@@ -86,12 +93,7 @@
 			<scope>test</scope>
 		</dependency>
 
-		<!--
-			SCRUM-35: ha tang test tich hop KHONG can Docker.
-			May tram phat trien khong co Docker/WSL2 nen dung Postgres + Redis nhung
-			(embedded) chay truc tiep tren may. CI co Docker van co the doi sang
-			Testcontainers sau nay ma khong phai sua test (xem docs/testing).
-		-->
+		<!-- Isolated PostgreSQL/Redis integration tests, including Windows without Docker. -->
 		<dependency>
 			<groupId>io.zonky.test</groupId>
 			<artifactId>embedded-postgres</artifactId>
@@ -99,14 +101,13 @@
 			<scope>test</scope>
 		</dependency>
 		<!--
-			embedded-postgres keo commons-compress 1.28 can commons-lang3 >= 3.18;
-			Spring Boot BOM dang ghim 3.14 nen phai nang rieng trong test scope.
+			POI and embedded-postgres use recent commons-compress versions;
+			keep commons-lang3 available at runtime as well as in tests.
 		-->
 		<dependency>
 			<groupId>org.apache.commons</groupId>
 			<artifactId>commons-lang3</artifactId>
 			<version>3.20.0</version>
-			<scope>test</scope>
 		</dependency>
 		<dependency>
 			<groupId>com.github.codemonstur</groupId>
@@ -124,28 +125,6 @@
 		<dependency>
 			<groupId>org.awaitility</groupId>
 			<artifactId>awaitility</artifactId>
-			<scope>test</scope>
-		</dependency>
-		<!-- /SCRUM-35 -->
-
-
-		<!-- Isolated PostgreSQL/Redis tests, including Windows without Docker. -->
-		<dependency>
-			<groupId>io.zonky.test</groupId>
-			<artifactId>embedded-postgres</artifactId>
-			<version>2.2.2</version>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>org.apache.commons</groupId>
-			<artifactId>commons-lang3</artifactId>
-			<version>3.20.0</version>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>com.github.codemonstur</groupId>
-			<artifactId>embedded-redis</artifactId>
-			<version>1.4.3</version>
 			<scope>test</scope>
 		</dependency>
 

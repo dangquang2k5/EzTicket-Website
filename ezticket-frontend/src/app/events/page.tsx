@@ -1,350 +1,92 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { ArrowRight, Compass, MapPin, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
+import { EventCard, EventCardSkeleton, eventDate } from "@/components/events/event-card";
 import { usePublicEvents } from "@/hooks/use-public-events";
-import { Input } from "@/components/ui/input";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
-import {
-  Search,
-  Filter,
-  Calendar,
-  MapPin,
-  Clock,
-  Sparkles,
-  RotateCcw,
-  Tag,
-  ArrowRight,
-  SlidersHorizontal,
-} from "lucide-react";
-import { cn } from "@/lib/utils";
+
+const subscribeToLocation = (listener: () => void) => {
+  window.addEventListener("popstate", listener);
+  return () => window.removeEventListener("popstate", listener);
+};
+const locationSnapshot = () => window.location.search;
+const serverLocationSnapshot = () => "";
+const searchable = (value: string) => value.toLocaleLowerCase("vi").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
+const selectClass = "h-11 w-full rounded-xl border border-border bg-background px-3 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15";
 
 export default function EventsPage() {
   const { events, loading, error } = usePublicEvents();
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("ALL");
-  const [selectedCity, setSelectedCity] = useState("ALL");
-  const [selectedTimeRange, setSelectedTimeRange] = useState("ALL");
-  const [sortBy, setSortBy] = useState<"NEWEST" | "PRICE_ASC" | "PRICE_DESC">("NEWEST");
+  const location = useSyncExternalStore(subscribeToLocation, locationSnapshot, serverLocationSnapshot);
+  const params = new URLSearchParams(location);
+  const [queryOverride, setQuery] = useState<string | null>(null);
+  const [categoryOverride, setCategory] = useState<string | null>(null);
+  const [city, setCity] = useState("ALL");
+  const [month, setMonth] = useState("ALL");
+  const [sort, setSort] = useState("NEWEST");
+  const [visibleCount, setVisibleCount] = useState(12);
+  const query = queryOverride ?? params.get("q") ?? "";
+  const category = categoryOverride ?? params.get("category") ?? "ALL";
+  const categories = [...new Map(events.map(event => [event.category.slug, event.category])).values()];
+  const cities = [...new Set(events.map(event => event.city).filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi"));
+  const months = [...new Set(events.flatMap(event => event.showings.map(showing => showing.startTime.slice(0, 7))))].sort();
 
-  const categories = [{ id: "ALL", name: "Tất cả danh mục" },
-    ...Array.from(new Map(events.map(event => [event.category.slug,
-      { id: event.category.slug, name: event.category.name }])).values())];
+  const filtered = useMemo(() => events.filter(event => {
+    const matchesQuery = !query.trim() || searchable([event.title, event.description, event.venue, event.city, event.organizer.name].join(" ")).includes(searchable(query.trim()));
+    return matchesQuery && (category === "ALL" || category === event.category.slug) && (city === "ALL" || city === event.city)
+      && (month === "ALL" || event.showings.some(showing => showing.startTime.startsWith(month)));
+  }).sort((a, b) => {
+    if (sort === "PRICE_ASC") return a.minPrice - b.minPrice || a.id - b.id;
+    if (sort === "PRICE_DESC") return b.minPrice - a.minPrice || a.id - b.id;
+    if (a.salesOpen !== b.salesOpen) return a.salesOpen ? -1 : 1;
+    return (eventDate(a)?.getTime() ?? Infinity) - (eventDate(b)?.getTime() ?? Infinity) || a.id - b.id;
+  }), [events, query, category, city, month, sort]);
 
-  const cities = ["ALL", ...new Set(events.map(event => event.city).filter(Boolean))];
-
-  const timeRanges = [{ id: "ALL", name: "Tất cả thời gian" },
-    ...Array.from(new Set(events.flatMap(event => event.showings.map(s => s.startTime.slice(0, 7))))).sort().map(month =>
-      ({ id: month, name: `Tháng ${month.slice(5)} / ${month.slice(0, 4)}` }))];
-
-  // Filtering Logic
-  const filteredEvents = useMemo(() => {
-    return events.filter((event) => {
-      // 1. Keyword search (title, description, venue, city)
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase().trim();
-        const matchesTitle = event.title.toLowerCase().includes(query);
-        const matchesDesc = event.description.toLowerCase().includes(query);
-        const matchesVenue = event.venue.toLowerCase().includes(query);
-        const matchesCity = event.city.toLowerCase().includes(query);
-        if (!matchesTitle && !matchesDesc && !matchesVenue && !matchesCity) {
-          return false;
-        }
-      }
-
-      // 2. Category Filter
-      if (selectedCategory !== "ALL" && event.category.slug !== selectedCategory) {
-        return false;
-      }
-
-      // 3. City / Location Filter
-      if (selectedCity !== "ALL" && event.city !== selectedCity) {
-        return false;
-      }
-
-      // 4. Time range filter
-      if (selectedTimeRange !== "ALL") {
-        if (!event.showings.some(s => s.startTime.startsWith(selectedTimeRange))) {
-          return false;
-        }
-      }
-
-      return true;
-    }).sort((a, b) => {
-      if (sortBy === "PRICE_ASC") return a.minPrice - b.minPrice;
-      if (sortBy === "PRICE_DESC") return b.minPrice - a.minPrice;
-      if (a.salesOpen !== b.salesOpen) return a.salesOpen ? -1 : 1;
-      const nextTime = (event: typeof a) => event.showings.find(showing => showing.salesOpen)?.startTime ?? event.startTime;
-      return new Date(nextTime(a)).getTime() - new Date(nextTime(b)).getTime();
-    });
-  }, [events, searchQuery, selectedCategory, selectedCity, selectedTimeRange, sortBy]);
-
-  const handleResetFilters = () => {
-    setSearchQuery("");
-    setSelectedCategory("ALL");
-    setSelectedCity("ALL");
-    setSelectedTimeRange("ALL");
-    setSortBy("NEWEST");
-  };
-
-  const isFiltered =
-    searchQuery.trim() !== "" ||
-    selectedCategory !== "ALL" ||
-    selectedCity !== "ALL" ||
-    selectedTimeRange !== "ALL";
+  const hasFilters = !!query.trim() || category !== "ALL" || city !== "ALL" || month !== "ALL";
+  const reset = () => { setQuery(""); setCategory("ALL"); setCity("ALL"); setMonth("ALL"); setSort("NEWEST"); setVisibleCount(12); };
+  const visible = filtered.slice(0, visibleCount);
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col">
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
       <Navbar />
-
-      {/* Page Header */}
-      <section className="relative overflow-hidden border-b border-border/40 bg-gradient-to-b from-primary/10 via-background to-background py-10 sm:py-14">
-        <div className="container mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-            <div>
-              <Badge variant="outline" className="text-xs border-primary/30 text-primary mb-2">
-                Sự kiện trên EzTicket
-              </Badge>
-              <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
-                Khám phá & Đặt vé sự kiện
-              </h1>
-              <p className="mt-2 text-sm text-muted-foreground max-w-xl">
-                Tìm kiếm hàng trăm chương trình hòa nhạc, đại hội âm nhạc EDM, hội thảo công nghệ và sự kiện thể thao đỉnh cao trên toàn quốc.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground font-medium">Sắp xếp:</span>
-              <select
-                aria-label="Sắp xếp sự kiện"
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                className="h-9 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
-              >
-                <option value="NEWEST">Sắp diễn ra gần nhất</option>
-                <option value="PRICE_ASC">Giá vé: Thấp đến Cao</option>
-                <option value="PRICE_DESC">Giá vé: Cao đến Thấp</option>
-              </select>
+      <main className="flex-1">
+        <section className="border-b border-border bg-card/60">
+          <div className="page-shell py-10 sm:py-14">
+            <div className="mb-5 flex items-center gap-2 text-xs text-muted-foreground"><Link href="/" className="hover:text-primary">Trang chủ</Link><span>/</span><span className="text-foreground">Khám phá</span></div>
+            <div className="flex flex-wrap items-end justify-between gap-5"><div><p className="eyebrow mb-3">Lịch hẹn của những cảm xúc</p><h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl lg:text-5xl">Khám phá sự kiện<span className="text-primary">.</span></h1><p className="mt-4 max-w-xl text-sm leading-7 text-muted-foreground">Từ giai điệu yêu thích đến một trải nghiệm mới. Chọn chương trình, tìm ngày phù hợp và hẹn gặp nhau ở đó.</p></div><span className="hidden items-center gap-2 rounded-full border border-border bg-background px-4 py-2 text-xs font-medium text-muted-foreground sm:inline-flex"><MapPin className="size-3.5 text-primary" />Trải nghiệm khắp Việt Nam</span></div>
+            <div className="relative mt-8 max-w-3xl">
+              <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-primary" />
+              <input type="search" aria-label="Tìm sự kiện" placeholder="Tìm theo tên sự kiện, nghệ sĩ, địa điểm..." value={query} onChange={event => { setQuery(event.target.value); setVisibleCount(12); }} className="h-14 w-full rounded-2xl border border-border bg-card pl-12 pr-14 text-sm shadow-sm outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10 [&::-webkit-search-cancel-button]:appearance-none" />
+              {query && <button type="button" onClick={() => { setQuery(""); setVisibleCount(12); }} aria-label="Xóa từ khóa tìm kiếm" className="absolute right-3 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"><X className="size-4" /></button>}
             </div>
           </div>
+        </section>
 
-          {/* Search & Filter Bar */}
-          <div className="mt-8 rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xl space-y-4">
-            {/* Top Search Input */}
-            <div className="relative">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-              <Input
-                placeholder="Tìm theo tên sự kiện, nghệ sĩ, địa điểm tổ chức (Hà Nội, TP.HCM, SECC...)"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-12 pl-11 pr-4 text-sm bg-background border-border shadow-inner"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground"
-                >
-                  Xóa
-                </button>
-              )}
+        <div className="page-shell grid items-start gap-7 py-8 sm:py-10 lg:grid-cols-[236px_1fr] lg:gap-8">
+          <aside aria-label="Bộ lọc sự kiện" className="surface-panel p-5 lg:sticky lg:top-24">
+            <div className="mb-5 flex items-center justify-between"><h2 className="flex items-center gap-2 text-sm font-bold"><SlidersHorizontal className="size-4 text-primary" />Bộ lọc</h2>{hasFilters && <button type="button" onClick={reset} className="text-xs font-medium text-primary hover:underline">Xóa tất cả</button>}</div>
+            <div className="grid gap-5 sm:grid-cols-3 lg:grid-cols-1">
+              <div><label htmlFor="catalog-category" className="mb-2 block text-xs font-semibold text-muted-foreground">Bạn muốn xem gì?</label><select id="catalog-category" aria-label="Lọc theo danh mục" value={category} onChange={event => { setCategory(event.target.value); setVisibleCount(12); }} className={selectClass}><option value="ALL">Tất cả danh mục</option>{categories.map(item => <option key={item.slug} value={item.slug}>{item.name}</option>)}</select></div>
+              <div><label htmlFor="catalog-city" className="mb-2 block text-xs font-semibold text-muted-foreground">Ở đâu?</label><select id="catalog-city" aria-label="Lọc theo địa điểm" value={city} onChange={event => { setCity(event.target.value); setVisibleCount(12); }} className={selectClass}><option value="ALL">Tất cả địa điểm</option>{cities.map(item => <option key={item} value={item}>{item}</option>)}</select></div>
+              <div><label htmlFor="catalog-month" className="mb-2 block text-xs font-semibold text-muted-foreground">Khi nào?</label><select id="catalog-month" aria-label="Lọc theo thời gian tổ chức" value={month} onChange={event => { setMonth(event.target.value); setVisibleCount(12); }} className={selectClass}><option value="ALL">Tất cả thời gian</option>{months.map(item => <option key={item} value={item}>Tháng {item.slice(5)} / {item.slice(0, 4)}</option>)}</select></div>
             </div>
+            <div className="mt-6 hidden border-t border-border pt-5 text-xs leading-6 text-muted-foreground lg:block"><Compass className="mb-2 size-5 text-primary" />Một trải nghiệm mới đôi khi chỉ cách bạn một lần khám phá.</div>
+          </aside>
 
-            {/* Filter Pills / Dropdowns Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {/* Category Dropdown */}
-              <div>
-                <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
-                  Danh mục sự kiện
-                </label>
-                <select
-                  aria-label="Lọc theo danh mục"
-                  value={selectedCategory}
-                  onChange={(e) => setSelectedCategory(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground focus:ring-2 focus:ring-primary/50"
-                >
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* City Dropdown */}
-              <div>
-                <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
-                  Địa điểm / Tỉnh thành
-                </label>
-                <select
-                  aria-label="Lọc theo địa điểm"
-                  value={selectedCity}
-                  onChange={(e) => setSelectedCity(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground focus:ring-2 focus:ring-primary/50"
-                >
-                  <option value="ALL">Tất cả địa điểm</option>
-                  {cities.filter((c) => c !== "ALL").map((city) => (
-                    <option key={city} value={city}>
-                      {city}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Time Range Dropdown */}
-              <div>
-                <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
-                  Thời gian tổ chức
-                </label>
-                <select
-                  aria-label="Lọc theo thời gian tổ chức"
-                  value={selectedTimeRange}
-                  onChange={(e) => setSelectedTimeRange(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground focus:ring-2 focus:ring-primary/50"
-                >
-                  {timeRanges.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+          <section aria-label="Danh sách sự kiện" className="min-w-0">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+              <p aria-live="polite" className="text-sm text-muted-foreground">{loading ? "Đang tải sự kiện…" : <>Tìm thấy <strong className="font-bold text-foreground">{filtered.length}</strong> sự kiện{hasFilters ? " phù hợp" : ""}</>}</p>
+              <div className="flex items-center gap-2"><label htmlFor="catalog-sort" className="text-xs text-muted-foreground">Sắp xếp:</label><select id="catalog-sort" aria-label="Sắp xếp sự kiện" value={sort} onChange={event => { setSort(event.target.value); setVisibleCount(12); }} className="h-10 max-w-[190px] rounded-xl border border-border bg-card px-3 text-xs font-medium outline-none focus:border-primary"><option value="NEWEST">Sắp diễn ra gần nhất</option><option value="PRICE_ASC">Giá vé: thấp đến cao</option><option value="PRICE_DESC">Giá vé: cao đến thấp</option></select></div>
             </div>
-
-            {/* Filter Status & Reset */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border text-xs">
-              <span className="text-muted-foreground">
-                Tìm thấy{" "}
-                <strong className="text-foreground font-bold">{filteredEvents.length}</strong> sự kiện phù hợp
-              </span>
-              {isFiltered && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleResetFilters}
-                  className="h-8 gap-1.5 text-xs text-primary hover:text-primary hover:bg-primary/10"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Đặt lại bộ lọc
-                </Button>
-              )}
-            </div>
-          </div>
+            {loading ? <div role="status"><span className="sr-only">Đang tải danh sách sự kiện…</span><div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 6 }, (_, index) => <EventCardSkeleton key={index} />)}</div></div> : error ? <div role="alert" className="surface-panel px-6 py-14 text-center"><Search className="mx-auto mb-4 size-9 text-primary/50" /><h2 className="text-lg font-bold">Chưa thể tải danh sách sự kiện</h2><p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-muted-foreground">Vui lòng thử lại sau ít phút để tiếp tục khám phá các chương trình.</p><button type="button" onClick={() => window.location.reload()} className="mt-5 rounded-full border border-border bg-card px-5 py-2.5 text-sm font-semibold hover:bg-muted">Thử lại</button></div> : filtered.length ? <>
+              <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{visible.map(event => <EventCard key={event.id} event={event} />)}</div>
+              <div className="mt-10 flex flex-col items-center gap-4"><p className="text-xs text-muted-foreground">Đã hiển thị {visible.length} / {filtered.length} sự kiện</p>{visible.length < filtered.length && <button type="button" onClick={() => setVisibleCount(count => count + 12)} className="inline-flex h-11 items-center gap-3 rounded-full border border-border bg-card px-6 text-sm font-semibold transition hover:border-primary hover:text-primary">Khám phá thêm<ArrowRight className="size-4" /></button>}</div>
+            </> : <div className="surface-panel px-6 py-14 text-center"><Search className="mx-auto mb-4 size-9 text-primary/50" /><h2 className="text-lg font-bold">{hasFilters ? "Chưa tìm thấy cuộc hẹn phù hợp" : "Chưa có sự kiện được công bố"}</h2><p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-muted-foreground">{hasFilters ? "Thử một từ khóa khác hoặc mở rộng bộ lọc để khám phá thêm các chương trình." : "Các chương trình mới sẽ xuất hiện ở đây. Hãy quay lại để khám phá nhé."}</p>{hasFilters && <button type="button" onClick={reset} className="mt-5 inline-flex items-center gap-2 rounded-full border border-border bg-card px-5 py-2.5 text-sm font-semibold hover:bg-muted"><RotateCcw className="size-4" />Đặt lại bộ lọc</button>}</div>}
+          </section>
         </div>
-      </section>
-
-      {/* Events Listing Grid */}
-      <main className="container mx-auto max-w-7xl px-4 py-12 sm:px-6 flex-1">
-        {loading && <p role="status" className="mb-6 text-sm text-muted-foreground">Đang tải danh sách sự kiện…</p>}
-        {error && <p role="alert" className="mb-6 text-sm text-destructive">Không tải được sự kiện: {error}. Hãy kiểm tra backend đang chạy.</p>}
-        {filteredEvents.length === 0 ? (
-          /* Empty State */
-          <div className="rounded-2xl border border-dashed border-border p-12 text-center max-w-lg mx-auto space-y-4 my-8">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
-              <Search className="h-7 w-7" />
-            </div>
-            <h3 className="text-lg font-bold text-foreground">Không tìm thấy sự kiện nào</h3>
-            <p className="text-sm text-muted-foreground">
-              Không có sự kiện nào khớp với tiêu chí tìm kiếm hiện tại của bạn. Vui lòng thử từ khóa khác hoặc xóa bớt bộ lọc.
-            </p>
-            <Button onClick={handleResetFilters} variant="outline" className="gap-2">
-              <RotateCcw className="h-4 w-4" /> Đặt lại bộ lọc tìm kiếm
-            </Button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredEvents.map((event) => {
-              const startDate = new Date(event.startTime);
-              const formattedDate = startDate.toLocaleDateString("vi-VN", {
-                weekday: "short",
-                day: "2-digit",
-                month: "2-digit",
-                year: "numeric",
-              });
-              const formattedTime = startDate.toLocaleTimeString("vi-VN", {
-                hour: "2-digit",
-                minute: "2-digit",
-              });
-
-              return (
-                <Card
-                  key={event.id}
-                  className="group overflow-hidden rounded-2xl border-border bg-card shadow-md transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:border-primary/40 flex flex-col"
-                >
-                  {/* Banner Image */}
-                  <div className="relative h-48 w-full overflow-hidden bg-muted">
-                    <img
-                      src={event.bannerUrl}
-                      onError={e => { e.currentTarget.src = "/event-placeholder.svg"; }}
-                      alt={event.title}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      loading="lazy"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
-                    
-                    {/* Category Pill */}
-                    <Badge className="absolute top-3 left-3 bg-black/60 backdrop-blur-md text-white text-[11px] font-semibold border-white/20">
-                      {event.category.name}
-                    </Badge>
-
-                    {/* City Badge */}
-                    <Badge className="absolute top-3 right-3 bg-primary text-primary-foreground text-[11px] font-bold shadow-sm">
-                      {event.city}
-                    </Badge>
-
-                    {/* Date on banner */}
-                    <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-xs text-white/90">
-                      <span className="flex items-center gap-1.5 font-medium">
-                        <Calendar className="h-3.5 w-3.5 text-primary" />
-                        {formattedTime}, {formattedDate} · {event.showings.length} suất
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Body Content */}
-                  <CardHeader className="p-5 pb-3 flex-1">
-                    <h3 className="text-lg font-bold tracking-tight text-foreground line-clamp-2 group-hover:text-primary transition-colors">
-                      {event.title}
-                    </h3>
-                    <p className="text-xs text-muted-foreground line-clamp-2 mt-1.5 leading-relaxed">
-                      {event.description}
-                    </p>
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-3">
-                      <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
-                      <span className="truncate">{event.venue}</span>
-                    </div>
-                  </CardHeader>
-
-                  {/* Footer & Price */}
-                  <CardFooter className="p-5 pt-3 border-t border-border/60 flex items-center justify-between bg-muted/20">
-                    <div>
-                      <span className="text-[11px] text-muted-foreground block">Giá chỉ từ</span>
-                      <span className="font-mono text-base font-extrabold text-primary">
-                        {event.minPrice.toLocaleString("vi-VN")} ₫
-                      </span>
-                    </div>
-
-                    <Link
-                      href={`/events/${event.slug}`}
-                      className={cn(
-                        buttonVariants({ size: "sm" }),
-                        "gap-1.5 shadow-sm shadow-primary/25"
-                      )}
-                    >
-                      Chi tiết <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
-                  </CardFooter>
-                </Card>
-              );
-            })}
-          </div>
-        )}
       </main>
-
       <Footer />
     </div>
   );

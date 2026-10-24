@@ -1,0 +1,18 @@
+"use client";
+
+import { useState } from "react";
+import { BarChart3 } from "lucide-react";
+import { money, count } from "@/lib/admin-api";
+import type { AdminDashboard } from "@/types/admin";
+
+export function RevenueChart({ series }: { series: AdminDashboard["dailyRevenue"] }) {
+  const [selected, setSelected] = useState<number | null>(null);
+  const total = series.reduce((sum, row) => sum + row.revenue, 0);
+  const point = selected !== null ? series[selected] : null;
+  const maximum = Math.max(...series.map(row => row.revenue), 1);
+  const width = 800, height = 230, padding = 16;
+  const step = (width - padding * 2) / Math.max(1, series.length);
+  const compact = (value: number) => new Intl.NumberFormat("vi-VN", { notation: "compact", maximumFractionDigits: 1 }).format(value);
+  if (!total) return <div className="flex h-72 flex-col items-center justify-center gap-3 text-center"><span className="flex size-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground"><BarChart3 className="size-5" /></span><p className="text-sm font-medium">Chưa có doanh thu trong khoảng thời gian này</p><p className="max-w-xs text-xs leading-relaxed text-muted-foreground">Thử chọn khoảng thời gian khác. Đơn đang giữ vé chưa được tính vào doanh thu.</p></div>;
+  return <div className="pt-5"><div className="mb-4 flex min-h-10 flex-wrap items-center justify-between gap-2 text-xs" aria-live="polite"><span className="inline-flex items-center gap-2 text-muted-foreground"><span className="size-2 rounded-full bg-primary" />{point ? point.date.split("-").reverse().join("/") : "Di chuột hoặc chọn cột để xem chi tiết"}</span>{point && <span><strong className="font-semibold">{money(point.revenue)}</strong><span className="ml-3 text-muted-foreground">{count(point.paidOrders)} đơn</span></span>}</div><div className="flex gap-3"><div aria-hidden="true" className="flex w-10 shrink-0 flex-col justify-between pb-1 text-right text-[10px] text-muted-foreground"><span>{compact(maximum)}</span><span>{compact(maximum / 2)}</span><span>0</span></div><svg viewBox={`0 0 ${width} ${height}`} className="h-56 min-w-0 flex-1 overflow-visible" role="group" aria-label="Biểu đồ doanh thu theo ngày" preserveAspectRatio="none">{[0, .5, 1].map(ratio => <line key={ratio} x1={0} x2={width} y1={height * ratio} y2={height * ratio} stroke="var(--border)" strokeDasharray="4 5" />)}{series.map((row, index) => { const barHeight = Math.max(row.revenue ? 3 : 0, row.revenue / maximum * (height - 14)); return <g key={row.date}><rect x={padding + index * step} y={height - barHeight} width={Math.max(2, step * .6)} height={barHeight} rx={3} fill="var(--primary)" opacity={selected === null || selected === index ? 1 : .3} /><rect x={padding + index * step - step * .15} y={0} width={step * .95} height={height} fill="transparent" role="button" tabIndex={0} className="cursor-pointer outline-none focus:stroke-primary" aria-label={`${row.date}: ${money(row.revenue)}, ${row.paidOrders} đơn`} onMouseEnter={() => setSelected(index)} onMouseLeave={() => setSelected(null)} onFocus={() => setSelected(index)} onBlur={() => setSelected(null)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelected(index); } }} /></g>; })}</svg></div><div className="ml-13 mt-3 flex justify-between text-[10px] text-muted-foreground"><span>{series[0]?.date.split("-").reverse().slice(0, 2).join("/")}</span><span>{series[Math.floor(series.length / 2)]?.date.split("-").reverse().slice(0, 2).join("/")}</span><span>{series.at(-1)?.date.split("-").reverse().slice(0, 2).join("/")}</span></div></div>;
+}

@@ -35,7 +35,7 @@ function EventContent({ catalog, live }: { catalog: EventView; live: boolean }) 
   const event = forShowing(catalog, showingId);
   const showing = event.showings.find(s => s.id === showingId);
   return <>
-    <section className="bg-slate-950 text-white">
+    <section className="bg-[#133c2e] text-white">
       <div className="container mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12">
         <Link href="/events" className="mb-6 inline-flex items-center gap-2 text-sm text-slate-300">
           <ArrowLeft className="h-4 w-4" /> Tất cả sự kiện
@@ -43,7 +43,7 @@ function EventContent({ catalog, live }: { catalog: EventView; live: boolean }) 
         <div className="grid gap-8 lg:grid-cols-2 items-center">
           <img src={event.bannerUrl} alt={event.title}
             onError={e => { e.currentTarget.src = "/event-placeholder.svg"; }}
-            className="w-full rounded-2xl border border-slate-800 object-contain shadow-2xl" />
+            className="w-full rounded-3xl border border-white/15 object-contain shadow-xl shadow-black/10" />
           <div className="space-y-5">
             <div className="flex flex-wrap gap-2">
               <Badge>{event.category.name}</Badge>
@@ -52,7 +52,7 @@ function EventContent({ catalog, live }: { catalog: EventView; live: boolean }) 
                 {event.salesOpen ? "ĐANG MỞ BÁN" : "ĐÃ ĐÓNG BÁN"}
               </Badge>
             </div>
-            <h1 className="text-2xl sm:text-4xl font-extrabold leading-tight">{event.title}</h1>
+            <h1 className="text-3xl sm:text-[2.65rem] font-semibold leading-[1.2] tracking-tight">{event.title}</h1>
             <p className="text-sm text-slate-300">Đơn vị tổ chức: {event.organizer.name}</p>
             <div className="space-y-3 text-sm">
               <p className="flex gap-3"><Calendar className="h-5 w-5 shrink-0 text-primary" />
@@ -62,7 +62,7 @@ function EventContent({ catalog, live }: { catalog: EventView; live: boolean }) 
                   <p className="mt-1 text-slate-300">{event.address || event.city}</p></div>
               </div>
             </div>
-            <div className="flex items-center justify-between gap-4 border-t border-slate-800 pt-5">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-white/15 pt-5">
               <div><span className="block text-xs text-slate-400">Giá vé của suất đã chọn từ</span>
                 <span className="text-2xl font-bold text-amber-400">{event.minPrice.toLocaleString("vi-VN")} ₫</span></div>
               <a href="#ticket-pricing" className={buttonVariants({ size: "lg" })}><Ticket className="mr-2 h-4 w-4" />Chọn vé</a>
@@ -85,7 +85,7 @@ function EventContent({ catalog, live }: { catalog: EventView; live: boolean }) 
         <section id="ticket-pricing" className="scroll-mt-20">
           <div className="sticky top-20 space-y-4">
             <ShowingSelector showings={catalog.showings} selectedId={showingId} onChange={setShowingId} />
-            <div className="rounded-2xl border bg-card p-5 shadow-lg space-y-4">
+            <div className="surface-panel p-5 sm:p-6 space-y-5">
               <div><h2 className="text-lg font-bold">Bảng giá từng hạng vé</h2>
                 <div className="mt-2"><InventoryStatus live={live} /></div></div>
               {event.ticketTypes.map(tier => {

@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { availableTickets, type TicketTier } from "@/types/events";
 import { Badge } from "@/components/ui/badge";
-import { Sparkles, Info, Users, CheckCircle2 } from "lucide-react";
+
 
 interface SeatMapProps {
   ticketTypes: TicketTier[];

@@ -29,6 +29,11 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
     boolean existsByOrderId(Long orderId);
 
+    /** PDF rendering may overlap check-in: update only its path, never a stale ticket status. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Ticket t set t.pdfUrl = :pdfUrl where t.id = :id")
+    int updatePdfUrl(@Param("id") Long id, @Param("pdfUrl") String pdfUrl);
+
     @EntityGraph(attributePaths = {"event", "ticketType", "ticketType.showing"})
     List<Ticket> findAllByIdIn(List<Long> ids);
 

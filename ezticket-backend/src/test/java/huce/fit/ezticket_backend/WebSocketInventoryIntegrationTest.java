@@ -129,6 +129,22 @@ class WebSocketInventoryIntegrationTest extends PaymentTestSupport {
         assertThat(expiry.expireOverdueHolds()).isZero();
     }
 
+    @Test void cancellationPublishesReleasedStockToOtherBrowsersOnlyAfterCommit() throws Exception {
+        var type = ticketType("VIP", 4);
+        var watcher = watch(event.getId(), false);
+        Long id = hold(type, 2);
+        assertStock(next(watcher, p -> "HOLD_CREATED".equals(p.path("reason").asText())), 0, 2, 2);
+
+        var cancelled = post("/api/v1/orders/" + id + "/cancel", Map.of("reason", "Doi y"), token);
+
+        assertThat(cancelled.getStatusCode().value()).isEqualTo(200);
+        assertStock(next(watcher, p -> "RESERVATION_RELEASED".equals(p.path("reason").asText())), 0, 0, 4);
+        watcher.messages().clear();
+        assertThat(post("/api/v1/orders/" + id + "/cancel", Map.of(), token).getStatusCode().value()).isEqualTo(400);
+        awaitTicketWorkers();
+        assertThat(watcher.messages().poll(350, TimeUnit.MILLISECONDS)).isNull();
+    }
+
     @Test void failedPaymentAlsoReleasesReservationForOtherBrowsers() throws Exception {
         var type = ticketType("VIP", 4);
         var watcher = watch(event.getId(), false);

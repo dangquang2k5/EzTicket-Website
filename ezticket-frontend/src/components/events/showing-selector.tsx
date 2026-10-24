@@ -20,7 +20,7 @@ export function ShowingSelector({ showings, selectedId, onChange, disabled = fal
   const id = useId();
   const selected = showings.find(s => s.id === selectedId);
   return (
-    <div className="rounded-xl border border-border bg-card p-4 space-y-2" data-testid="showing-selector">
+    <div className="surface-panel p-5 space-y-3" data-testid="showing-selector">
       <label htmlFor={id} className="block text-sm font-semibold">
         {showings.length > 1 ? "Chọn suất diễn" : "Suất diễn"}
         <span className="ml-2 text-xs font-normal text-muted-foreground">({showings.length} suất)</span>

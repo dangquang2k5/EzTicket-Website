@@ -8,6 +8,7 @@ import { Footer } from "@/components/footer";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/auth-context";
 import { ApiError, api, downloadTicketPdf, type TicketDetail, type TicketItem } from "@/lib/api";
+import { CalendarDays, Download, MapPin, QrCode, Ticket } from "lucide-react";
 
 interface TicketPage { content: TicketItem[]; totalElements: number; totalPages: number }
 
@@ -15,8 +16,9 @@ export default function MyTicketsPage() {
   const auth = useAuth();
   return <div className="min-h-screen flex flex-col">
     <Navbar />
-    <main className="container mx-auto max-w-3xl flex-1 px-4 py-8 space-y-5">
-      <h1 className="text-2xl font-bold">Vé của tôi</h1>
+    <main className="page-shell max-w-5xl! flex-1 py-10 sm:py-14 space-y-7">
+      <div className="flex items-end justify-between gap-4 border-b pb-7"><div><p className="eyebrow mb-3">Bộ sưu tập trải nghiệm</p>
+      <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight">Vé của tôi</h1><p className="mt-3 text-sm text-muted-foreground">Mọi lịch hẹn đáng mong chờ, ở cùng một nơi.</p></div><Ticket className="hidden size-12 text-primary/40 sm:block" /></div>
       {auth.isLoading ? <p role="status">Đang kiểm tra phiên đăng nhập…</p>
         : auth.user ? <TicketsList key={auth.user.email} />
           : <p>Vui lòng <Link className="text-primary underline" href="/login?next=%2Fmy-tickets">đăng nhập</Link> để xem vé.</p>}
@@ -64,8 +66,8 @@ function TicketsList() {
   const selectPage = (next: number) => { setPage(next); setDetail(null); setActionError(null); };
 
   return <>
-    <label className="flex items-center gap-3">Lọc trạng thái:
-      <select aria-label="Lọc trạng thái vé" className="rounded border bg-background p-2" value={status}
+    <label className="flex flex-wrap items-center gap-3 text-sm font-medium">Lọc trạng thái:
+      <select aria-label="Lọc trạng thái vé" className="min-h-11 rounded-xl border bg-card px-4 py-2" value={status}
         onChange={event => { setStatus(event.target.value); selectPage(0); }}>
         <option value="">Tất cả</option>
         <option value="VALID">Còn hiệu lực</option>
@@ -76,17 +78,18 @@ function TicketsList() {
     </label>
     {loading && <p role="status">Đang tải vé…</p>}
     {(actionError || (!loading && result.error)) && <p role="alert" className="text-destructive">{actionError || result.error}</p>}
-    {data && <p>{data.totalElements} vé</p>}
-    {data?.content.length === 0 && <p>Chưa có vé nào.</p>}
-    <ul className="space-y-3">
-      {data?.content.map(ticket => <li key={ticket.code} className="rounded-xl border p-4 space-y-2">
-        <strong>{ticket.eventTitle}</strong>
-        <p>{ticket.ticketType} · {ticket.status}</p>
-        <p>{new Date(ticket.eventTime).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })} · {ticket.venue}</p>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => void openDetail(ticket.code)}>Xem QR</Button>
+    {data && <p className="text-sm text-muted-foreground">{data.totalElements} vé</p>}
+    {data?.content.length === 0 && <div className="surface-panel p-10 text-center"><Ticket className="mx-auto mb-4 size-10 text-primary/50" /><p>Chưa có vé nào.</p><Link href="/events" className="mt-4 inline-block text-sm font-semibold text-primary">Khám phá sự kiện tiếp theo →</Link></div>}
+    <ul className="grid gap-4">
+      {data?.content.map(ticket => <li key={ticket.code} className="surface-panel grid gap-5 p-5 sm:grid-cols-[1fr_auto] sm:items-center sm:p-6">
+        <div className="space-y-3"><div className="flex flex-wrap items-center gap-2"><span className="rounded-md bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">{ticket.ticketType}</span><span className="text-xs text-muted-foreground">{ticket.status}</span></div>
+        <strong className="block text-lg font-semibold tracking-tight">{ticket.eventTitle}</strong>
+        <p className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarDays className="size-4 shrink-0" />{new Date(ticket.eventTime).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</p>
+        <p className="flex items-center gap-2 text-sm text-muted-foreground"><MapPin className="size-4 shrink-0" />{ticket.venue}</p></div>
+        <div className="flex flex-wrap gap-2 border-t border-dashed pt-4 sm:flex-col sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
+          <Button variant="outline" onClick={() => void openDetail(ticket.code)}><QrCode className="size-4" />Xem QR</Button>
           <Button onClick={() => void download(ticket.code)} disabled={downloading === ticket.code}>
-            {downloading === ticket.code ? "Đang tải…" : "Tải PDF"}
+            <Download className="size-4" />{downloading === ticket.code ? "Đang tải…" : "Tải PDF"}
           </Button>
         </div>
       </li>)}
@@ -96,12 +99,12 @@ function TicketsList() {
       <span>Trang {page + 1} / {data.totalPages}</span>
       <Button variant="outline" disabled={page + 1 >= data.totalPages || loading} onClick={() => selectPage(page + 1)}>Trang sau</Button>
     </nav>}
-    {detail && <section className="rounded-xl border p-4 space-y-3" aria-label="Chi tiết vé">
-      <h2 className="font-semibold">Chi tiết vé</h2>
+    {detail && <section className="surface-panel mx-auto max-w-md p-6 space-y-5 text-center" aria-label="Chi tiết vé">
+      <h2 className="text-xl font-semibold">Chi tiết vé</h2>
       <p>{detail.eventTitle} · {detail.ticketType} · {detail.status}</p>
-      <QRCodeSVG value={detail.qrContent} size={220} />
+      <div className="mx-auto w-fit rounded-2xl border bg-white p-5"><QRCodeSVG value={detail.qrContent} size={220} /></div>
       <code className="block break-all">{detail.code}</code>
-      <div className="flex gap-2">
+      <div className="flex justify-center gap-2">
         <Button onClick={() => void download(detail.code)} disabled={downloading === detail.code}>Tải PDF</Button>
         <Button variant="outline" onClick={() => setDetail(null)}>Đóng</Button>
       </div>

@@ -1,274 +1,60 @@
 "use client";
 
-import React from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
-import { INITIAL_ADMIN_ORDERS } from "@/data/mock-admin-data";
-import {
-  Calendar,
-  Ticket,
-  Users,
-  DollarSign,
-  TrendingUp,
-  ArrowUpRight,
-  PlusCircle,
-  Clock,
-  Sparkles,
-  ShoppingBag,
-  CheckCircle2,
-  Layers,
-  ExternalLink,
-} from "lucide-react";
-import { cn } from "@/lib/utils";
+import { ArrowDownRight, ArrowUpRight, Banknote, CalendarDays, ChevronRight, CircleHelp, RefreshCw, Search, ShoppingBag, Ticket, Users } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { AdminCard, AdminHeading, AdminState, CatalogFilters, ExportButton, StatusBadge, adminField, adminTable } from "@/components/admin/admin-ui";
+import { RevenueChart } from "@/components/admin/revenue-chart";
+import { count, dateTime, daysBefore, money, percent, useAdminDashboard, vnToday } from "@/lib/admin-api";
+import type { AdminFilters } from "@/types/admin";
 
-export default function AdminPage() {
-  const stats = [
-    {
-      title: "Tổng doanh thu bán vé",
-      value: "450.800.000 ₫",
-      change: "+18.2% tuần này",
-      icon: DollarSign,
-      color: "text-emerald-500",
-    },
-    {
-      title: "Vé đã phát hành",
-      value: "3.420 / 5.000",
-      change: "Tỷ lệ lấp đầy 68.4%",
-      icon: Ticket,
-      color: "text-primary",
-    },
-    {
-      title: "Sự kiện đang mở bán",
-      value: "12 Sự kiện",
-      change: "4 sự kiện nổi bật",
-      icon: Calendar,
-      color: "text-blue-500",
-    },
-    {
-      title: "Khách hàng đăng ký",
-      value: "1.890 Users",
-      change: "+125 tài khoản mới",
-      icon: Users,
-      color: "text-purple-500",
-    },
-  ];
-
-  return (
-    <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="rounded-2xl border border-primary/20 bg-gradient-to-r from-primary/10 via-background to-amber-500/10 p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 mb-2">
-            <Badge className="bg-amber-500 text-slate-950 font-bold">
-              Admin Portal
-            </Badge>
-            <Badge variant="outline" className="border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-semibold text-xs">
-              SCRUM-26: CRUD Sự kiện & Cấu hình Hạng vé
-            </Badge>
-          </div>
-          <h2 className="text-2xl font-bold">Chào mừng trở lại, Ban Quản trị EzTicket!</h2>
-          <p className="text-sm text-muted-foreground mt-1">
-            Cổng quản trị sự kiện, thiết lập giá và hạn mức phát hành từng hạng vé, cùng theo dõi trạng thái thanh toán người mua.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Link href="/admin/events" className={cn(buttonVariants(), "gap-2 shadow-sm shadow-primary/25")}>
-            <PlusCircle className="h-4 w-4" /> Quản lý Sự kiện
-          </Link>
-          <Link href="/admin/orders" className={cn(buttonVariants({ variant: "outline" }), "gap-2")}>
-            <ShoppingBag className="h-4 w-4" /> Đơn hàng ({INITIAL_ADMIN_ORDERS.length})
-          </Link>
-        </div>
+export default function AdminDashboardPage() {
+  const [filters, setFilters] = useState<AdminFilters>(() => ({ from: daysBefore(vnToday(), 29), to: vnToday() }));
+  const [period, setPeriod] = useState("30");
+  const [customDates, setCustomDates] = useState(() => ({ from: daysBefore(vnToday(), 29), to: vnToday() }));
+  const [search, setSearch] = useState("");
+  const report = useAdminDashboard(filters);
+  const data = report.data;
+  const rows = useMemo(() => (data?.events ?? []).filter(row => row.title.toLocaleLowerCase("vi").includes(search.toLocaleLowerCase("vi"))), [data, search]);
+  const leaders = [...(data?.events ?? [])].filter(event => event.revenue > 0).sort((a, b) => b.revenue - a.revenue).slice(0, 5);
+  const maximum = Math.max(...leaders.map(event => event.revenue), 1);
+  const changePeriod = (value: string) => {
+    setPeriod(value);
+    if (value !== "custom") setFilters(previous => ({ ...previous, from: daysBefore(vnToday(), Number(value) - 1), to: vnToday() }));
+  };
+  return <div className="space-y-7">
+    <AdminHeading eyebrow="Tổng quan kinh doanh" title="Mỗi sự kiện, một góc nhìn rõ ràng." description="Theo dõi doanh thu, nắm bắt sức bán và sẵn sàng cho những trải nghiệm tiếp theo." action={<ExportButton filters={filters} />} />
+    <AdminCard className="p-4 sm:p-5">
+      <div className="grid gap-4 md:grid-cols-[1fr_1fr_180px_auto] md:items-end">
+        <CatalogFilters events={data?.eventOptions ?? []} filters={filters} onChange={setFilters} />
+        <label className="space-y-1.5 text-xs font-medium text-muted-foreground">Khoảng thanh toán<select aria-label="Khoảng thời gian thống kê" className={adminField} value={period} onChange={event => changePeriod(event.target.value)}><option value="7">7 ngày qua</option><option value="30">30 ngày qua</option><option value="90">90 ngày qua</option><option value="custom">Tùy chọn ngày</option></select></label>
+        <Button aria-label="Làm mới thống kê" variant="outline" className="h-11 rounded-xl px-3" onClick={report.refresh} disabled={report.loading}><RefreshCw className={`size-4 ${report.loading ? "animate-spin" : ""}`} /><span className="md:sr-only">Làm mới</span></Button>
       </div>
-
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {stats.map((stat, i) => {
-          const Icon = stat.icon;
-          return (
-            <Card key={i} className="hover:shadow-md transition-shadow">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-xs font-medium text-muted-foreground">
-                  {stat.title}
-                </CardTitle>
-                <div className={`p-2 rounded-lg bg-muted ${stat.color}`}>
-                  <Icon className="h-4 w-4" />
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{stat.value}</div>
-                <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
-                  <TrendingUp className="h-3 w-3 text-emerald-500" />
-                  {stat.change}
-                </p>
-              </CardContent>
-            </Card>
-          );
-        })}
+      {period === "custom" && <form className="mt-4 flex flex-wrap items-end gap-3 border-t border-border pt-4" onSubmit={event => { event.preventDefault(); setFilters(previous => ({ ...previous, ...customDates })); }}>
+        <label className="space-y-1.5 text-xs text-muted-foreground">Từ ngày<input aria-label="Từ ngày" type="date" required value={customDates.from} max={customDates.to} onChange={event => setCustomDates(previous => ({ ...previous, from: event.target.value }))} className={adminField} /></label>
+        <label className="space-y-1.5 text-xs text-muted-foreground">Đến ngày<input aria-label="Đến ngày" type="date" required value={customDates.to} min={customDates.from} onChange={event => setCustomDates(previous => ({ ...previous, to: event.target.value }))} className={adminField} /></label><Button type="submit" className="h-11 rounded-xl px-5">Áp dụng</Button>
+      </form>}
+      <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground"><CircleHelp className="mt-0.5 size-3 shrink-0" />Doanh thu theo ngày thanh toán. Tỷ lệ lấp đầy là tồn kho hiện tại. Excel gồm toàn bộ khách của sự kiện/suất diễn đang chọn, không giới hạn theo khoảng thanh toán.</p>
+    </AdminCard>
+    {report.loading ? <AdminState loading /> : report.error ? <AdminState error={report.error} refresh={report.refresh} /> : data && <>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[{ label: "Doanh thu đã xác nhận", value: money(data.summary.totalRevenue), hint: "Từ các đơn đã thanh toán", icon: Banknote, color: "text-primary bg-primary/10" },
+          { label: "Đơn thanh toán", value: count(data.summary.paidOrders), hint: "Trong khoảng thời gian đã chọn", icon: ShoppingBag, color: "text-blue-600 bg-blue-500/10" },
+          { label: "Vé đã phát hành", value: count(data.summary.issuedTickets), hint: `${count(data.summary.checkedInTickets)} vé đã check-in`, icon: Ticket, color: "text-amber-600 bg-amber-500/10" },
+          { label: "Tỷ lệ lấp đầy", value: percent(data.summary.occupancyRate), hint: `${count(data.summary.ticketsSold)} / ${count(data.summary.totalCapacity)} vé trong kho`, icon: Users, color: "text-violet-600 bg-violet-500/10" }].map(item => <AdminCard key={item.label} className="p-5"><div className="flex items-center justify-between gap-2"><p className="text-xs font-medium text-muted-foreground">{item.label}</p><span className={`flex size-9 items-center justify-center rounded-xl ${item.color}`}><item.icon className="size-4" /></span></div><p className="mt-4 break-words text-[26px] font-bold tracking-tight tabular-nums">{item.value}</p><p className="mt-2 text-[11px] text-muted-foreground">{item.hint}</p></AdminCard>)}
       </div>
-
-      {/* Feature Modules Cards (Scrum-26 Core) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="hover:border-primary/50 transition-colors">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <div className="p-2.5 rounded-xl bg-primary/10 text-primary">
-                <Calendar className="h-5 w-5" />
-              </div>
-              <Badge variant="secondary" className="text-[10px]">Tiêu chuẩn 1</Badge>
-            </div>
-            <CardTitle className="text-base mt-2">Quản lý Sự kiện (CRUD)</CardTitle>
-            <CardDescription className="text-xs">
-              Tạo mới, sửa sự kiện, tải ảnh bìa, chọn ngày bắt đầu & kết thúc.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Link
-              href="/admin/events"
-              className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-full justify-between text-xs")}
-            >
-              <span>Vào quản lý sự kiện</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </Link>
-          </CardContent>
-        </Card>
-
-        <Card className="hover:border-primary/50 transition-colors">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-600">
-                <Layers className="h-5 w-5" />
-              </div>
-              <Badge variant="secondary" className="text-[10px]">Tiêu chuẩn 2</Badge>
-            </div>
-            <CardTitle className="text-base mt-2">Cấu hình Hạng vé</CardTitle>
-            <CardDescription className="text-xs">
-              Thiết lập tên vé, đơn giá, tổng số lượng phát hành và khu vực.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Link
-              href="/admin/tickets"
-              className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-full justify-between text-xs")}
-            >
-              <span>Vào cấu hình hạng vé</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </Link>
-          </CardContent>
-        </Card>
-
-        <Card className="hover:border-primary/50 transition-colors">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600">
-                <ShoppingBag className="h-5 w-5" />
-              </div>
-              <Badge variant="secondary" className="text-[10px]">Tiêu chuẩn 3</Badge>
-            </div>
-            <CardTitle className="text-base mt-2">Đơn hàng & Trạng thái</CardTitle>
-            <CardDescription className="text-xs">
-              Theo dõi người mua, cổng thanh toán và trạng thái vé (Paid, Holding...).
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Link
-              href="/admin/orders"
-              className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-full justify-between text-xs")}
-            >
-              <span>Xem danh sách đơn</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </Link>
-          </CardContent>
-        </Card>
+      {data.summary.reviewRequiredOrders > 0 && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/20 bg-amber-500/7 px-4 py-3 text-xs text-amber-800 dark:text-amber-300"><p>{count(data.summary.reviewRequiredOrders)} giao dịch cần đối soát, chưa được tính vào doanh thu đã xác nhận.</p><Link href="/admin/orders" className="inline-flex items-center gap-1 font-semibold">Xem đơn hàng<ChevronRight className="size-3" /></Link></div>}
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+        <AdminCard className="p-5 sm:p-6"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-semibold">Nhịp doanh thu</h2><p className="mt-1 text-xs text-muted-foreground">Các giao dịch đã hoàn tất theo từng ngày</p></div><span className="inline-flex items-center gap-1.5 rounded-lg bg-muted px-2.5 py-1.5 text-[10px] text-muted-foreground"><CalendarDays className="size-3" />{data.from.split("-").reverse().join("/")} — {data.to.split("-").reverse().join("/")}</span></div><RevenueChart series={data.dailyRevenue} /></AdminCard>
+        <AdminCard className="p-5 sm:p-6"><h2 className="text-sm font-semibold">Doanh thu theo sự kiện</h2><p className="mt-1 text-xs text-muted-foreground">Các sự kiện dẫn đầu trong khoảng đã chọn</p><div className="mt-7 space-y-6">{leaders.length ? leaders.map((event, index) => <div key={event.eventId}><div className="mb-2 flex items-start justify-between gap-3"><span className="flex min-w-0 items-start gap-2 text-xs"><span className="mt-0.5 text-[10px] text-muted-foreground">0{index + 1}</span><span className="line-clamp-2 font-medium">{event.title}</span></span><span className="shrink-0 text-xs font-semibold tabular-nums">{money(event.revenue)}</span></div><div className="h-1.5 overflow-hidden rounded-full bg-muted" role="meter" aria-label={`Doanh thu ${event.title}`} aria-valuenow={event.revenue} aria-valuemin={0} aria-valuemax={maximum}><div className="h-full rounded-full bg-primary/75" style={{ width: `${event.revenue / maximum * 100}%` }} /></div></div>) : <p className="py-14 text-center text-xs text-muted-foreground">Chưa có doanh thu trong kỳ.</p>}</div></AdminCard>
       </div>
-
-      {/* Recent Orders & Sprint Progress Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Recent Orders Overview */}
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <div>
-              <CardTitle className="text-base">Giao dịch đặt vé mới nhất</CardTitle>
-              <CardDescription>Các đơn hàng gần đây của khách mua vé</CardDescription>
-            </div>
-            <Link
-              href="/admin/orders"
-              className="text-xs text-primary hover:underline font-medium flex items-center gap-1"
-            >
-              Xem tất cả <ArrowUpRight className="h-3.5 w-3.5" />
-            </Link>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {INITIAL_ADMIN_ORDERS.slice(0, 4).map((order) => (
-              <div
-                key={order.id}
-                className="flex items-center justify-between p-3 rounded-xl border border-border bg-card hover:bg-muted/30 transition-colors"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-xs">{order.orderCode}</span>
-                    <Badge
-                      className={cn(
-                        "text-[10px]",
-                        order.status === "PAID" && "bg-emerald-500 text-white",
-                        order.status === "HOLDING" && "bg-amber-500 text-slate-950",
-                        order.status === "EXPIRED" && "bg-slate-500 text-white",
-                        order.status === "CANCELLED" && "bg-rose-500 text-white"
-                      )}
-                    >
-                      {order.status}
-                    </Badge>
-                  </div>
-                  <p className="text-xs font-semibold text-foreground mt-0.5 truncate max-w-[240px]">
-                    {order.customerName} - {order.eventTitle}
-                  </p>
-                  <p className="text-[11px] text-muted-foreground">{order.createdAt}</p>
-                </div>
-                <div className="text-right">
-                  <p className="font-mono font-bold text-xs text-primary">
-                    {order.totalAmount.toLocaleString("vi-VN")} ₫
-                  </p>
-                  <p className="text-[10px] text-muted-foreground font-semibold">
-                    {order.paymentMethod}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-
-        {/* Sprint Frontend Status */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Tiến độ Sprint Frontend (5 Scrums)</CardTitle>
-            <CardDescription>Tổng quan 5 nhánh tính năng theo yêu cầu đồ án</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2.5">
-            <div className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400">
-              <span className="font-medium">SCRUM-17: Next.js + Tailwind v4 + shadcn/ui + Palette</span>
-              <Badge className="bg-emerald-500 text-white text-[10px]">Hoàn thành</Badge>
-            </div>
-            <div className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400">
-              <span className="font-medium">SCRUM-18: Login, Register, Navbar, Footer, Admin Layout</span>
-              <Badge className="bg-emerald-500 text-white text-[10px]">Hoàn thành</Badge>
-            </div>
-            <div className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400">
-              <span className="font-medium">SCRUM-24: Event Filter & Interactive Seat Map Detail</span>
-              <Badge className="bg-emerald-500 text-white text-[10px]">Hoàn thành</Badge>
-            </div>
-            <div className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400">
-              <span className="font-medium">SCRUM-25: Multi-Tier Booking, 10:00 Countdown & E-Ticket</span>
-              <Badge className="bg-emerald-500 text-white text-[10px]">Hoàn thành</Badge>
-            </div>
-            <div className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-primary/10 border border-primary/20 text-primary">
-              <span className="font-medium">SCRUM-26: CRUD Sự kiện, Cấu hình Hạng vé & Quản lý Đơn hàng</span>
-              <Badge className="bg-primary text-white text-[10px]">Hoàn thành</Badge>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
-  );
+      <AdminCard>
+        <div className="flex flex-col justify-between gap-4 px-5 pb-5 pt-6 sm:flex-row sm:items-center sm:px-6"><div><h2 className="text-sm font-semibold">Hiệu quả từng sự kiện</h2><p className="mt-1 text-xs text-muted-foreground">Doanh thu trong kỳ · Tồn kho và sức bán hiện tại</p></div><div className="relative sm:w-64"><Search className="absolute left-3 top-3.5 size-4 text-muted-foreground" /><input aria-label="Tìm sự kiện thống kê" placeholder="Tìm tên sự kiện…" value={search} onChange={event => setSearch(event.target.value)} className={`${adminField} pl-9`} /></div></div>
+        <div className="overflow-x-auto"><table className={`${adminTable} min-w-[760px]`}><thead className="bg-muted/35"><tr><th>Sự kiện</th><th>Doanh thu</th><th>Đơn thanh toán</th><th>Vé đã bán / Sức chứa</th><th>Tỷ lệ lấp đầy</th><th><span className="sr-only">Chi tiết</span></th></tr></thead><tbody>{rows.map(event => <tr key={event.eventId}><td><p className="max-w-72 truncate font-medium">{event.title}</p><div className="mt-1.5 flex items-center gap-2"><StatusBadge status={event.status} /><span className="text-[10px] text-muted-foreground">{event.showingCount} suất diễn</span></div></td><td className="font-semibold tabular-nums">{money(event.revenue)}</td><td className="tabular-nums">{count(event.paidOrders)}</td><td className="tabular-nums">{count(event.ticketsSold)} <span className="text-muted-foreground">/ {count(event.totalCapacity)}</span></td><td><div className="flex w-32 items-center gap-3"><div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, event.occupancyRate)}%` }} /></div><span className="w-10 text-right text-xs tabular-nums">{percent(event.occupancyRate)}</span></div></td><td><Link href={`/admin/attendees?eventId=${event.eventId}`} aria-label={`Xem khách ${event.title}`} className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-primary/10 hover:text-primary"><ArrowUpRight className="size-4" /></Link></td></tr>)}</tbody></table></div>
+        {!rows.length && <p className="px-6 py-10 text-center text-sm text-muted-foreground">Không tìm thấy sự kiện phù hợp.</p>}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-4 text-[11px] text-muted-foreground"><span>{count(rows.length)} sự kiện · Cập nhật {dateTime(data.generatedAt)}</span><Link href="/admin/attendees" className="inline-flex items-center gap-1.5 font-medium text-primary">Danh sách khách tham dự<ArrowDownRight className="size-3.5" /></Link></div>
+      </AdminCard>
+    </>}
+  </div>;
 }

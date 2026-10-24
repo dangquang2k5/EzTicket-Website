@@ -1,4 +1,4 @@
-import { MockEvent, MockTicketType, MOCK_EVENTS } from "./mock-events";
+
 
 export interface AdminOrder {
   id: string;

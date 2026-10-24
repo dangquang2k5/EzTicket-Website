@@ -58,8 +58,11 @@ public class TicketPdfServiceImpl implements TicketPdfService {
             Files.createDirectories(dir);
             Path file = dir.resolve(ticket.getTicketCode() + ".pdf");
             Files.write(file, pdf);
-            ticket.setPdfUrl(file.toAbsolutePath().toString());
-            ticketRepository.save(ticket);
+            // The ticket was loaded before rendering. A concurrent check-in may already have
+            // changed its status/staff/time, so persisting the whole entity would lose that update.
+            if (ticketRepository.updatePdfUrl(ticketId, file.toAbsolutePath().toString()) != 1) {
+                throw new EntityNotFoundException("Ticket disappeared while saving PDF");
+            }
         } catch (Exception e) {
             log.error("Khong ghi duoc file PDF cho ve {}", ticketId, e);
             throw new IllegalStateException("Khong luu duoc file PDF ve", e);

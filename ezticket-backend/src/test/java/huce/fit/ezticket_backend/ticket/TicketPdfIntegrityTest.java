@@ -11,7 +11,7 @@ import huce.fit.ezticket_backend.entity.TicketType;
 import huce.fit.ezticket_backend.entity.User;
 import huce.fit.ezticket_backend.repository.TicketRepository;
 import huce.fit.ezticket_backend.service.pdf.TicketPdfService;
-import huce.fit.ezticket_backend.support.IntegrationTestSupport;
+import huce.fit.ezticket_backend.support.Scrum35TestSupport;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -38,9 +38,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * SCRUM-35 - TC nhóm D: nội dung PDF và QR nhúng phải khớp dữ liệu trong DB.
  */
 @DisplayName("SCRUM-35 - Doi chieu PDF ve voi du lieu DB")
-class TicketPdfIntegrityTest extends IntegrationTestSupport {
+class TicketPdfIntegrityTest extends Scrum35TestSupport {
 
-    private static final String QR_SECRET = "test-secret-123";
+    private static final String QR_SECRET = "test-only-qr-secret";
 
     @Autowired
     private TicketRepository ticketRepository;
@@ -59,9 +59,7 @@ class TicketPdfIntegrityTest extends IntegrationTestSupport {
         assertEquals(201, hold.getStatusCode().value());
         long orderId = readBody(hold).get("data").get("orderId").asLong();
 
-        ResponseEntity<String> pay = postJson("/api/v1/orders/" + orderId + "/payment",
-                Map.of("paymentMethod", "VN_PAY_SANDBOX"), token);
-        assertEquals(200, pay.getStatusCode().value());
+        pay(orderId, token);
 
         await().atMost(Duration.ofSeconds(30))
                 .pollInterval(Duration.ofMillis(200))

@@ -89,8 +89,8 @@ app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
   booking:
-    hold-ttl-seconds: 600
-    expiry-scan-ms: 1000
+    hold-ttl-seconds: ${BOOKING_HOLD_TTL_SECONDS:600}
+    expiry-scan-ms: ${BOOKING_EXPIRY_SCAN_MS:1000}
   realtime:
     publish-delay-ms: 100
   seed:
@@ -100,17 +100,6 @@ app:
     admin-name: ${ADMIN_NAME:EzTicket Admin}
   mail:
     from: ${MAIL_FROM:no-reply@ezticket.vn}
-
-  # --- SCRUM-35: giu cho / thanh toan / don het han ---
-  booking:
-    # Thoi gian giu ve (BR-01: 10 phut)
-    hold-ttl-seconds: ${BOOKING_HOLD_TTL_SECONDS:600}
-    # Thoi gian cho lay khoa Redisson truoc khi tra 409 TICKET_BUSY
-    lock-wait-seconds: ${BOOKING_LOCK_WAIT_SECONDS:5}
-    # Lease time cua khoa; nho hon hold TTL de khoa tu giai phong khi tien trinh chet
-    lock-lease-seconds: ${BOOKING_LOCK_LEASE_SECONDS:15}
-    # Chu ky job quet don HOLDING qua han (BR-02)
-    expiry-scan-ms: ${BOOKING_EXPIRY_SCAN_MS:30000}
 
 # --- SCRUM-27: QR + PDF vé điện tử (background worker) ---
 ticket:

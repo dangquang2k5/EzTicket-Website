@@ -46,8 +46,10 @@ export default function PaymentResultClient() {
   const ended = data && ["CANCELLED", "EXPIRED"].includes(data.orderStatus);
   return <div className="min-h-screen flex flex-col">
     <Navbar />
-    <main className="container mx-auto max-w-2xl flex-1 px-4 py-10 space-y-5">
-      <h1 className="text-2xl font-bold">Kết quả thanh toán</h1>
+    <main className="page-shell max-w-2xl! flex-1 py-14 sm:py-20 space-y-6">
+      <p className="eyebrow">Đơn đặt vé của bạn</p>
+      <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight">Kết quả thanh toán</h1>
+      <div className="surface-panel p-6 sm:p-8 space-y-5">
       {!validOrder ? <p role="alert">Mã đơn hàng không hợp lệ.</p>
         : auth.isLoading ? <p role="status">Đang kiểm tra phiên đăng nhập…</p>
           : !owner ? <p>Vui lòng <Link className="underline text-primary"
@@ -57,9 +59,10 @@ export default function PaymentResultClient() {
                 : ended || data?.paymentStatus === "FAILED" ? <p role="alert">Đơn đã kết thúc hoặc thanh toán không thành công. {data?.message}</p>
                   : result.key === key && result.error ? <p role="alert">{result.error}</p>
                     : <p role="status">Đang chờ xác nhận thanh toán từ VNPay…</p>}
-      <div className="flex flex-wrap gap-4">
+      <div className="flex flex-wrap gap-4 border-t pt-5 text-sm font-medium">
         {owner && <Link className="text-primary underline" href="/my-tickets">Xem vé của tôi</Link>}
         <Link className="underline" href="/events">Về danh sách sự kiện</Link>
+      </div>
       </div>
     </main>
     <Footer />
