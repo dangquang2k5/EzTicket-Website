@@ -28,12 +28,6 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.fail(ex.getMessage(), ex.getErrorCode(), Map.of(), request.getRequestURI()));
     }
 
-    @ExceptionHandler(BookingException.class)
-    public ResponseEntity<ApiResponse<?>> handleBooking(BookingException ex, HttpServletRequest request) {
-        return ResponseEntity.status(ex.getHttpStatus())
-                .body(ApiResponse.fail(ex.getMessage(), ex.getErrorCode(), Map.of(), request.getRequestURI()));
-    }
-
     @ExceptionHandler(org.springframework.dao.PessimisticLockingFailureException.class)
     public ResponseEntity<ApiResponse<?>> handleInventoryBusy(RuntimeException ex, HttpServletRequest request) {
         return handleBooking(BookingException.busy(), request);
@@ -78,8 +72,14 @@ public class GlobalExceptionHandler {
         Map<String, String> errors = new HashMap<>();
         ex.getBindingResult().getFieldErrors()
                 .forEach(fe -> errors.put(fe.getField(), fe.getDefaultMessage()));
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.fail("Dữ liệu không hợp lệ", "VALIDATION_ERROR",
-                        errors, request.getRequestURI()));
+        return ResponseEntity.badRequest()
+                .body(ApiResponse.fail("Dữ liệu không hợp lệ", "VALIDATION_ERROR", errors, request.getRequestURI()));
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiResponse<?>> handleGeneric(Exception ex, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ApiResponse.fail("Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau.",
+                        "INTERNAL_SERVER_ERROR", Map.of(), request.getRequestURI()));
     }
 }

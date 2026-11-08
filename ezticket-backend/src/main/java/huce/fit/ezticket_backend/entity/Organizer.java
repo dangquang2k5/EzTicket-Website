@@ -21,8 +21,6 @@ public class Organizer {
     private String contactEmail;
     @Column(name = "contact_phone", length = 20)
     private String contactPhone;
-    @Column(name = "import_key", unique = true, length = 64)
-    private String importKey;
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

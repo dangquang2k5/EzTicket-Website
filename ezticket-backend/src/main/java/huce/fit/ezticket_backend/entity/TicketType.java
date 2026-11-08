@@ -32,14 +32,10 @@ public class TicketType {
     @JoinColumn(name = "showing_id", nullable = false)
     private EventShowing showing;
 
-    @Column(length = 30)
-    private String color;
     @Column(length = 100)
     private String zone;
     @Column(columnDefinition = "TEXT")
     private String description;
-    @Column(name = "ticketbox_id")
-    private Long ticketboxId;
 
     @Column(nullable = false, length = 100)
     private String name;

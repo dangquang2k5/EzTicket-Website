@@ -5,19 +5,13 @@ import huce.fit.ezticket_backend.entity.enums.OrderStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
-import org.springframework.data.jpa.repository.EntityGraph;
-import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
-import jakarta.persistence.LockModeType;
-import java.util.Optional;
-import java.time.LocalDateTime;
-import org.springframework.data.jpa.repository.Modifying;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -44,6 +38,17 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @EntityGraph(attributePaths = {"user", "orderItems", "orderItems.ticketType"})
     @Query("select o from Order o where o.id = :id")
     Optional<Order> findForMail(@Param("id") Long id);
+
+    /** GET /api/v1/orders/my (API Spec 8.3). */
+    Page<Order> findByUserEmail(String email, Pageable pageable);
+
+    /** Job quet don HOLDING qua han (BR-02). */
+    @Query("""
+            SELECT o.id FROM Order o
+            WHERE o.status = :status AND o.holdExpiresAt IS NOT NULL AND o.holdExpiresAt < :now
+            """)
+    List<Long> findIdsByStatusAndHoldExpiresAtBefore(@Param("status") OrderStatus status,
+                                                     @Param("now") LocalDateTime now);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""

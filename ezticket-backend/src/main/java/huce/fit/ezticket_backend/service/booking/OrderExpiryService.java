@@ -26,6 +26,11 @@ public class OrderExpiryService {
     private final ReservationService reservationService;
 
     @Transactional
+    public int expireOverdueHolds() {
+        return expireOverdue(LocalDateTime.now());
+    }
+
+    @Transactional
     public int expireOverdue(LocalDateTime now) {
         List<Long> ids = orderRepository.findIdsByStatusAndHoldExpiresAtBefore(
                 OrderStatus.HOLDING, now);

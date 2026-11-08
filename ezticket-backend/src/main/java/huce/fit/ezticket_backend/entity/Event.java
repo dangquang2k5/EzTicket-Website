@@ -39,9 +39,6 @@ public class Event {
     @Column(length = 500)
     private String address;
 
-    @Column(name = "ticketbox_id", unique = true)
-    private Long ticketboxId;
-
     @Column(nullable = false, length = 255)
     private String title;
 

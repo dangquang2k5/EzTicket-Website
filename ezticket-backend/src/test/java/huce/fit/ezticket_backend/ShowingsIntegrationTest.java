@@ -21,7 +21,7 @@ class ShowingsIntegrationTest extends PaymentTestSupport {
     private TicketType tier(EventShowing showing, String name, int total) {
         return types.save(TicketType.builder().event(event).showing(showing).name(name)
                 .price(new BigDecimal("150000")).totalQuantity(total).maxPerOrder(4)
-                .color("#e12c22").zone("Khu A").description("<b>Ghế ngồi</b>").build());
+                .zone("Khu A").description("<b>Ghế ngồi</b>").build());
     }
     private com.fasterxml.jackson.databind.JsonNode stock() {
         return get("/api/events/" + event.getId() + "/inventory", null).getBody().path("data");

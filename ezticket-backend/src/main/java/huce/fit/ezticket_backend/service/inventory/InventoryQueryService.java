@@ -88,7 +88,7 @@ public class InventoryQueryService {
         return jdbc.query("""
                 select s.id showing_id, s.start_time, s.end_time, s.status showing_status,
                        t.id, t.name, t.price, t.total_quantity, t.sold_quantity,
-                       t.max_per_order, t.status, t.color, t.zone, t.description,
+                       t.max_per_order, t.status, t.zone, t.description,
                        coalesce(sum(case when o.status = 'HOLDING' and o.hold_expires_at > ?
                                          then i.quantity else 0 end), 0) as held_quantity
                 from event_showings s
@@ -127,7 +127,7 @@ public class InventoryQueryService {
                 Integer max = rs.getObject("max_per_order", Integer.class);
                 showing.ticketTypes().add(new TicketInventoryItem(typeId, rs.getString("name"), rs.getBigDecimal("price"),
                         total, sold, held, available, max == null ? 4 : max, status, showingId,
-                        rs.getString("color"), rs.getString("zone"), PublicHtml.clean(rs.getString("description"))));
+                        null, rs.getString("zone"), PublicHtml.clean(rs.getString("description"))));
             }
             return grouped.values().stream().map(s -> new ShowingInventory(s.id(), s.startTime(), s.endTime(),
                     s.salesOpen() && !s.ticketTypes().isEmpty() && s.ticketTypes().stream().allMatch(t -> t.availableQuantity() == 0)

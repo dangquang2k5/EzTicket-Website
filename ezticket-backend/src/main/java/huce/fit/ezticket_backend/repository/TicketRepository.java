@@ -5,8 +5,8 @@ import huce.fit.ezticket_backend.entity.User;
 import huce.fit.ezticket_backend.entity.enums.TicketStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Ticket repository (hop nhat SCRUM-27 + SCRUM-28 + SCRUM-29).
+ * Ticket repository (hop nhat SCRUM-27 + SCRUM-28 + SCRUM-29 + SCRUM-30).
  * BR-25: check-in is a single atomic UPDATE ... WHERE status='VALID'.
  */
 @Repository
@@ -60,6 +60,10 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
                             @Param("upcomingAfter") LocalDateTime upcomingAfter,
                             Pageable pageable);
 
+    default Page<Ticket> searchMine(String email, TicketStatus status, LocalDateTime upcomingAfter, Pageable pageable) {
+        return searchMine(email, status, LocalDateTime.now(), upcomingAfter, pageable);
+    }
+
     /**
      * BR-25 atomic check-and-set: only one concurrent request flips VALID -&gt; USED.
      *
@@ -97,4 +101,7 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
                             @Param("showingId") Long showingId,
                             @Param("now") LocalDateTime now,
                             @Param("gate") String gate);
+
+    @Query("SELECT t.id FROM Ticket t WHERE t.user.id = :userId")
+    List<Ticket> findByUserId(@Param("userId") Long userId, Pageable pageable);
 }

@@ -275,7 +275,7 @@ public abstract class IntegrationTestSupport {
         }
     }
 
-    protected ResponseEntity<String> get(String path, String token) {
+    protected ResponseEntity<String> getForString(String path, String token) {
         return rest.exchange(path, org.springframework.http.HttpMethod.GET,
                 new HttpEntity<>(jsonBearer(token)), String.class);
     }

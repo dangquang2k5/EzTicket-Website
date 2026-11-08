@@ -27,10 +27,6 @@ public class EventShowing {
     @OneToMany(mappedBy = "showing") @OrderBy("id ASC")
     @Builder.Default
     private List<TicketType> ticketTypes = new ArrayList<>();
-    @Column(name = "ticketbox_id")
-    private Long ticketboxId;
-    @Column(name = "import_key", length = 100)
-    private String importKey;
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

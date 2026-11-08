@@ -209,18 +209,18 @@ class TicketQrIntegrityTest extends IntegrationTestSupport {
         String code = ticketRepository.findByOrderId(orderId).get(0).getTicketCode();
 
         // Khong truyen tham so loc: truoc day loi SQL 42P18 -> 500/403.
-        ResponseEntity<String> response = get("/api/v1/tickets/my", token);
+        ResponseEntity<String> response = getForString("/api/v1/tickets/my", token);
         assertEquals(200, response.getStatusCode().value(), response.getBody());
         JsonNode data = readBody(response).get("data");
         assertEquals(1, data.get("totalElements").asInt());
         assertEquals(code, data.get("content").get(0).get("code").asText());
 
         // Co tham so upcoming=true cung phai hoat dong.
-        assertEquals(200, get("/api/v1/tickets/my?upcoming=true", token).getStatusCode().value());
+        assertEquals(200, getForString("/api/v1/tickets/my?upcoming=true", token).getStatusCode().value());
 
         // Nguoi khac khong thay ve nay.
         User stranger = newUser("mytickets-other-" + uniqueSuffix() + "@ezticket.test");
-        ResponseEntity<String> other = get("/api/v1/tickets/my", tokenFor(stranger.getEmail()));
+        ResponseEntity<String> other = getForString("/api/v1/tickets/my", tokenFor(stranger.getEmail()));
         assertEquals(0, readBody(other).get("data").get("totalElements").asInt());
     }
 }

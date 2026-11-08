@@ -162,7 +162,7 @@ class OrderLifecycleTest extends IntegrationTestSupport {
         ResponseEntity<String> hold = hold(tokenFor(owner.getEmail()), type.getId(), 1);
         long orderId = readBody(hold).get("data").get("orderId").asLong();
 
-        ResponseEntity<String> detail = get("/api/v1/orders/" + orderId,
+        ResponseEntity<String> detail = getForString("/api/v1/orders/" + orderId,
                 tokenFor(stranger.getEmail()));
         assertEquals(403, detail.getStatusCode().value());
         assertEquals("FORBIDDEN", errorCode(detail));
@@ -188,7 +188,7 @@ class OrderLifecycleTest extends IntegrationTestSupport {
         ResponseEntity<String> hold = hold(tokenFor(owner.getEmail()), type.getId(), 1);
         long orderId = readBody(hold).get("data").get("orderId").asLong();
 
-        ResponseEntity<String> detail = get("/api/v1/orders/" + orderId,
+        ResponseEntity<String> detail = getForString("/api/v1/orders/" + orderId,
                 adminTokenFor(admin.getEmail()));
         assertEquals(200, detail.getStatusCode().value());
         assertEquals(orderId, readBody(detail).get("data").get("id").asLong());
