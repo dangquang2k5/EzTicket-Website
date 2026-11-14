@@ -13,4 +13,8 @@ public class AuthResponse {
     private Long expiresIn;
     private String email;
     private String role;
+    // Profile fields - trả về khi đăng nhập để frontend cập nhật AuthContext
+    private String fullName;
+    private String phone;
+    private String address;
 }

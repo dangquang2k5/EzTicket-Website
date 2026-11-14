@@ -1,33 +1,55 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { Suspense, useState, useMemo } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
+import { CustomSelect } from "@/components/ui/custom-select";
 import { usePublicEvents } from "@/hooks/use-public-events";
 import { Input } from "@/components/ui/input";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
+import { Card, CardFooter, CardHeader } from "@/components/ui/card";
 import {
   Search,
-  Filter,
   Calendar,
   MapPin,
-  Clock,
-  Sparkles,
   RotateCcw,
-  Tag,
   ArrowRight,
-  SlidersHorizontal,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export default function EventsPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#F7F5F0]" />}>
+      <EventsPageWrapper />
+    </Suspense>
+  );
+}
+
+function EventsPageWrapper() {
+  const searchParams = useSearchParams();
+  return (
+    <EventsPageContent
+      key={searchParams.toString()}
+      initialQuery={searchParams.get("q") ?? ""}
+      initialCity={searchParams.get("city") || "ALL"}
+    />
+  );
+}
+
+function EventsPageContent({
+  initialQuery,
+  initialCity,
+}: {
+  initialQuery: string;
+  initialCity: string;
+}) {
   const { events, loading, error } = usePublicEvents();
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [selectedCategory, setSelectedCategory] = useState("ALL");
-  const [selectedCity, setSelectedCity] = useState("ALL");
+  const [selectedCity, setSelectedCity] = useState(initialCity);
   const [selectedTimeRange, setSelectedTimeRange] = useState("ALL");
   const [sortBy, setSortBy] = useState<"NEWEST" | "PRICE_ASC" | "PRICE_DESC">("NEWEST");
 
@@ -119,16 +141,18 @@ export default function EventsPage() {
 
             <div className="flex items-center gap-2">
               <span className="text-xs text-muted-foreground font-medium">Sắp xếp:</span>
-              <select
-                aria-label="Sắp xếp sự kiện"
+              <CustomSelect
+                ariaLabel="Sắp xếp sự kiện"
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                className="h-9 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
-              >
-                <option value="NEWEST">Sắp diễn ra gần nhất</option>
-                <option value="PRICE_ASC">Giá vé: Thấp đến Cao</option>
-                <option value="PRICE_DESC">Giá vé: Cao đến Thấp</option>
-              </select>
+                onChange={(val) => setSortBy(val as typeof sortBy)}
+                align="right"
+                options={[
+                  { value: "NEWEST", label: "Sắp diễn ra gần nhất" },
+                  { value: "PRICE_ASC", label: "Giá vé: Thấp đến Cao" },
+                  { value: "PRICE_DESC", label: "Giá vé: Cao đến Thấp" },
+                ]}
+                triggerClassName="h-9 min-w-[185px]"
+              />
             </div>
           </div>
 
@@ -141,7 +165,7 @@ export default function EventsPage() {
                 placeholder="Tìm theo tên sự kiện, nghệ sĩ, địa điểm tổ chức (Hà Nội, TP.HCM, SECC...)"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-12 pl-11 pr-4 text-sm bg-background border-border shadow-inner"
+                className="h-12 pl-11 pr-4 text-sm bg-background border-border shadow-inner rounded-xl"
               />
               {searchQuery && (
                 <button
@@ -161,18 +185,14 @@ export default function EventsPage() {
                 <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
                   Danh mục sự kiện
                 </label>
-                <select
-                  aria-label="Lọc theo danh mục"
+                <CustomSelect
+                  ariaLabel="Lọc theo danh mục"
                   value={selectedCategory}
-                  onChange={(e) => setSelectedCategory(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground focus:ring-2 focus:ring-primary/50"
-                >
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setSelectedCategory(val)}
+                  options={categories.map((c) => ({ value: c.id, label: c.name }))}
+                  className="w-full"
+                  triggerClassName="w-full h-10 bg-background"
+                />
               </div>
 
               {/* City Dropdown */}
@@ -180,19 +200,17 @@ export default function EventsPage() {
                 <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
                   Địa điểm / Tỉnh thành
                 </label>
-                <select
-                  aria-label="Lọc theo địa điểm"
+                <CustomSelect
+                  ariaLabel="Lọc theo địa điểm"
                   value={selectedCity}
-                  onChange={(e) => setSelectedCity(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground focus:ring-2 focus:ring-primary/50"
-                >
-                  <option value="ALL">Tất cả địa điểm</option>
-                  {cities.filter((c) => c !== "ALL").map((city) => (
-                    <option key={city} value={city}>
-                      {city}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setSelectedCity(val)}
+                  options={[
+                    { value: "ALL", label: "Tất cả địa điểm" },
+                    ...cities.filter((c) => c !== "ALL").map((city) => ({ value: city, label: city })),
+                  ]}
+                  className="w-full"
+                  triggerClassName="w-full h-10 bg-background"
+                />
               </div>
 
               {/* Time Range Dropdown */}
@@ -200,18 +218,14 @@ export default function EventsPage() {
                 <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
                   Thời gian tổ chức
                 </label>
-                <select
-                  aria-label="Lọc theo thời gian tổ chức"
+                <CustomSelect
+                  ariaLabel="Lọc theo thời gian tổ chức"
                   value={selectedTimeRange}
-                  onChange={(e) => setSelectedTimeRange(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground focus:ring-2 focus:ring-primary/50"
-                >
-                  {timeRanges.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setSelectedTimeRange(val)}
+                  options={timeRanges.map((t) => ({ value: t.id, label: t.name }))}
+                  className="w-full"
+                  triggerClassName="w-full h-10 bg-background"
+                />
               </div>
             </div>
 

@@ -52,6 +52,10 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
+                        // Các endpoint auth yêu cầu đăng nhập (profile, đổi mật khẩu, thông tin user)
+                        .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/auth/profile", "/api/auth/change-password").authenticated()
+                        // Các endpoint auth công khai (đăng ký, đăng nhập, refresh token)
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/ws-ezticket", "/ws-ezticket/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/payments/vnpay/ipn", "/api/v1/payments/vnpay/return").permitAll()

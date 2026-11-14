@@ -9,6 +9,7 @@ export interface UserSession {
   fullName: string;
   role: string;
   phone?: string;
+  address?: string;
 }
 type AuthResult = { success: boolean; message?: string; role?: string };
 type Registration = { fullName: string; email: string; password: string; phone?: string; address?: string };
@@ -58,15 +59,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = async (email: string, password: string): Promise<AuthResult> => {
     setPending(true);
     try {
-      const res = await apiClient<{ accessToken: string; email: string; role: string }>("/api/auth/login", {
+      const res = await apiClient<{
+        accessToken: string;
+        email: string;
+        role: string;
+        fullName?: string;
+        phone?: string;
+        address?: string;
+      }>("/api/auth/login", {
         method: "POST", body: JSON.stringify({ email, password }),
       });
       if (!res.ok || !res.data) return { success: false, message: res.message || "Đăng nhập thất bại" };
-      const session: UserSession = {
-        email: res.data.email, fullName: res.data.email.split("@")[0], role: res.data.role,
-      };
       saveSession(res.data);
-      return { success: true, role: session.role };
+      return { success: true, role: res.data.role };
     } finally { setPending(false); }
   };
   const register = async (data: Registration): Promise<AuthResult> => {

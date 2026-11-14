@@ -1,117 +1,125 @@
 import React from "react";
 import Link from "next/link";
-import { Ticket, Mail, Phone, MapPin, ShieldCheck, Heart } from "lucide-react";
 
 export function Footer() {
   return (
-    <footer className="border-t border-border bg-card/50 text-foreground transition-colors">
-      <div className="container mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:py-16">
-        <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-5">
-          {/* Brand Info */}
-          <div className="lg:col-span-2 space-y-4">
+    <footer className="bg-[#134E4A] text-white transition-colors">
+      <div className="container mx-auto max-w-7xl px-4 py-12 sm:px-6">
+        <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-4">
+          {/* Column 1: Brand Info */}
+          <div className="space-y-4">
             <Link href="/" className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm shadow-primary/25">
-                <Ticket className="h-5 w-5" />
+              <div className="flex h-8 w-8 items-center justify-center rounded-md bg-[#0F766E] text-white font-bold text-lg shadow-sm">
+                E
               </div>
-              <span className="text-xl font-bold tracking-tight bg-gradient-to-r from-primary to-indigo-500 bg-clip-text text-transparent">
+              <span className="text-xl font-bold tracking-tight text-white">
                 EzTicket
               </span>
             </Link>
-            <p className="max-w-sm text-sm text-muted-foreground leading-relaxed">
-              EzTicket là nền tảng phân phối và bán vé sự kiện trực tuyến hàng đầu Việt Nam. Kết nối triệu khán giả với những chương trình nghệ thuật, hòa nhạc và hội thảo đỉnh cao.
+            <p className="text-xs text-teal-100/90 leading-relaxed max-w-xs">
+              Hệ thống đặt vé sự kiện trực tuyến: nhanh chóng, an toàn, vé điện tử QR tiện lợi.
             </p>
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <ShieldCheck className="h-4 w-4 text-emerald-500" />
-              <span>Giao dịch an toàn & Xác thực vé QR điện tử tức thì</span>
-            </div>
+            <p className="text-xs text-teal-200/80 font-medium">
+              Hotline: 1900 6868 · support@ezticket.vn
+            </p>
           </div>
 
-          {/* Quick Links */}
+          {/* Column 2: Danh mục sự kiện */}
           <div>
-            <h4 className="text-sm font-semibold tracking-wider uppercase text-foreground mb-4">
-              Về EzTicket
+            <h4 className="text-sm font-semibold tracking-wide text-white mb-3">
+              Danh mục sự kiện
             </h4>
-            <ul className="space-y-2.5 text-sm text-muted-foreground">
+            <ul className="space-y-2 text-xs text-teal-100/80">
               <li>
-                <Link href="/#about" className="hover:text-primary transition-colors">
-                  Giới thiệu công ty
+                <Link href="/events?category=am-nhac" className="hover:text-white transition-colors">
+                  Âm nhạc
                 </Link>
               </li>
               <li>
-                <Link href="/#terms" className="hover:text-primary transition-colors">
+                <Link href="/events?category=cong-nghe" className="hover:text-white transition-colors">
+                  Công nghệ
+                </Link>
+              </li>
+              <li>
+                <Link href="/events?category=the-thao" className="hover:text-white transition-colors">
+                  Thể thao
+                </Link>
+              </li>
+              <li>
+                <Link href="/events?category=workshop" className="hover:text-white transition-colors">
+                  Workshop
+                </Link>
+              </li>
+            </ul>
+          </div>
+
+          {/* Column 3: Hỗ trợ khách hàng */}
+          <div>
+            <h4 className="text-sm font-semibold tracking-wide text-white mb-3">
+              Hỗ trợ khách hàng
+            </h4>
+            <ul className="space-y-2 text-xs text-teal-100/80">
+              <li>
+                <Link href="/#help" className="hover:text-white transition-colors">
+                  Trung tâm trợ giúp
+                </Link>
+              </li>
+              <li>
+                <Link href="/#refund" className="hover:text-white transition-colors">
+                  Chính sách hoàn & hủy vé
+                </Link>
+              </li>
+              <li>
+                <Link href="/#terms" className="hover:text-white transition-colors">
                   Điều khoản sử dụng
                 </Link>
               </li>
               <li>
-                <Link href="/#privacy" className="hover:text-primary transition-colors">
+                <Link href="/#privacy" className="hover:text-white transition-colors">
                   Chính sách bảo mật
                 </Link>
               </li>
-              <li>
-                <Link href="/#faq" className="hover:text-primary transition-colors">
-                  Câu hỏi thường gặp
-                </Link>
-              </li>
             </ul>
           </div>
 
-          {/* Organizer Links */}
+          {/* Column 4: Đối tác thanh toán */}
           <div>
-            <h4 className="text-sm font-semibold tracking-wider uppercase text-foreground mb-4">
-              Ban tổ chức
+            <h4 className="text-sm font-semibold tracking-wide text-white mb-3">
+              Đối tác thanh toán
             </h4>
-            <ul className="space-y-2.5 text-sm text-muted-foreground">
-              <li>
-                <Link href="/#organizer" className="hover:text-primary transition-colors">
-                  Hợp tác bán vé
-                </Link>
-              </li>
-              <li>
-                <Link href="/#checkin" className="hover:text-primary transition-colors">
-                  Giải pháp soát vé Check-in
-                </Link>
-              </li>
-              <li>
-                <Link href="/#pricing" className="hover:text-primary transition-colors">
-                  Biểu phí dịch vụ
-                </Link>
-              </li>
-              <li>
-                <Link href="/admin" className="hover:text-primary transition-colors">
-                  Cổng quản trị Ban tổ chức
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Contact & Support */}
-          <div>
-            <h4 className="text-sm font-semibold tracking-wider uppercase text-foreground mb-4">
-              Hỗ trợ khách hàng
-            </h4>
-            <ul className="space-y-2.5 text-sm text-muted-foreground">
-              <li className="flex items-center gap-2">
-                <Phone className="h-4 w-4 text-primary shrink-0" />
-                <span>1900 8888 (8h - 22h)</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <Mail className="h-4 w-4 text-primary shrink-0" />
-                <span>support@ezticket.vn</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <MapPin className="h-4 w-4 text-primary shrink-0 mt-0.5" />
-                <span>Hà Nội, Việt Nam</span>
-              </li>
-            </ul>
+            <div className="flex flex-wrap gap-2">
+              <span className="inline-flex items-center px-2.5 py-1 rounded bg-teal-800/80 text-[11px] font-medium text-teal-100 border border-teal-700/50">
+                QR Pay
+              </span>
+              <span className="inline-flex items-center px-2.5 py-1 rounded bg-teal-800/80 text-[11px] font-medium text-teal-100 border border-teal-700/50">
+                MoMo
+              </span>
+              <span className="inline-flex items-center px-2.5 py-1 rounded bg-teal-800/80 text-[11px] font-medium text-teal-100 border border-teal-700/50">
+                VNPay
+              </span>
+              <span className="inline-flex items-center px-2.5 py-1 rounded bg-teal-800/80 text-[11px] font-medium text-teal-100 border border-teal-700/50">
+                Visa
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* Bottom Bar */}
-        <div className="mt-12 border-t border-border pt-6 flex flex-col sm:flex-row items-center justify-between text-xs text-muted-foreground gap-4">
-          <p>© 2026 EzTicket Platform. Tất cả các quyền được bảo lưu.</p>
-          <p className="flex items-center gap-1">
-            Phát triển với <Heart className="h-3.5 w-3.5 text-rose-500 fill-rose-500" /> bởi EzTicket Team
-          </p>
+        {/* Bottom bar */}
+        <div className="mt-10 pt-6 border-t border-teal-800/60 flex flex-col sm:flex-row items-center justify-between text-xs text-teal-200/70 gap-3">
+          <p>© 2026 EzTicket. Bảo lưu mọi quyền.</p>
+          <div className="flex items-center gap-4">
+            <Link href="/#terms" className="hover:text-white transition-colors">
+              Điều khoản
+            </Link>
+            <span>·</span>
+            <Link href="/#privacy" className="hover:text-white transition-colors">
+              Bảo mật
+            </Link>
+            <span>·</span>
+            <Link href="/#contact" className="hover:text-white transition-colors">
+              Liên hệ
+            </Link>
+          </div>
         </div>
       </div>
     </footer>

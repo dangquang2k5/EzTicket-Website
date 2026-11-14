@@ -199,6 +199,8 @@ public class TicketsService {
                         .showingId(t.getTicketType().getShowing().getId())
                         .venue(t.getEvent().getVenue())
                         .ticketType(t.getTicketType().getName())
+                        .holderName(t.getHolderName() != null ? t.getHolderName() : (t.getUser() != null ? t.getUser().getFullName() : null))
+                        .categoryName(t.getEvent() != null && t.getEvent().getCategory() != null ? t.getEvent().getCategory().getName() : null)
                         .status(resolveStatus(t).name())
                         .qrUrl(null) // [CHƯA CÓ TRONG TÀI LIỆU] no qrUrl column/contract; FE renders qrContent from detail.
                         .build());
@@ -219,8 +221,9 @@ public class TicketsService {
                 .showingId(ticket.getTicketType().getShowing().getId())
                 .venue(ticket.getEvent().getVenue())
                 .ticketType(ticket.getTicketType().getName())
-                .holderName(ticket.getHolderName())
+                .holderName(ticket.getHolderName() != null ? ticket.getHolderName() : ticket.getUser().getFullName())
                 .buyerEmail(ticket.getUser().getEmail())
+                .categoryName(ticket.getEvent() != null && ticket.getEvent().getCategory() != null ? ticket.getEvent().getCategory().getName() : null)
                 .status(resolveStatus(ticket).name())
                 .qrContent(ticket.getQrPayload() + "." + ticket.getQrSignature())
                 .qrSignature(ticket.getQrSignature())

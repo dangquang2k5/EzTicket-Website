@@ -188,6 +188,8 @@ export interface TicketItem {
   eventTime: string;
   venue: string;
   ticketType: string;
+  holderName?: string;
+  categoryName?: string;
   status: string;
   showingId: number;
 }

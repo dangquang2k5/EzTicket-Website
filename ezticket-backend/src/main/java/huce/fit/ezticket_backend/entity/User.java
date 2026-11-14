@@ -1,5 +1,6 @@
 package huce.fit.ezticket_backend.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import huce.fit.ezticket_backend.entity.enums.UserRole;
 import huce.fit.ezticket_backend.entity.enums.UserStatus;
 import jakarta.persistence.*;
@@ -28,6 +29,7 @@ public class User {
     @Column(nullable = false, unique = true, length = 255)
     private String email;
 
+    @JsonIgnore
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
 
@@ -46,6 +48,10 @@ public class User {
     @Column(nullable = false, length = 20)
     @Builder.Default
     private UserStatus status = UserStatus.ACTIVE;
+
+    @Transient
+    @Builder.Default
+    private long orderCount = 0;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

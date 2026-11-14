@@ -1,13 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { MOCK_EVENTS, MockEvent, MockTicketType } from "@/data/mock-events";
+import { MOCK_EVENTS, MockEvent } from "@/data/mock-events";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -25,22 +23,101 @@ import {
   Search,
   Upload,
   Image as ImageIcon,
-  Ticket,
-  Clock,
   CheckCircle2,
-  AlertCircle,
   ExternalLink,
-  Flame,
-  X,
   Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { apiClient } from "@/lib/api";
 
 export default function AdminEventsPage() {
   const [events, setEvents] = useState<MockEvent[]>(MOCK_EVENTS);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
+
+  useEffect(() => {
+    let active = true;
+    apiClient<Array<{
+      id: number;
+      title: string;
+      slug: string;
+      categoryId?: number;
+      categoryName?: string;
+      categorySlug?: string;
+      description?: string;
+      bannerUrl?: string;
+      venue: string;
+      city?: string;
+      startTime?: string;
+      endTime?: string;
+      status: string;
+      ticketTypes?: Array<{
+        id: number;
+        name: string;
+        price: number;
+        totalQuantity: number;
+        soldQuantity: number;
+        maxPerOrder: number;
+        zone?: string;
+        status: string;
+      }>;
+    }>>("/api/admin/events")
+      .then((res) => {
+        if (!active || !res.ok || !res.data || res.data.length === 0) return;
+        setEvents(
+          res.data.map((e) => {
+            const tiers = (e.ticketTypes || []).map((t, idx) => ({
+              id: t.id,
+              name: t.name,
+              price: Number(t.price),
+              totalQuantity: t.totalQuantity,
+              soldQuantity: t.soldQuantity,
+              maxPerOrder: t.maxPerOrder || 4,
+              status: (["OPEN", "SOLD_OUT", "CLOSED"].includes(t.status) ? t.status : "OPEN") as "OPEN" | "SOLD_OUT" | "CLOSED",
+              benefits: ["Vé điện tử QR", "Vào cổng sự kiện"],
+              color: idx === 0 ? "amber" : idx === 1 ? "blue" : "emerald",
+              zone: t.zone || "Khu vực chính",
+            }));
+            const prices = tiers.map((t) => t.price);
+            return {
+              id: e.id,
+              title: e.title,
+              slug: e.slug,
+              category: {
+                id: e.categoryId || 1,
+                name: e.categoryName || "Sự kiện",
+                slug: e.categorySlug || "music",
+              },
+              description: e.description || "",
+              longDescription: e.description || "",
+              bannerUrl: e.bannerUrl || "/event-placeholder.svg",
+              venue: e.venue,
+              city: (["Hà Nội", "TP. Hồ Chí Minh", "Đà Nẵng", "Cần Thơ"].includes(e.city || "")
+                ? e.city
+                : "Hà Nội") as MockEvent["city"],
+              startTime: e.startTime || "2026-11-25T19:30:00",
+              endTime: e.endTime || "2026-11-25T23:00:00",
+              status: (["OPEN", "SOLD_OUT", "CLOSED", "ENDED", "DRAFT"].includes(e.status)
+                ? e.status
+                : "OPEN") as MockEvent["status"],
+              minPrice: prices.length > 0 ? Math.min(...prices) : 0,
+              maxPrice: prices.length > 0 ? Math.max(...prices) : 0,
+              organizer: {
+                name: "Ban Tổ Chức EzTicket",
+                avatar: "/event-placeholder.svg",
+                contact: "admin@ezticket.vn",
+              },
+              ticketTypes: tiers,
+            };
+          })
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Modal State for Create / Edit
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -250,6 +327,29 @@ export default function AdminEventsPage() {
     };
 
     if (editingEventId) {
+      void apiClient(`/api/admin/events/${editingEventId}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          title: formData.title,
+          categorySlug: formData.categorySlug,
+          categoryName: categoryNames[formData.categorySlug] || "Sự kiện",
+          venue: formData.venue,
+          city: formData.city,
+          startTime: formData.startTime,
+          endTime: formData.endTime,
+          bannerUrl: formData.bannerUrl,
+          description: formData.description,
+          status: formData.status === "SOLD_OUT" ? "OPEN" : formData.status,
+          ticketTypes: formData.ticketTypes.map((t) => ({
+            name: t.name,
+            price: Number(t.price),
+            totalQuantity: Number(t.totalQuantity),
+            maxPerOrder: Number(t.maxPerOrder),
+            zone: t.zone,
+            status: "OPEN",
+          })),
+        }),
+      });
       // Update existing
       setEvents((prev) =>
         prev.map((item) => {
@@ -342,6 +442,30 @@ export default function AdminEventsPage() {
         })),
       };
 
+      void apiClient("/api/admin/events", {
+        method: "POST",
+        body: JSON.stringify({
+          title: formData.title,
+          slug: slugGenerated || `event-${newId}`,
+          categorySlug: formData.categorySlug,
+          categoryName: categoryNames[formData.categorySlug] || "Sự kiện",
+          venue: formData.venue,
+          city: formData.city,
+          startTime: formData.startTime,
+          endTime: formData.endTime,
+          bannerUrl: formData.bannerUrl,
+          description: formData.description,
+          status: formData.status === "SOLD_OUT" ? "OPEN" : formData.status,
+          ticketTypes: formData.ticketTypes.map((t) => ({
+            name: t.name,
+            price: Number(t.price),
+            totalQuantity: Number(t.totalQuantity),
+            maxPerOrder: Number(t.maxPerOrder),
+            zone: t.zone,
+            status: "OPEN",
+          })),
+        }),
+      });
       setEvents([newEvent, ...events]);
       toast.success("Tạo mới sự kiện và thiết lập giá vé thành công!");
     }
@@ -350,8 +474,13 @@ export default function AdminEventsPage() {
   };
 
   // Delete Event
-  const handleDeleteEvent = (id: number, title: string) => {
+  const handleDeleteEvent = async (id: number, title: string) => {
     if (confirm(`Bạn có chắc chắn muốn xóa sự kiện "${title}"?`)) {
+      const res = await apiClient(`/api/admin/events/${id}`, { method: "DELETE" });
+      if (!res.ok && res.status === 409) {
+        toast.error(res.message || "Không thể xóa sự kiện đã có đơn hàng phát sinh");
+        return;
+      }
       setEvents((prev) => prev.filter((e) => e.id !== id));
       toast.info(`Đã xóa sự kiện "${title}" khỏi hệ thống.`);
     }
@@ -360,20 +489,20 @@ export default function AdminEventsPage() {
   return (
     <div className="space-y-6">
       {/* Header & Quick Action */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl font-bold text-foreground">Quản lý Sự kiện & Đăng bán vé</h2>
-            <Badge variant="outline" className="border-amber-500/30 text-amber-600 dark:text-amber-400 text-xs">
-              SCRUM-26
-            </Badge>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E2DDD5] pb-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0F766E]/10 text-[#0F766E]">
+            <Calendar className="h-5 w-5" />
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Tạo mới, cập nhật thông tin sự kiện, tải ảnh bìa và cấu hình linh hoạt các hạng vé
-          </p>
+          <div>
+            <h2 className="text-xl font-bold text-slate-900">Quản lý Sự kiện & Hạng vé</h2>
+            <p className="text-sm text-slate-500">
+              Tạo mới sự kiện, cấu hình suất diễn và phân bổ số lượng vé bán
+            </p>
+          </div>
         </div>
 
-        <Button onClick={handleOpenCreateModal} className="gap-2 shadow-sm shadow-primary/25">
+        <Button onClick={handleOpenCreateModal} className="bg-[#0F766E] hover:bg-[#115E59] text-white gap-2 font-semibold">
           <Plus className="h-4 w-4" /> Tạo sự kiện mới
         </Button>
       </div>
@@ -381,12 +510,12 @@ export default function AdminEventsPage() {
       {/* Filter & Search Bar */}
       <div className="flex flex-col sm:flex-row items-center gap-3">
         <div className="relative flex-1 w-full">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
           <Input
             placeholder="Tìm theo tên sự kiện, địa điểm tổ chức..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 h-9 text-xs"
+            className="pl-9 h-9 text-xs border-[#E2DDD5] bg-white focus:border-[#0F766E] focus:ring-[#0F766E]/20"
           />
         </div>
 
@@ -394,9 +523,9 @@ export default function AdminEventsPage() {
           aria-label="Lọc theo danh mục"
           value={selectedCategory}
           onChange={(e) => setSelectedCategory(e.target.value)}
-          className="h-9 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground"
+          className="h-9 rounded-lg border border-[#E2DDD5] bg-white px-3 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20"
         >
-          <option value="ALL">Tất cả danh mục</option>
+          <option value="ALL">Tất cả danh mục ({events.length})</option>
           <option value="music">Âm nhạc & Concert</option>
           <option value="workshop">Hội thảo & Workshop</option>
           <option value="sports">Sự kiện Thể thao</option>
@@ -405,10 +534,10 @@ export default function AdminEventsPage() {
       </div>
 
       {/* Events Table */}
-      <div className="rounded-xl border border-border bg-card overflow-hidden shadow-sm">
+      <div className="rounded-xl border border-[#E2DDD5] bg-white overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-muted/50 border-b border-border text-muted-foreground font-semibold">
+            <thead className="bg-[#F7F5F0] border-b border-[#E2DDD5] text-slate-600 font-semibold uppercase tracking-wider text-[11px]">
               <tr>
                 <th className="p-3.5">Ảnh bìa & Tên sự kiện</th>
                 <th className="p-3.5">Danh mục</th>
@@ -418,21 +547,21 @@ export default function AdminEventsPage() {
                 <th className="p-3.5 text-right">Thao tác</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody className="divide-y divide-[#E2DDD5]">
               {filteredEvents.map((event) => (
-                <tr key={event.id} className="hover:bg-muted/30 transition-colors">
+                <tr key={event.id} className="hover:bg-[#F7F5F0] transition-colors">
                   {/* Thumbnail & Title */}
                   <td className="p-3.5">
                     <div className="flex items-center gap-3">
                       <img
                         src={event.bannerUrl}
                         alt=""
-                        className="h-12 w-16 rounded-lg object-cover border border-border shrink-0"
+                        className="h-12 w-16 rounded-lg object-cover border border-[#E2DDD5] shrink-0"
                       />
                       <div className="min-w-0 max-w-xs">
-                        <p className="font-bold text-foreground text-xs truncate">{event.title}</p>
-                        <p className="text-[11px] text-muted-foreground font-mono">
-                          Mã: #EVT-{event.id}
+                        <p className="font-bold text-slate-900 text-xs truncate">{event.title}</p>
+                        <p className="text-[11px] text-slate-400 font-mono">
+                          #EVT-{event.id}
                         </p>
                       </div>
                     </div>
@@ -440,19 +569,19 @@ export default function AdminEventsPage() {
 
                   {/* Category */}
                   <td className="p-3.5">
-                    <Badge variant="secondary" className="text-[11px]">
+                    <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#0F766E]/10 text-[#0F766E] border border-[#0F766E]/20">
                       {event.category.name}
-                    </Badge>
+                    </span>
                   </td>
 
                   {/* Dates & Location */}
                   <td className="p-3.5 space-y-0.5">
-                    <div className="flex items-center gap-1 font-medium text-foreground">
-                      <Calendar className="h-3.5 w-3.5 text-primary" />
+                    <div className="flex items-center gap-1 font-medium text-slate-900">
+                      <Calendar className="h-3.5 w-3.5 text-[#0F766E]" />
                       <span>{new Date(event.startTime).toLocaleDateString("vi-VN")}</span>
                     </div>
-                    <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                      <MapPin className="h-3 w-3 text-muted-foreground" />
+                    <div className="flex items-center gap-1 text-[11px] text-slate-500">
+                      <MapPin className="h-3 w-3 text-slate-400" />
                       <span className="truncate max-w-[150px]">{event.venue}, {event.city}</span>
                     </div>
                   </td>
@@ -463,7 +592,7 @@ export default function AdminEventsPage() {
                       {event.ticketTypes.map((t) => (
                         <span
                           key={t.id}
-                          className="px-1.5 py-0.5 rounded bg-muted text-[10px] font-mono"
+                          className="px-1.5 py-0.5 rounded bg-[#F7F5F0] border border-[#E2DDD5] text-[10px] font-mono text-slate-700"
                         >
                           {t.name}: {t.price.toLocaleString("vi-VN")}₫ ({t.totalQuantity} vé)
                         </span>
@@ -474,13 +603,21 @@ export default function AdminEventsPage() {
                   {/* Status */}
                   <td className="p-3.5">
                     {event.status === "OPEN" ? (
-                      <Badge className="bg-emerald-500 text-white text-[10px]">ĐANG MỞ BÁN</Badge>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#D1FAE5] text-[#065F46] border border-[#A7F3D0]">
+                        Đang mở bán
+                      </span>
                     ) : event.status === "DRAFT" ? (
-                      <Badge variant="outline" className="text-[10px]">BẢN NHÁP</Badge>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A]">
+                        Bản nháp
+                      </span>
                     ) : event.status === "SOLD_OUT" ? (
-                      <Badge className="bg-amber-500 text-slate-950 text-[10px]">HẾT VÉ</Badge>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#FEE2E2] text-[#991B1B] border border-[#FCA5A5]">
+                        Hết vé
+                      </span>
                     ) : (
-                      <Badge variant="destructive" className="text-[10px]">ĐÃ ĐÓNG</Badge>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F3F4F6] text-[#374151] border border-[#D1D5DB]">
+                        Đã đóng
+                      </span>
                     )}
                   </td>
 

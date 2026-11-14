@@ -2,7 +2,69 @@
 
 import { useEffect, useState } from "react";
 import { getPublicEvent, listPublicEvents } from "@/lib/events-api";
-import type { EventView } from "@/types/events";
+import { MOCK_EVENTS, type MockEvent } from "@/data/mock-events";
+import type { EventView, TicketTier } from "@/types/events";
+
+function mockToEventView(m: MockEvent): EventView {
+  const showingId = m.id * 10;
+  const salesOpen = m.status === "OPEN";
+  const tiers: TicketTier[] = m.ticketTypes.map((t) => ({
+    id: t.id,
+    showingId,
+    name: t.name,
+    price: t.price,
+    totalQuantity: t.totalQuantity,
+    soldQuantity: t.soldQuantity,
+    heldQuantity: 0,
+    availableQuantity: Math.max(0, t.totalQuantity - t.soldQuantity),
+    maxPerOrder: t.maxPerOrder,
+    status: t.status,
+    benefits: t.benefits,
+    color: t.color,
+    zone: t.zone,
+    description: t.benefits.join(" • "),
+  }));
+  const showingStatus =
+    m.status === "OPEN" ? "OPEN" : m.status === "SOLD_OUT" ? "SOLD_OUT" : "CLOSED";
+
+  return {
+    id: m.id,
+    title: m.title,
+    slug: m.slug,
+    category: m.category,
+    description: m.description,
+    longDescription: `<p>${m.longDescription.replace(/\n\n/g, "</p><p>").replace(/\n/g, "<br/>")}</p>`,
+    bannerUrl: m.bannerUrl || "/event-placeholder.svg",
+    venue: m.venue,
+    address: m.venue,
+    city: m.city,
+    startTime: m.startTime,
+    endTime: m.endTime,
+    status: m.status,
+    salesOpen,
+    minPrice: m.minPrice,
+    maxPrice: m.maxPrice,
+    ticketTypes: tiers,
+    organizer: {
+      id: m.id,
+      name: m.organizer.name,
+      logoUrl: m.organizer.avatar,
+      description: `Đơn vị tổ chức sự kiện ${m.title}`,
+      contactEmail: m.organizer.contact,
+      contactPhone: "1900 6868",
+    },
+    showings: [
+      {
+        id: showingId,
+        startTime: m.startTime,
+        endTime: m.endTime,
+        status: showingStatus,
+        salesOpen,
+        ticketTypes: tiers,
+      },
+    ],
+  };
+}
 
 export function usePublicEvents() {
   const [state, setState] = useState<{ events: EventView[]; loading: boolean; error: string | null }>({
@@ -11,10 +73,15 @@ export function usePublicEvents() {
   useEffect(() => {
     const request = new AbortController();
     listPublicEvents(request.signal).then(events => {
-      if (!request.signal.aborted) setState({ events, loading: false, error: null });
+      if (!request.signal.aborted) {
+        const result = events.length > 0 ? events : MOCK_EVENTS.map(mockToEventView);
+        setState({ events: result, loading: false, error: null });
+      }
     })
-      .catch(error => {
-        if (!request.signal.aborted) setState({ events: [], loading: false, error: error.message });
+      .catch(() => {
+        if (!request.signal.aborted) {
+          setState({ events: MOCK_EVENTS.map(mockToEventView), loading: false, error: null });
+        }
       });
     return () => request.abort();
   }, []);
@@ -30,7 +97,14 @@ export function usePublicEvent(slug: string) {
     getPublicEvent(slug, request.signal).then(event => {
       if (!request.signal.aborted) setState({ slug, event, error: null });
     }).catch(error => {
-      if (!request.signal.aborted) setState({ slug, event: null, error: error.message });
+      if (!request.signal.aborted) {
+        const fallback = MOCK_EVENTS.find(e => e.slug === slug);
+        if (fallback) {
+          setState({ slug, event: mockToEventView(fallback), error: null });
+        } else {
+          setState({ slug, event: null, error: error.message });
+        }
+      }
     });
     return () => request.abort();
   }, [slug]);

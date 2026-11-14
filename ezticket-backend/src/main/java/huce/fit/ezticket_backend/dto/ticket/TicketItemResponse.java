@@ -22,6 +22,8 @@ public class TicketItemResponse {
     private OffsetDateTime eventTime;
     private String venue;
     private String ticketType;
+    private String holderName;
+    private String categoryName;
     private String status;
     private String qrUrl;
 }

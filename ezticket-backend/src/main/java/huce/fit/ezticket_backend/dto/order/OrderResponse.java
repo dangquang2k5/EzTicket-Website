@@ -21,6 +21,16 @@ public class OrderResponse {
     private Long id;
     private String orderCode;
     private String status;
+    private String orderStatus;
+    private String paymentStatus;
+    private String paymentMethod;
+    private String paymentRef;
+    private String eventTitle;
+    private String eventSlug;
+    private String venue;
+    private String userName;
+    private String userEmail;
+    private String userPhone;
     private BigDecimal totalAmount;
     private LocalDateTime holdExpiresAt;
     private LocalDateTime paidAt;
