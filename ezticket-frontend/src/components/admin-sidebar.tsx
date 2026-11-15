@@ -5,19 +5,16 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/auth-context";
 import {
-  LayoutDashboard,
+  Layers,
   Calendar,
-  Ticket,
   ShoppingBag,
   QrCode,
   Users,
   Settings,
   ArrowLeft,
   LogOut,
-  Shield,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 export function AdminSidebar() {
@@ -25,100 +22,89 @@ export function AdminSidebar() {
   const { user, logout } = useAuth();
 
   const menuItems = [
-    { label: "Tổng quan", href: "/admin", icon: LayoutDashboard },
-    { label: "Quản lý Sự kiện", href: "/admin/events", icon: Calendar, badge: "Scrum 26" },
-    { label: "Cấu hình Hạng vé", href: "/admin/tickets", icon: Ticket, badge: "Scrum 26" },
-    { label: "Đơn hàng & Vé bán", href: "/admin/orders", icon: ShoppingBag },
-    { label: "Soát vé QR Scanner", href: "/admin/scan", icon: QrCode },
-    { label: "Cài đặt cổng bán vé", href: "/admin/settings", icon: Settings },
+    { label: "Danh mục", href: "/admin/categories", icon: Layers },
+    { label: "Sự kiện", href: "/admin/events", icon: Calendar },
+    { label: "Đơn hàng", href: "/admin/orders", icon: ShoppingBag },
+    { label: "Soát vé (Check-in)", href: "/admin/scan", icon: QrCode },
+    { label: "Người dùng", href: "/admin/users", icon: Users },
+    { label: "Cài đặt hệ thống", href: "/admin/settings", icon: Settings },
   ];
 
   return (
-    <aside className="w-64 border-r border-border bg-sidebar text-sidebar-foreground flex flex-col min-h-screen shrink-0">
+    <aside className="w-64 border-r border-[#E2DDD5] bg-white text-slate-800 flex flex-col min-h-screen shrink-0 shadow-sm">
       {/* Brand Header */}
-      <div className="p-5 border-b border-sidebar-border flex items-center justify-between">
+      <div className="p-5 border-b border-[#E2DDD5] flex items-center justify-between">
         <Link href="/" className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-            <Ticket className="h-4 w-4" />
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0F766E] text-white shadow-sm font-black text-lg">
+            E
           </div>
           <div>
-            <span className="font-bold text-base tracking-tight text-foreground">EzTicket</span>
-            <span className="block text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-              Admin Portal
+            <span className="font-bold text-base tracking-tight text-slate-900">EzTicket</span>
+            <span className="block text-[11px] font-medium text-slate-500">
+              Cổng Quản trị viên
             </span>
           </div>
         </Link>
-        <Badge className="bg-amber-500 text-slate-950 text-[10px] font-bold">PRO</Badge>
+        <span className="bg-[#D1FAE5] text-[#065F46] border border-[#A7F3D0] text-[10px] font-bold px-2 py-0.5 rounded-full">
+          ADMIN
+        </span>
       </div>
 
       {/* Admin User Info Card */}
-      <div className="p-4 mx-3 my-3 rounded-xl border border-sidebar-border bg-sidebar-accent/50 flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-400 font-bold">
-          <Shield className="h-5 w-5" />
+      <div className="p-3.5 mx-3.5 my-3.5 rounded-xl border border-[#E2DDD5] bg-[#F7F5F0] flex items-center gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0F766E] text-white font-bold text-sm shadow-sm">
+          {user?.fullName?.slice(0, 2)?.toUpperCase() || "AD"}
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-xs font-bold text-foreground truncate">
-            {user?.fullName || "Admin"}
+          <p className="text-xs font-bold text-slate-900 truncate">
+            {user?.fullName || "Admin EzTicket"}
           </p>
-          <p className="text-[11px] text-muted-foreground truncate">{user?.email || "admin@ezticket.vn"}</p>
+          <p className="text-[11px] text-slate-500 truncate">{user?.email || "admin@ezticket.vn"}</p>
         </div>
       </div>
 
       {/* Navigation List */}
-      <nav className="flex-1 px-3 space-y-1 py-2">
-        <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-          Quản lý nền tảng
+      <nav className="flex-1 px-3 space-y-1.5 py-2">
+        <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-600">
+          QUẢN LÝ HỆ THỐNG
         </p>
         {menuItems.map((item) => {
-          const isActive = pathname === item.href;
+          const isActive = pathname === item.href || (item.href !== "/admin" && pathname.startsWith(item.href));
           const Icon = item.icon;
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={`flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
+              className={`flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-all ${
                 isActive
-                  ? "bg-primary text-primary-foreground font-semibold shadow-sm shadow-primary/20"
-                  : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                  ? "bg-[#0F766E] text-white font-semibold shadow-sm shadow-[#0F766E]/20"
+                  : "text-slate-600 hover:bg-[#F7F5F0] hover:text-[#0F766E]"
               }`}
             >
-              <div className="flex items-center gap-2.5">
-                <Icon className="h-4 w-4" />
-                <span>{item.label}</span>
-              </div>
-              {item.badge && (
-                <span
-                  className={`text-[10px] px-1.5 py-0.5 rounded-md font-semibold ${
-                    isActive
-                      ? "bg-white/20 text-white"
-                      : "bg-muted text-muted-foreground"
-                  }`}
-                >
-                  {item.badge}
-                </span>
-              )}
+              <Icon className={`h-4 w-4 ${isActive ? "text-white" : "text-slate-600"}`} />
+              <span>{item.label}</span>
             </Link>
           );
         })}
       </nav>
 
       {/* Bottom Actions */}
-      <div className="p-3 border-t border-sidebar-border space-y-1">
+      <div className="p-3.5 border-t border-[#E2DDD5] space-y-1 bg-white">
         <Link
           href="/"
-          className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "w-full justify-start gap-2 text-xs")}
+          className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "w-full justify-start gap-2 text-xs text-slate-600 hover:text-[#0F766E] hover:bg-[#F7F5F0]")}
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          Về trang mua vé Client
+          Xem trang khách hàng
         </Link>
         <Button
           variant="ghost"
           size="sm"
           onClick={logout}
-          className="w-full justify-start gap-2 text-xs text-destructive hover:text-destructive hover:bg-destructive/10"
+          className="w-full justify-start gap-2 text-xs text-red-600 hover:text-red-700 hover:bg-red-50"
         >
           <LogOut className="h-3.5 w-3.5" />
-          Đăng xuất quyền Admin
+          Đăng xuất tài khoản
         </Button>
       </div>
     </aside>

@@ -15,6 +15,11 @@ import org.springframework.data.repository.query.Param;
 public interface EventRepository extends JpaRepository<Event, Long> {
     boolean existsBySlug(String slug);
 
+    long countByCategoryId(Long categoryId);
+
+    @EntityGraph(attributePaths = {"category", "organizer"})
+    List<Event> findAllByOrderByCreatedAtDescIdDesc();
+
     @EntityGraph(attributePaths = {"category", "organizer"})
     Optional<Event> findBySlug(String slug);
 

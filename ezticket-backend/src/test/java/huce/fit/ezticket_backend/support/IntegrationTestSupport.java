@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import huce.fit.ezticket_backend.entity.Category;
 import huce.fit.ezticket_backend.entity.Event;
+import huce.fit.ezticket_backend.entity.EventShowing;
 import huce.fit.ezticket_backend.entity.TicketType;
 import huce.fit.ezticket_backend.entity.User;
 import huce.fit.ezticket_backend.entity.enums.EventStatus;
@@ -12,6 +13,7 @@ import huce.fit.ezticket_backend.entity.enums.UserRole;
 import huce.fit.ezticket_backend.entity.enums.UserStatus;
 import huce.fit.ezticket_backend.repository.CategoryRepository;
 import huce.fit.ezticket_backend.repository.EventRepository;
+import huce.fit.ezticket_backend.repository.EventShowingRepository;
 import huce.fit.ezticket_backend.repository.TicketTypeRepository;
 import huce.fit.ezticket_backend.repository.UserRepository;
 import huce.fit.ezticket_backend.security.JwtUtils;
@@ -132,6 +134,9 @@ public abstract class IntegrationTestSupport {
     protected EventRepository eventRepository;
 
     @Autowired
+    protected EventShowingRepository eventShowingRepository;
+
+    @Autowired
     protected TicketTypeRepository ticketTypeRepository;
 
     @Autowired
@@ -236,8 +241,24 @@ public abstract class IntegrationTestSupport {
     }
 
     protected TicketType newTicketType(Event event, String name, int totalQuantity, int maxPerOrder) {
+        EventShowing showing = eventShowingRepository.findByEventIdOrderByStartTimeAscIdAsc(event.getId()).stream()
+                .findFirst()
+                .orElseGet(() -> {
+                    LocalDateTime start = event.getStartTime() != null
+                            ? event.getStartTime()
+                            : LocalDateTime.now().plusHours(1);
+                    LocalDateTime end = event.getEndTime() != null
+                            ? event.getEndTime()
+                            : start.plusHours(2);
+                    return eventShowingRepository.save(EventShowing.builder()
+                            .event(event)
+                            .startTime(start)
+                            .endTime(end)
+                            .build());
+                });
         return ticketTypeRepository.save(TicketType.builder()
                 .event(event)
+                .showing(showing)
                 .name(name)
                 .price(new BigDecimal("500000"))
                 .totalQuantity(totalQuantity)

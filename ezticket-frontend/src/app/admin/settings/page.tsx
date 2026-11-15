@@ -6,14 +6,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Settings, Save, ShieldCheck, Bell, CreditCard, Sparkles, CheckCircle2 } from "lucide-react";
+import { Save, CreditCard, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 export default function AdminSettingsPage() {
   const [countdownMinutes, setCountdownMinutes] = useState(10);
   const [warningSeconds, setWarningSeconds] = useState(180);
   const [maxTicketsPerCustomer, setMaxTicketsPerCustomer] = useState(6);
-  const [platformFeePercent, setPlatformFeePercent] = useState(0);
 
   const handleSaveSettings = (e: React.FormEvent) => {
     e.preventDefault();

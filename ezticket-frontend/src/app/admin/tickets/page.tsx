@@ -1,13 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
-import Link from "next/link";
-import { MOCK_EVENTS, MockEvent, MockTicketType } from "@/data/mock-events";
-import { Button, buttonVariants } from "@/components/ui/button";
+import React, { useState, useEffect } from "react";
+import { MOCK_EVENTS } from "@/data/mock-events";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -22,16 +21,13 @@ import {
   Edit3,
   Trash2,
   Search,
-  Filter,
   CheckCircle2,
   DollarSign,
   Layers,
-  AlertCircle,
-  TrendingUp,
-  Percent,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { apiClient } from "@/lib/api";
 
 interface FlattenedTier {
   eventId: number;
@@ -68,6 +64,47 @@ export default function AdminTicketsPage() {
   const [tiers, setTiers] = useState<FlattenedTier[]>(initialTiers);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedEventId, setSelectedEventId] = useState<string>("ALL");
+
+  useEffect(() => {
+    let active = true;
+    apiClient<Array<{
+      id: number;
+      title: string;
+      ticketTypes?: Array<{
+        id: number;
+        name: string;
+        price: number;
+        totalQuantity: number;
+        soldQuantity: number;
+        maxPerOrder: number;
+        zone?: string;
+        status: string;
+      }>;
+    }>>("/api/admin/events")
+      .then((res) => {
+        if (!active || !res.ok || !res.data || res.data.length === 0) return;
+        const loaded: FlattenedTier[] = res.data.flatMap((evt) =>
+          (evt.ticketTypes || []).map((t, idx) => ({
+            eventId: evt.id,
+            eventTitle: evt.title,
+            tierId: t.id,
+            name: t.name,
+            price: Number(t.price),
+            totalQuantity: t.totalQuantity,
+            soldQuantity: t.soldQuantity,
+            maxPerOrder: t.maxPerOrder || 4,
+            status: (["OPEN", "SOLD_OUT", "CLOSED"].includes(t.status) ? t.status : "OPEN") as FlattenedTier["status"],
+            zone: t.zone || "Khu vực chính",
+            color: idx === 0 ? "amber" : idx === 1 ? "blue" : "emerald",
+          }))
+        );
+        if (loaded.length > 0) setTiers(loaded);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -148,6 +185,17 @@ export default function AdminTicketsPage() {
     }
 
     if (editingTier) {
+      void apiClient(`/api/admin/ticket-types/${editingTier.tierId}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          name: formData.name,
+          price: Number(formData.price),
+          totalQuantity: Number(formData.totalQuantity),
+          maxPerOrder: Number(formData.maxPerOrder),
+          zone: formData.zone,
+          status: formData.status,
+        }),
+      });
       // Edit
       setTiers((prev) =>
         prev.map((t) =>
@@ -167,6 +215,17 @@ export default function AdminTicketsPage() {
       );
       toast.success(`Đã cập nhật cấu hình hạng vé "${formData.name}" thành công!`);
     } else {
+      void apiClient(`/api/admin/events/${Number(formData.eventId)}/ticket-types`, {
+        method: "POST",
+        body: JSON.stringify({
+          name: formData.name,
+          price: Number(formData.price),
+          totalQuantity: Number(formData.totalQuantity),
+          maxPerOrder: Number(formData.maxPerOrder),
+          zone: formData.zone,
+          status: formData.status,
+        }),
+      });
       // Create new
       const targetEvent = MOCK_EVENTS.find((e) => e.id === Number(formData.eventId));
       const newTier: FlattenedTier = {
@@ -189,8 +248,13 @@ export default function AdminTicketsPage() {
     setIsModalOpen(false);
   };
 
-  const handleDeleteTier = (tierId: number, name: string) => {
+  const handleDeleteTier = async (tierId: number, name: string) => {
     if (confirm(`Bạn có chắc chắn muốn xóa hạng vé "${name}"?`)) {
+      const res = await apiClient(`/api/admin/ticket-types/${tierId}`, { method: "DELETE" });
+      if (!res.ok && res.status === 409) {
+        toast.error(res.message || "Không thể xóa hạng vé đã phát sinh giao dịch");
+        return;
+      }
       setTiers((prev) => prev.filter((t) => t.tierId !== tierId));
       toast.info(`Đã xóa hạng vé "${name}"`);
     }

@@ -1,12 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
-import Link from "next/link";
+import React, { useState, useEffect } from "react";
 import { INITIAL_ADMIN_ORDERS, AdminOrder } from "@/data/mock-admin-data";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -22,22 +21,16 @@ import {
   Clock,
   XCircle,
   AlertTriangle,
-  QrCode,
   Download,
-  CreditCard,
   Eye,
   Mail,
-  Phone,
   Calendar,
-  Ticket,
   DollarSign,
-  TrendingUp,
   ShoppingBag,
-  ExternalLink,
   RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
+import { apiClient } from "@/lib/api";
 
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<AdminOrder[]>(INITIAL_ADMIN_ORDERS);
@@ -45,6 +38,57 @@ export default function AdminOrdersPage() {
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [selectedOrder, setSelectedOrder] = useState<AdminOrder | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    apiClient<Array<{
+      id: number;
+      orderCode: string;
+      eventTitle?: string;
+      userName?: string;
+      userEmail?: string;
+      userPhone?: string;
+      totalAmount: number;
+      paymentMethod?: string;
+      status: string;
+      createdAt?: string;
+      items?: Array<{ ticketTypeName?: string; quantity: number; unitPrice: number }>;
+    }>>("/api/admin/orders")
+      .then((res) => {
+        if (!active || !res.ok || !res.data || res.data.length === 0) return;
+        setOrders(
+          res.data.map((o) => ({
+            id: String(o.id),
+            orderCode: o.orderCode,
+            eventTitle: o.eventTitle || o.items?.[0]?.ticketTypeName || "Sự kiện EzTicket",
+            customerName: o.userName || (o.userEmail ? o.userEmail.split("@")[0] : "Khách hàng"),
+            customerEmail: o.userEmail || "customer@ezticket.vn",
+            customerPhone: o.userPhone || "0900000000",
+            ticketDetails: (o.items || []).map((i) => ({
+              tierName: i.ticketTypeName || "Vé sự kiện",
+              quantity: i.quantity,
+              price: i.unitPrice,
+            })),
+            totalAmount: o.totalAmount,
+            paymentMethod: o.paymentMethod?.includes("MOMO")
+              ? "MOMO"
+              : o.paymentMethod?.includes("CARD")
+              ? "CREDIT_CARD"
+              : o.paymentMethod?.includes("QR")
+              ? "VIETQR"
+              : "VNPAY",
+            status: (["PAID", "HOLDING", "EXPIRED", "CANCELLED"].includes(o.status)
+              ? o.status
+              : "HOLDING") as AdminOrder["status"],
+            createdAt: (o.createdAt || "").replace("T", " ").slice(0, 19),
+          }))
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Filter orders
   const filteredOrders = orders.filter((order) => {
@@ -70,7 +114,14 @@ export default function AdminOrdersPage() {
     setIsDetailOpen(true);
   };
 
-  const handleUpdateStatus = (orderId: string, newStatus: AdminOrder["status"]) => {
+  const handleUpdateStatus = async (orderId: string, newStatus: AdminOrder["status"]) => {
+    const numId = Number(orderId);
+    if (!Number.isNaN(numId) && newStatus === "CANCELLED") {
+      await apiClient(`/api/admin/orders/${numId}/cancel`, {
+        method: "POST",
+        body: JSON.stringify({ reason: "Admin hủy đơn giữ chỗ" }),
+      });
+    }
     setOrders((prev) =>
       prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
     );
@@ -179,29 +230,38 @@ export default function AdminOrdersPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl font-bold text-foreground">
-              Quản lý Đơn hàng & Trạng thái Thanh toán
-            </h2>
-            <Badge variant="outline" className="border-amber-500/30 text-amber-600 dark:text-amber-400 text-xs">
-              SCRUM-26: Tiêu chuẩn 3
-            </Badge>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E2DDD5] pb-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0F766E]/10 text-[#0F766E]">
+            <ShoppingBag className="h-5 w-5" />
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Theo dõi danh sách người mua vé, trạng thái giao dịch (Đã thanh toán, Giữ chỗ, Hết hạn, Hủy) và thông tin vé điện tử
-          </p>
+          <div>
+            <h2 className="text-xl font-bold text-slate-900">Quản lý Đơn hàng</h2>
+            <p className="text-sm text-slate-500">Theo dõi giao dịch, trạng thái thanh toán và vé điện tử</p>
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
           <Button
             variant="outline"
             size="sm"
-            onClick={handleExportCSV}
-            className="gap-2 text-xs"
+            onClick={() => {
+              const holdingExpired = orders.filter(o => o.status === "HOLDING");
+              if (holdingExpired.length === 0) { toast.info("Không có đơn giữ chỗ nào cần hủy."); return; }
+              setOrders(prev => prev.map(o => o.status === "HOLDING" ? { ...o, status: "EXPIRED" as const } : o));
+              toast.success(`Đã hủy ${holdingExpired.length} đơn giữ chỗ quá hạn, hoàn trả kho vé.`);
+            }}
+            className="gap-1.5 text-xs border-[#E2DDD5] text-red-600 hover:text-red-700 hover:bg-red-50 hover:border-red-300"
           >
-            <Download className="h-3.5 w-3.5" /> Xuất file CSV
+            <XCircle className="h-3.5 w-3.5" /> Hủy đơn giữ chỗ quá hạn
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleExportCSV}
+            className="gap-2 text-xs border-[#E2DDD5]"
+          >
+            <Download className="h-3.5 w-3.5" /> Xuất CSV
           </Button>
           <Button
             variant="outline"
@@ -210,7 +270,7 @@ export default function AdminOrdersPage() {
               setOrders(INITIAL_ADMIN_ORDERS);
               toast.info("Đã làm mới danh sách dữ liệu mẫu.");
             }}
-            className="gap-1.5 text-xs"
+            className="gap-1.5 text-xs border-[#E2DDD5]"
           >
             <RefreshCw className="h-3.5 w-3.5" /> Tải lại
           </Button>
@@ -219,58 +279,66 @@ export default function AdminOrdersPage() {
 
       {/* Metrics Summary Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="p-4 bg-card/60 backdrop-blur-sm border-border">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-muted-foreground">Tổng doanh thu thực tế</p>
-            <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600">
-              <DollarSign className="h-4 w-4" />
+        <Card className="border-[#E2DDD5] bg-white shadow-sm">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between mb-1">
+              <p className="text-xs font-medium text-slate-500">Tổng doanh thu</p>
+              <div className="p-1.5 rounded-lg bg-[#D1FAE5] text-[#065F46]">
+                <DollarSign className="h-4 w-4" />
+              </div>
             </div>
-          </div>
-          <p className="text-xl font-bold text-foreground mt-1">
-            {totalRevenue.toLocaleString("vi-VN")} ₫
-          </p>
-          <p className="text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1 mt-1 font-medium">
-            <CheckCircle2 className="h-3 w-3" /> {paidCount} đơn đã thanh toán thành công
-          </p>
+            <p className="text-xl font-bold text-slate-900">
+              {totalRevenue.toLocaleString("vi-VN")} ₫
+            </p>
+            <p className="text-[11px] text-[#065F46] flex items-center gap-1 mt-1 font-medium">
+              <CheckCircle2 className="h-3 w-3" /> {paidCount} đơn đã thanh toán
+            </p>
+          </CardContent>
         </Card>
 
-        <Card className="p-4 bg-card/60 backdrop-blur-sm border-border">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-muted-foreground">Tổng đơn đặt vé</p>
-            <div className="p-2 rounded-lg bg-primary/10 text-primary">
-              <ShoppingBag className="h-4 w-4" />
+        <Card className="border-[#E2DDD5] bg-white shadow-sm">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between mb-1">
+              <p className="text-xs font-medium text-slate-500">Tổng đơn hàng</p>
+              <div className="p-1.5 rounded-lg bg-[#0F766E]/10 text-[#0F766E]">
+                <ShoppingBag className="h-4 w-4" />
+              </div>
             </div>
-          </div>
-          <p className="text-xl font-bold text-foreground mt-1">{orders.length} Đơn hàng</p>
-          <p className="text-[11px] text-muted-foreground mt-1">
-            Toàn bộ giao dịch ghi nhận trên hệ thống
-          </p>
+            <p className="text-xl font-bold text-slate-900">{orders.length} Đơn</p>
+            <p className="text-[11px] text-slate-400 mt-1">
+              Toàn bộ giao dịch trên hệ thống
+            </p>
+          </CardContent>
         </Card>
 
-        <Card className="p-4 bg-card/60 backdrop-blur-sm border-border">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-muted-foreground">Đang giữ chỗ (Holding)</p>
-            <div className="p-2 rounded-lg bg-amber-500/10 text-amber-600">
-              <Clock className="h-4 w-4" />
+        <Card className="border-[#E2DDD5] bg-white shadow-sm">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between mb-1">
+              <p className="text-xs font-medium text-slate-500">Đang giữ chỗ</p>
+              <div className="p-1.5 rounded-lg bg-[#FEF3C7] text-[#92400E]">
+                <Clock className="h-4 w-4" />
+              </div>
             </div>
-          </div>
-          <p className="text-xl font-bold text-foreground mt-1">{holdingCount} Đơn</p>
-          <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1">
-            Trong phiên đếm ngược 10:00 (Scrum 25)
-          </p>
+            <p className="text-xl font-bold text-slate-900">{holdingCount} Đơn</p>
+            <p className="text-[11px] text-[#92400E] mt-1">
+              Trong phiên đếm ngược 10 phút
+            </p>
+          </CardContent>
         </Card>
 
-        <Card className="p-4 bg-card/60 backdrop-blur-sm border-border">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-muted-foreground">Hết hạn / Hủy đơn</p>
-            <div className="p-2 rounded-lg bg-rose-500/10 text-rose-600">
-              <XCircle className="h-4 w-4" />
+        <Card className="border-[#E2DDD5] bg-white shadow-sm">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between mb-1">
+              <p className="text-xs font-medium text-slate-500">Hết hạn / Đã hủy</p>
+              <div className="p-1.5 rounded-lg bg-[#FEE2E2] text-[#991B1B]">
+                <XCircle className="h-4 w-4" />
+              </div>
             </div>
-          </div>
-          <p className="text-xl font-bold text-foreground mt-1">{expiredCount} Đơn</p>
-          <p className="text-[11px] text-muted-foreground mt-1">
-            Vé tự động giải phóng lại kho mở bán
-          </p>
+            <p className="text-xl font-bold text-slate-900">{expiredCount} Đơn</p>
+            <p className="text-[11px] text-slate-400 mt-1">
+              Vé tự động hoàn trả về kho
+            </p>
+          </CardContent>
         </Card>
       </div>
 

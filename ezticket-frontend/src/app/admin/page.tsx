@@ -14,12 +14,8 @@ import {
   TrendingUp,
   ArrowUpRight,
   PlusCircle,
-  Clock,
-  Sparkles,
   ShoppingBag,
-  CheckCircle2,
   Layers,
-  ExternalLink,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 

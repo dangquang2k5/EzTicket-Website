@@ -2,11 +2,10 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/auth-context";
-import { ThemeToggle } from "@/components/theme-toggle";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { CustomSelect } from "@/components/ui/custom-select";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,28 +15,29 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  Ticket,
-  User,
-  Shield,
-  LogOut,
-  Calendar,
-  Compass,
-  Info,
+  Search,
   Menu,
   X,
-  CreditCard,
-  Settings,
+  User,
+  Ticket,
+  Lock,
+  ShoppingBag,
+  Shield,
+  LogOut,
   ChevronDown,
-  Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
-export function Navbar() {
+function NavbarInner() {
   const { user, isAuthenticated, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const pathname = usePathname();
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const [keyword, setKeyword] = useState(searchParams?.get("q") || "");
+  const [selectedCity, setSelectedCity] = useState(searchParams?.get("city") || "ALL");
 
   const isAdmin = user?.role === "ROLE_ADMIN" || user?.role === "ADMIN";
 
@@ -47,237 +47,286 @@ export function Navbar() {
     router.push("/");
   };
 
-  const navLinks = [
-    { label: "Trang chủ", href: "/" },
-    { label: "Sự kiện", href: "/events" },
-    { label: "Khám phá", href: "/#explore" },
-    { label: "Giới thiệu", href: "/#about" },
-  ];
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const params = new URLSearchParams();
+    if (keyword.trim()) params.set("q", keyword.trim());
+    if (selectedCity && selectedCity !== "ALL") params.set("city", selectedCity);
+    router.push(`/events?${params.toString()}`);
+  };
+
+  const userInitials = user?.fullName
+    ? user.fullName
+        .trim()
+        .split(" ")
+        .slice(-2)
+        .map((w) => w[0]?.toUpperCase())
+        .join("")
+    : user?.email ? user.email.slice(0, 2).toUpperCase() : "U";
 
   return (
-    <nav className="sticky top-0 z-50 w-full border-b border-border/60 bg-background/85 backdrop-blur-lg transition-colors">
-      <div className="container mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
-        {/* Brand Logo */}
-        <Link href="/" className="flex items-center gap-2.5 transition-opacity hover:opacity-90">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-md shadow-primary/25">
-            <Ticket className="h-5 w-5" />
-          </div>
-          <div className="flex flex-col">
-            <span className="text-xl font-bold tracking-tight bg-gradient-to-r from-primary via-indigo-500 to-purple-500 bg-clip-text text-transparent">
+    <header className="sticky top-0 z-50 w-full border-b border-border/80 bg-white dark:bg-[#132220] transition-colors">
+      <div className="container mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+        {/* Brand Logo & Explore Link */}
+        <div className="flex items-center gap-6 shrink-0">
+          <Link href="/" className="flex items-center gap-2.5 group">
+            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-[#0F766E] text-white font-bold text-lg shadow-sm transition-transform group-hover:scale-105">
+              E
+            </div>
+            <span className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
               EzTicket
             </span>
-            <span className="text-[10px] font-medium text-muted-foreground leading-none">
-              Đặt vé trực tuyến
-            </span>
-          </div>
-        </Link>
+          </Link>
 
-        {/* Desktop Navigation Links */}
-        <div className="hidden md:flex items-center gap-6">
-          {navLinks.map((link) => {
-            const isActive = pathname === link.href;
-            return (
-              <Link
-                key={link.label}
-                href={link.href}
-                className={`text-sm font-medium transition-colors hover:text-primary ${
-                  isActive ? "text-primary font-semibold" : "text-muted-foreground"
-                }`}
-              >
-                {link.label}
-              </Link>
-            );
-          })}
+          <Link
+            href="/events"
+            className={cn(
+              "text-sm font-medium transition-colors hover:text-[#0F766E]",
+              pathname === "/events" ? "text-[#0F766E] font-semibold" : "text-slate-600 dark:text-slate-300"
+            )}
+          >
+            Khám phá sự kiện
+          </Link>
         </div>
 
-        {/* Right Action Items */}
-        <div className="flex items-center gap-3">
-          <ThemeToggle />
+        {/* Search & City Filter Bar (UI Screenshot Match) */}
+        <form
+          onSubmit={handleSearchSubmit}
+          className="hidden md:flex items-center gap-2 flex-1 max-w-md mx-4"
+        >
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <input
+              type="text"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              placeholder="Tìm kiếm sự kiện, địa điểm..."
+              className="w-full h-9 pl-9 pr-3 text-xs bg-[#EFECE6] dark:bg-slate-800/80 border-0 rounded-xl placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-[#0F766E]"
+            />
+          </div>
 
-          {/* User Auth Section */}
+          <CustomSelect
+            value={selectedCity}
+            onChange={(val) => {
+              setSelectedCity(val);
+              const params = new URLSearchParams();
+              if (keyword.trim()) params.set("q", keyword.trim());
+              if (val !== "ALL") params.set("city", val);
+              router.push(`/events?${params.toString()}`);
+            }}
+            ariaLabel="Chọn thành phố"
+            align="right"
+            options={[
+              { value: "ALL", label: "Thành phố: Tất cả" },
+              { value: "Hà Nội", label: "Hà Nội" },
+              { value: "TP. Hồ Chí Minh", label: "TP. Hồ Chí Minh" },
+              { value: "Đà Nẵng", label: "Đà Nẵng" },
+            ]}
+            triggerClassName="h-9 bg-[#EFECE6] dark:bg-slate-800/80 border-0 rounded-xl min-w-[150px]"
+          />
+        </form>
+
+        {/* Right Action: Auth Buttons or User Profile */}
+        <div className="flex items-center gap-3 shrink-0">
           {isAuthenticated && user ? (
-            <div className="flex items-center gap-2">
-              {/* Admin Portal Quick Access */}
+            <div className="flex items-center gap-3">
+              <Link
+                href="/my-tickets"
+                className="hidden sm:inline-flex text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-[#0F766E] transition-colors"
+              >
+                Vé của tôi
+              </Link>
+
               {isAdmin && (
                 <Link
                   href="/admin"
-                  className={cn(
-                    buttonVariants({ variant: "outline", size: "sm" }),
-                    "hidden sm:inline-flex border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20"
-                  )}
+                  className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/20"
                 >
-                  <Shield className="h-3.5 w-3.5 mr-1.5" />
-                  Quản trị Admin
+                  <Shield className="h-3 w-3" />
+                  Quản trị
                 </Link>
               )}
 
-              {/* User Dropdown */}
               <DropdownMenu>
                 <DropdownMenuTrigger
                   render={
                     <Button
-                      variant="outline"
-                      className="gap-2 rounded-full pl-2 pr-3 border-border hover:border-primary/50"
+                      variant="ghost"
+                      className="gap-2 h-9 px-2 hover:bg-slate-100 dark:hover:bg-slate-800"
                     >
-                      <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
-                        {user.fullName ? user.fullName.charAt(0).toUpperCase() : "U"}
+                      <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#D1FAE5] text-[#065F46] text-xs font-bold">
+                        {userInitials || "AN"}
                       </div>
-                      <span className="max-w-[100px] truncate text-xs font-semibold hidden sm:inline-block">
+                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 hidden sm:inline-block">
                         {user.fullName || user.email}
                       </span>
-                      <ChevronDown className="h-3 w-3 text-muted-foreground" />
                     </Button>
                   }
                 />
-                <DropdownMenuContent align="end" className="w-56 p-2">
-                  <DropdownMenuLabel className="font-normal">
-                    <div className="flex flex-col space-y-1">
-                      <p className="text-sm font-semibold text-foreground leading-none">
-                        {user.fullName}
-                      </p>
-                      <p className="text-xs text-muted-foreground truncate">{user.email}</p>
-                      <div className="pt-1">
-                        {isAdmin ? (
-                          <Badge className="bg-amber-500 text-slate-950 text-[10px] font-bold">
-                            QUẢN TRỊ VIÊN
-                          </Badge>
-                        ) : (
-                          <Badge variant="secondary" className="text-[10px]">
-                            KHÁCH HÀNG
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
+                <DropdownMenuContent align="end" className="w-56 p-1.5 bg-white dark:bg-[#132220] border border-border shadow-lg rounded-lg">
+                  <DropdownMenuLabel className="font-normal px-2.5 py-2">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight">
+                      {user.fullName || "Khách hàng"}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                      {user.email}
+                    </p>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    render={
+                      <Link href="/profile" className="cursor-pointer flex items-center gap-2 px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200">
+                        <User className="h-3.5 w-3.5 text-slate-500" />
+                        <span>Thông tin cá nhân</span>
+                      </Link>
+                    }
+                  />
+                  <DropdownMenuItem
+                    render={
+                      <Link href="/profile#password" className="cursor-pointer flex items-center gap-2 px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200">
+                        <Lock className="h-3.5 w-3.5 text-slate-500" />
+                        <span>Đổi mật khẩu</span>
+                      </Link>
+                    }
+                  />
+                  <DropdownMenuItem
+                    render={
+                      <Link href="/orders" className="cursor-pointer flex items-center gap-2 px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200">
+                        <ShoppingBag className="h-3.5 w-3.5 text-slate-500" />
+                        <span>Đơn hàng của tôi</span>
+                      </Link>
+                    }
+                  />
+                  <DropdownMenuItem
+                    render={
+                      <Link href="/my-tickets" className="cursor-pointer flex items-center gap-2 px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200">
+                        <Ticket className="h-3.5 w-3.5 text-slate-500" />
+                        <span>Vé của tôi</span>
+                      </Link>
+                    }
+                  />
                   {isAdmin && (
-                    <DropdownMenuItem
-                      render={
-                        <Link
-                          href="/admin"
-                          className="cursor-pointer flex items-center gap-2 font-medium text-amber-600 dark:text-amber-400"
-                        />
-                      }
-                    >
-                      <Shield className="h-4 w-4" />
-                      Trang quản trị (Admin)
-                    </DropdownMenuItem>
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        render={
+                          <Link href="/admin" className="cursor-pointer flex items-center gap-2 px-2.5 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
+                            <Shield className="h-3.5 w-3.5 text-amber-600" />
+                            <span>Quản trị hệ thống</span>
+                          </Link>
+                        }
+                      />
+                    </>
                   )}
-                  <DropdownMenuItem
-                    render={<Link href="/my-tickets" className="cursor-pointer flex items-center gap-2" />}
-                  >
-                    <Ticket className="h-4 w-4" />
-                    Vé của tôi
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    render={<Link href="/#orders" className="cursor-pointer flex items-center gap-2" />}
-                  >
-                    <CreditCard className="h-4 w-4" />
-                    Lịch sử giao dịch
-                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     onClick={handleLogout}
-                    className="cursor-pointer text-destructive focus:text-destructive flex items-center gap-2"
+                    className="cursor-pointer flex items-center gap-2 px-2.5 py-1.5 text-xs text-red-600 dark:text-red-400 focus:text-red-600 focus:bg-red-50 dark:focus:bg-red-950/30"
                   >
-                    <LogOut className="h-4 w-4" />
-                    Đăng xuất
+                    <LogOut className="h-3.5 w-3.5 text-red-500" />
+                    <span>Đăng xuất</span>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
           ) : (
             <div className="flex items-center gap-2">
-              <Link href="/login" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+              <Link
+                href="/login"
+                className="h-9 px-3.5 inline-flex items-center justify-center text-xs font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-md hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+              >
                 Đăng nhập
               </Link>
-              <Link href="/register" className={cn(buttonVariants({ size: "sm" }), "shadow-sm shadow-primary/25")}>
+              <Link
+                href="/register"
+                className="h-9 px-3.5 inline-flex items-center justify-center text-xs font-medium bg-[#0F766E] hover:bg-[#115E59] text-white rounded-md shadow-sm transition-colors"
+              >
                 Đăng ký
               </Link>
             </div>
           )}
 
-          {/* Mobile Menu Button */}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="md:hidden"
+          {/* Mobile hamburger */}
+          <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            aria-label="Toggle mobile menu"
+            className="md:hidden p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 rounded-md"
+            aria-label="Toggle menu"
           >
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </Button>
+          </button>
         </div>
       </div>
 
-      {/* Mobile Drawer Menu */}
+      {/* Mobile Menu Dropdown */}
       {mobileMenuOpen && (
-        <div className="border-b border-border bg-background px-4 py-4 md:hidden animate-in slide-in-from-top duration-200">
-          <div className="flex flex-col space-y-3">
-            {navLinks.map((link) => (
-              <Link
-                key={link.label}
-                href={link.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className="text-sm font-medium py-1.5 px-2 rounded-md hover:bg-muted"
-              >
-                {link.label}
-              </Link>
-            ))}
+        <div className="md:hidden border-t border-border bg-white dark:bg-[#132220] px-4 py-4 space-y-3">
+          <form onSubmit={handleSearchSubmit} className="space-y-2">
+            <input
+              type="text"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              placeholder="Tìm kiếm sự kiện, địa điểm..."
+              className="w-full h-9 px-3 text-xs bg-[#EFECE6] dark:bg-slate-800 border-0 rounded-md"
+            />
+            <select
+              value={selectedCity}
+              onChange={(e) => setSelectedCity(e.target.value)}
+              className="w-full h-9 px-3 text-xs bg-[#EFECE6] dark:bg-slate-800 border-0 rounded-md"
+            >
+              <option value="ALL">Thành phố: Tất cả</option>
+              <option value="Hà Nội">Hà Nội</option>
+              <option value="TP. Hồ Chí Minh">TP. Hồ Chí Minh</option>
+              <option value="Đà Nẵng">Đà Nẵng</option>
+            </select>
+            <Button type="submit" size="sm" className="w-full bg-[#0F766E] hover:bg-[#115E59] text-white">
+              Tìm kiếm
+            </Button>
+          </form>
 
-            <div className="border-t border-border pt-3">
-              {isAuthenticated && user ? (
-                <div className="space-y-2">
-                  <div className="px-2 py-1">
-                    <p className="text-xs text-muted-foreground">Đang đăng nhập với:</p>
-                    <p className="font-semibold text-sm">{user.fullName || user.email}</p>
-                    {isAdmin && (
-                      <Badge className="mt-1 bg-amber-500 text-slate-950 text-[10px]">Admin</Badge>
-                    )}
-                  </div>
-                  {isAdmin && (
-                    <Link
-                      href="/admin"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-full justify-start gap-2")}
-                    >
-                      <Shield className="h-4 w-4" /> Bảng quản trị Admin
-                    </Link>
-                  )}
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    className="w-full justify-start gap-2"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      handleLogout();
-                    }}
-                  >
-                    <LogOut className="h-4 w-4" /> Đăng xuất
-                  </Button>
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-2">
-                  <Link
-                    href="/login"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={cn(buttonVariants({ variant: "outline", size: "sm" }), "text-center justify-center")}
-                  >
-                    Đăng nhập
-                  </Link>
-                  <Link
-                    href="/register"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={cn(buttonVariants({ size: "sm" }), "text-center justify-center")}
-                  >
-                    Đăng ký
-                  </Link>
-                </div>
-              )}
-            </div>
+          <div className="pt-2 border-t border-border flex flex-col space-y-2 text-xs">
+            <Link
+              href="/events"
+              onClick={() => setMobileMenuOpen(false)}
+              className="py-1.5 font-medium text-slate-800 dark:text-slate-200"
+            >
+              Khám phá sự kiện
+            </Link>
+            {isAuthenticated && (
+              <>
+                <Link
+                  href="/my-tickets"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="py-1.5 font-medium text-slate-800 dark:text-slate-200"
+                >
+                  Vé của tôi
+                </Link>
+                <Link
+                  href="/orders"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="py-1.5 font-medium text-slate-800 dark:text-slate-200"
+                >
+                  Đơn hàng của tôi
+                </Link>
+                <Link
+                  href="/profile"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="py-1.5 font-medium text-slate-800 dark:text-slate-200"
+                >
+                  Hồ sơ cá nhân
+                </Link>
+              </>
+            )}
           </div>
         </div>
       )}
-    </nav>
+    </header>
+  );
+}
+
+export function Navbar() {
+  return (
+    <React.Suspense fallback={<header className="sticky top-0 z-50 w-full border-b border-[#E2DDD5] bg-white h-16" />}>
+      <NavbarInner />
+    </React.Suspense>
   );
 }

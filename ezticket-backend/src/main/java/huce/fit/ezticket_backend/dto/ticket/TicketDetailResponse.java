@@ -24,6 +24,7 @@ public class TicketDetailResponse {
     private String ticketType;
     private String holderName;
     private String buyerEmail;
+    private String categoryName;
     private String status;
     private String qrContent;
     private String qrSignature;

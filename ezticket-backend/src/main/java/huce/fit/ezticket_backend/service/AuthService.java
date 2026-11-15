@@ -1,23 +1,22 @@
 package huce.fit.ezticket_backend.service;
 
-import huce.fit.ezticket_backend.dto.auth.AuthResponse;
-import huce.fit.ezticket_backend.dto.auth.LoginRequest;
-import huce.fit.ezticket_backend.dto.auth.RegisterRequest;
+import huce.fit.ezticket_backend.dto.auth.*;
 import huce.fit.ezticket_backend.entity.User;
 import huce.fit.ezticket_backend.entity.enums.UserRole;
 import huce.fit.ezticket_backend.entity.enums.UserStatus;
+import huce.fit.ezticket_backend.exception.AuthException;
 import huce.fit.ezticket_backend.repository.UserRepository;
 import huce.fit.ezticket_backend.security.JwtUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
-import huce.fit.ezticket_backend.exception.AuthException;
-import org.springframework.http.HttpStatus;
 
 @Service
 @RequiredArgsConstructor
@@ -76,6 +75,9 @@ public class AuthService {
                 .expiresIn(jwtUtils.getAccessTokenExpiration() / 1000)
                 .email(user.getEmail())
                 .role(user.getRole().name())
+                .fullName(user.getFullName())
+                .phone(user.getPhone())
+                .address(user.getAddress())
                 .build();
 
         return ResponseEntity.ok()
@@ -105,8 +107,59 @@ public class AuthService {
                 .expiresIn(jwtUtils.getAccessTokenExpiration() / 1000)
                 .email(user.getEmail())
                 .role(user.getRole().name())
+                .fullName(user.getFullName())
+                .phone(user.getPhone())
+                .address(user.getAddress())
                 .build();
 
         return ResponseEntity.ok(body);
+    }
+
+    // Tiêu chuẩn 4: GET /api/auth/me — trả về thông tin người dùng hiện tại
+    public AuthResponse getCurrentUser(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new AuthException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "Người dùng không tồn tại"));
+
+        return AuthResponse.builder()
+                .email(user.getEmail())
+                .role(user.getRole().name())
+                .fullName(user.getFullName())
+                .phone(user.getPhone())
+                .address(user.getAddress())
+                .build();
+    }
+
+    // Tiêu chuẩn 5: PUT /api/auth/profile — cập nhật hồ sơ cá nhân
+    @Transactional
+    public AuthResponse updateProfile(String email, UpdateProfileRequest request) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new AuthException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "Người dùng không tồn tại"));
+
+        user.setFullName(request.getFullName());
+        if (request.getPhone() != null) user.setPhone(request.getPhone());
+        if (request.getAddress() != null) user.setAddress(request.getAddress());
+        userRepository.save(user);
+
+        return AuthResponse.builder()
+                .email(user.getEmail())
+                .role(user.getRole().name())
+                .fullName(user.getFullName())
+                .phone(user.getPhone())
+                .address(user.getAddress())
+                .build();
+    }
+
+    // Tiêu chuẩn 6: PUT /api/auth/change-password — đổi mật khẩu
+    @Transactional
+    public void changePassword(String email, ChangePasswordRequest request) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new AuthException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "Người dùng không tồn tại"));
+
+        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPasswordHash())) {
+            throw new AuthException(HttpStatus.BAD_REQUEST, "WRONG_PASSWORD", "Mật khẩu hiện tại không đúng");
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        userRepository.save(user);
     }
 }

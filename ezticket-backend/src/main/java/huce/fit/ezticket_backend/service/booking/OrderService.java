@@ -74,12 +74,31 @@ public class OrderService {
         }
     }
 
-    private OrderResponse toResponse(Order order) {
+    public OrderResponse toResponse(Order order) {
         List<OrderItem> items = orderItemRepository.findByOrderId(order.getId());
+        var firstEvent = items.stream()
+                .filter(i -> i.getTicketType() != null && i.getTicketType().getEvent() != null)
+                .map(i -> i.getTicketType().getEvent())
+                .findFirst()
+                .orElse(null);
+        String paymentStatus = order.getPaymentStatus() != null
+                ? order.getPaymentStatus().name()
+                : (order.getStatus() == OrderStatus.PAID ? "SUCCEEDED"
+                : (order.getStatus() == OrderStatus.HOLDING || order.getStatus() == OrderStatus.PENDING ? "PENDING" : "FAILED"));
         return OrderResponse.builder()
                 .id(order.getId())
                 .orderCode(order.getOrderCode())
                 .status(order.getStatus().name())
+                .orderStatus(order.getStatus().name())
+                .paymentStatus(paymentStatus)
+                .paymentMethod(order.getPaymentMethod())
+                .paymentRef(order.getPaymentRef())
+                .eventTitle(firstEvent != null ? firstEvent.getTitle() : null)
+                .eventSlug(firstEvent != null ? firstEvent.getSlug() : null)
+                .venue(firstEvent != null ? firstEvent.getVenue() : null)
+                .userName(order.getUser() != null ? order.getUser().getFullName() : null)
+                .userEmail(order.getUser() != null ? order.getUser().getEmail() : null)
+                .userPhone(order.getUser() != null ? order.getUser().getPhone() : null)
                 .totalAmount(order.getTotalAmount())
                 .holdExpiresAt(order.getHoldExpiresAt())
                 .paidAt(order.getPaidAt())

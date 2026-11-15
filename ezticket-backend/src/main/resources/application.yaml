@@ -88,9 +88,6 @@ app:
       result-url: ${PAYMENT_RESULT_URL:http://localhost:3000/payments/result}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
-  booking:
-    hold-ttl-seconds: 600
-    expiry-scan-ms: 1000
   realtime:
     publish-delay-ms: 100
   seed:

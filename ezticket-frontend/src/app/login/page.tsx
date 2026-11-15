@@ -2,30 +2,25 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Navbar } from "@/components/navbar";
+import { Footer } from "@/components/footer";
 import { useAuth } from "@/context/auth-context";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import {
-  Ticket,
-  Mail,
-  Lock,
-  Eye,
-  EyeOff,
-  AlertCircle,
-  CheckCircle2,
-  ArrowRight,
-  Shield,
-  Loader2,
-  Sparkles,
-} from "lucide-react";
 import { toast } from "sonner";
 
 export default function LoginPage() {
+  return (
+    <React.Suspense fallback={<div className="min-h-screen bg-[#F7F5F0]" />}>
+      <LoginForm />
+    </React.Suspense>
+  );
+}
+
+function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextUrl = searchParams.get("next") || "/";
   const { login } = useAuth();
 
   const [email, setEmail] = useState("");
@@ -33,265 +28,156 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  // Validation Errors
-  const [errors, setErrors] = useState<{ email?: string; password?: string; general?: string }>({});
-  const [touched, setTouched] = useState<{ email?: boolean; password?: boolean }>({});
-
-  const validateEmail = (val: string) => {
-    if (!val.trim()) return "Email không được để trống";
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(val)) return "Email không đúng định dạng (ví dụ: user@ezticket.vn)";
-    return undefined;
-  };
-
-  const validatePassword = (val: string) => {
-    if (!val) return "Mật khẩu không được để trống";
-    if (val.length < 6) return "Mật khẩu tối thiểu 6 ký tự";
-    return undefined;
-  };
-
-  const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
-    setEmail(val);
-    if (touched.email) {
-      setErrors((prev) => ({ ...prev, email: validateEmail(val) }));
-    }
-  };
-
-  const handlePasswordChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
-    setPassword(val);
-    if (touched.password) {
-      setErrors((prev) => ({ ...prev, password: validatePassword(val) }));
-    }
-  };
-
-  const handleBlur = (field: "email" | "password") => {
-    setTouched((prev) => ({ ...prev, [field]: true }));
-    if (field === "email") {
-      setErrors((prev) => ({ ...prev, email: validateEmail(email) }));
-    } else {
-      setErrors((prev) => ({ ...prev, password: validatePassword(password) }));
-    }
-  };
+  const [generalError, setGeneralError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setTouched({ email: true, password: true });
+    setGeneralError(null);
 
-    const emailError = validateEmail(email);
-    const passwordError = validatePassword(password);
-
-    if (emailError || passwordError) {
-      setErrors({ email: emailError, password: passwordError });
-      toast.error("Vui lòng kiểm tra lại thông tin đăng nhập");
+    if (!email.trim() || !password) {
+      setGeneralError("Vui lòng nhập đầy đủ email và mật khẩu");
       return;
     }
 
     setIsSubmitting(true);
-    setErrors({});
-
     try {
-      const result = await login(email, password);
+      const result = await login(email.trim(), password);
       if (result.success) {
-        toast.success("Đăng nhập thành công!", {
-          description: result.message || "Chào mừng bạn quay trở lại với EzTicket",
-        });
-        const next = new URLSearchParams(window.location.search).get("next");
-        let returnTo: URL | null = null;
-        try { if (next?.startsWith("/")) returnTo = new URL(next, window.location.origin); }
-        catch { /* Ignore invalid return URLs and use the normal landing page. */ }
-        if (returnTo && returnTo.origin === window.location.origin && returnTo.pathname !== "/login") {
-          router.push(returnTo.pathname + returnTo.search + returnTo.hash);
-        } else if (result.role === "ADMIN" || result.role === "ROLE_ADMIN") {
+        toast.success("Đăng nhập thành công!");
+        if (result.role === "ROLE_ADMIN" || result.role === "ADMIN") {
           router.push("/admin");
         } else {
-          router.push("/");
+          router.push(nextUrl);
         }
       } else {
-        setErrors({ general: result.message || "Tài khoản hoặc mật khẩu không chính xác" });
-        toast.error(result.message || "Đăng nhập thất bại");
+        setGeneralError(result.message || "Email hoặc mật khẩu không đúng. Vui lòng kiểm tra thông tin và thử lại.");
+        toast.error("Đăng nhập thất bại");
       }
-    } catch (err: unknown) {
-      setErrors({ general: err instanceof Error ? err.message : "Đã xảy ra lỗi kết nối" });
-      toast.error("Không thể kết nối đến máy chủ");
+    } catch {
+      setGeneralError("Email hoặc mật khẩu không đúng. Vui lòng kiểm tra thông tin và thử lại.");
+      toast.error("Đăng nhập thất bại");
     } finally {
       setIsSubmitting(false);
     }
   };
 
-
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4 py-12 relative overflow-hidden">
-      {/* Background Glows */}
-      <div className="pointer-events-none absolute -top-40 -left-40 h-96 w-96 rounded-full bg-primary/15 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-40 -right-40 h-96 w-96 rounded-full bg-purple-500/15 blur-3xl" />
+    <div className="min-h-screen bg-[#F7F5F0] dark:bg-[#0B1615] flex flex-col font-sans transition-colors">
+      <Navbar />
 
-      <div className="w-full max-w-md space-y-6 relative z-10">
-        {/* Brand header */}
-        <div className="text-center space-y-2">
-          <Link href="/" className="inline-flex items-center gap-2.5">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/25">
-              <Ticket className="h-6 w-6" />
+      <main className="flex-1 flex items-center justify-center p-4 sm:p-6 py-12">
+        <div className="w-full max-w-md bg-white dark:bg-[#132220] rounded-2xl border border-slate-200 dark:border-slate-800 p-8 shadow-sm space-y-6">
+          {/* Header (Screenshot 8) */}
+          <div className="text-center space-y-1.5">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+              Chào mừng trở lại
+            </h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Đăng nhập để đặt vé và quản lý vé của bạn
+            </p>
+          </div>
+
+          {/* Error Alert (S2) */}
+          {generalError && (
+            <div className="p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 rounded-lg text-xs text-rose-700 dark:text-rose-300">
+              <p className="font-semibold">Email hoặc mật khẩu không đúng</p>
+              <p className="mt-0.5 opacity-90">{generalError}</p>
             </div>
-          </Link>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            Đăng nhập vào EzTicket
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Nhập email và mật khẩu để tiếp tục đặt vé và quản lý đơn hàng
-          </p>
-        </div>
+          )}
 
-        {/* Login Card */}
-        <Card className="border-border shadow-xl backdrop-blur-sm bg-card/90">
-          <CardHeader className="space-y-1 pb-4">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-lg">Xác thực tài khoản</CardTitle>
-              <Badge variant="outline" className="text-[11px] border-primary/30 text-primary">
-                SCRUM-18
-              </Badge>
+          {/* Form */}
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {/* Email */}
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                Email <span className="text-red-500">*</span>{" "}
+                <span className="text-[11px] text-slate-400 font-normal">
+                  Vui lòng nhập email đã đăng ký
+                </span>
+              </label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Nhập email của bạn"
+                className="w-full h-10 px-3.5 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-[#0F766E]"
+              />
             </div>
-            <CardDescription className="text-xs">
-              Kết nối trực tiếp API Backend <code className="text-primary font-mono">/api/v1/auth/login</code>
-            </CardDescription>
-          </CardHeader>
 
-          <CardContent>
-            {/* General Error Banner */}
-            {errors.general && (
-              <div className="mb-4 flex items-center gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
-                <AlertCircle className="h-4 w-4 shrink-0" />
-                <span>{errors.general}</span>
+            {/* Password */}
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                Mật khẩu <span className="text-red-500">*</span>{" "}
+                <span className="text-[11px] text-slate-400 font-normal">
+                  Ít nhất 8 ký tự
+                </span>
+              </label>
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full h-10 pl-3.5 pr-14 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-[#0F766E]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-medium text-[#0F766E] hover:underline"
+                >
+                  {showPassword ? "Ẩn" : "Hiện"}
+                </button>
               </div>
-            )}
+            </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {/* Email Field */}
-              <div className="space-y-1.5">
-                <Label htmlFor="email" className="text-xs font-semibold">
-                  Địa chỉ Email <span className="text-destructive">*</span>
-                </Label>
-                <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    id="email"
-                    type="email"
-                    placeholder="ban@example.com"
-                    value={email}
-                    onChange={handleEmailChange}
-                    onBlur={() => handleBlur("email")}
-                    className={`pl-9 ${
-                      touched.email && errors.email
-                        ? "border-destructive focus-visible:ring-destructive"
-                        : touched.email && !errors.email
-                        ? "border-emerald-500"
-                        : ""
-                    }`}
-                  />
-                  {touched.email && !errors.email && (
-                    <CheckCircle2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-emerald-500" />
-                  )}
-                </div>
-                {touched.email && errors.email && (
-                  <p className="text-[11px] text-destructive flex items-center gap-1 mt-1">
-                    <AlertCircle className="h-3 w-3" /> {errors.email}
-                  </p>
-                )}
-              </div>
-
-              {/* Password Field */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="password" className="text-xs font-semibold">
-                    Mật khẩu <span className="text-destructive">*</span>
-                  </Label>
-                  <Link
-                    href="/#forgot-password"
-                    className="text-xs text-primary hover:underline"
-                  >
-                    Quên mật khẩu?
-                  </Link>
-                </div>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    id="password"
-                    type={showPassword ? "text" : "password"}
-                    placeholder="Tối thiểu 6 ký tự"
-                    value={password}
-                    onChange={handlePasswordChange}
-                    onBlur={() => handleBlur("password")}
-                    className={`pl-9 pr-10 ${
-                      touched.password && errors.password
-                        ? "border-destructive focus-visible:ring-destructive"
-                        : touched.password && !errors.password
-                        ? "border-emerald-500"
-                        : ""
-                    }`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                    aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-                  >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
-                {touched.password && errors.password && (
-                  <p className="text-[11px] text-destructive flex items-center gap-1 mt-1">
-                    <AlertCircle className="h-3 w-3" /> {errors.password}
-                  </p>
-                )}
-              </div>
-
-              {/* Remember Me Checkbox */}
-              <div className="flex items-center space-x-2 pt-1">
+            {/* Remember & Forgot */}
+            <div className="flex items-center justify-between text-xs pt-1">
+              <label className="flex items-center gap-2 cursor-pointer select-none text-slate-600 dark:text-slate-400">
                 <input
                   type="checkbox"
-                  id="remember"
                   checked={rememberMe}
                   onChange={(e) => setRememberMe(e.target.checked)}
-                  className="rounded border-border text-primary focus:ring-primary"
+                  className="rounded border-slate-300 text-[#0F766E] focus:ring-[#0F766E]"
                 />
-                <Label htmlFor="remember" className="text-xs text-muted-foreground cursor-pointer">
-                  Ghi nhớ phiên đăng nhập trên thiết bị này
-                </Label>
-              </div>
+                <span>Ghi nhớ đăng nhập</span>
+              </label>
 
-              {/* Submit Button */}
+              <Link
+                href="/forgot-password"
+                className="font-medium text-[#0F766E] hover:underline"
+              >
+                Quên mật khẩu?
+              </Link>
+            </div>
+
+            {/* Submit */}
+            <div className="pt-2">
               <Button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full gap-2 shadow-md shadow-primary/25 mt-2"
+                className="w-full h-10 bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold rounded-md shadow-sm"
               >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Đang xác thực...
-                  </>
-                ) : (
-                  <>
-                    Đăng nhập <ArrowRight className="h-4 w-4" />
-                  </>
-                )}
+                {isSubmitting ? "Đang đăng nhập…" : "Đăng nhập"}
               </Button>
-            </form>
-          </CardContent>
+            </div>
+          </form>
 
+          {/* Footer note */}
+          <div className="text-center text-xs text-slate-600 dark:text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800">
+            Chưa có tài khoản?{" "}
+            <Link
+              href="/register"
+              className="font-semibold text-[#0F766E] hover:underline ml-1"
+            >
+              Đăng ký ngay
+            </Link>
+          </div>
+        </div>
+      </main>
 
-        </Card>
-
-        {/* Link to Register */}
-        <p className="text-center text-sm text-muted-foreground">
-          Chưa có tài khoản EzTicket?{" "}
-          <Link href="/register" className="font-semibold text-primary hover:underline">
-            Đăng ký tài khoản mới ngay
-          </Link>
-        </p>
-      </div>
+      <Footer />
     </div>
   );
 }

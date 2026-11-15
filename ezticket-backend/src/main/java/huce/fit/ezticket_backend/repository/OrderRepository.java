@@ -42,6 +42,15 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     /** GET /api/v1/orders/my (API Spec 8.3). */
     Page<Order> findByUserEmail(String email, Pageable pageable);
 
+    long countByUserId(Long userId);
+
+    @EntityGraph(attributePaths = {"user", "orderItems", "orderItems.ticketType", "orderItems.ticketType.event"})
+    List<Order> findAllByOrderByCreatedAtDescIdDesc();
+
+    boolean existsByOrderItemsTicketTypeEventId(Long eventId);
+
+    boolean existsByOrderItemsTicketTypeId(Long ticketTypeId);
+
     /** Job quet don HOLDING qua han (BR-02). */
     @Query("""
             SELECT o.id FROM Order o
