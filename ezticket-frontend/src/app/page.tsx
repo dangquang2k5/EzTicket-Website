@@ -23,6 +23,9 @@ import {
   Trophy,
   Palette,
   Layers,
+  ChevronLeft,
+  ChevronRight,
+  Star,
 } from "lucide-react";
 
 export default function HomePage() {
@@ -31,6 +34,7 @@ export default function HomePage() {
   const [selectedCity, setSelectedCity] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<"DATE" | "PRICE_ASC" | "PRICE_DESC">("DATE");
+  const [spotlightIndex, setSpotlightIndex] = useState(0);
 
   // Fallback to MOCK_EVENTS if API returns no events
   const allEvents = useMemo(() => {
@@ -68,16 +72,71 @@ export default function HomePage() {
     }));
   }, [apiEvents]);
 
-  // Categories with icons
+  // Categories with icons and colors
   const categories = [
-    { id: "ALL", name: "Tất cả sự kiện", icon: Layers },
-    { id: "am-nhac", match: ["am-nhac", "music"], name: "Âm nhạc & Concert", icon: Music },
-    { id: "cong-nghe", match: ["cong-nghe", "tech"], name: "Công nghệ", icon: Cpu },
-    { id: "the-thao", match: ["the-thao", "sports"], name: "Thể thao", icon: Trophy },
-    { id: "workshop", match: ["workshop", "arts"], name: "Workshop & Nghệ thuật", icon: Palette },
+    {
+      id: "ALL",
+      name: "Tất cả sự kiện",
+      icon: Layers,
+      gradient: "from-teal-500 to-emerald-500",
+      lightBg: "bg-teal-50 text-[#0F766E] border-teal-200",
+    },
+    {
+      id: "am-nhac",
+      match: ["am-nhac", "music"],
+      name: "Âm nhạc & Concert",
+      icon: Music,
+      gradient: "from-[#0F766E] to-teal-400",
+      lightBg: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    },
+    {
+      id: "cong-nghe",
+      match: ["cong-nghe", "tech"],
+      name: "Công nghệ & AI",
+      icon: Cpu,
+      gradient: "from-blue-600 to-cyan-400",
+      lightBg: "bg-blue-50 text-blue-700 border-blue-200",
+    },
+    {
+      id: "the-thao",
+      match: ["the-thao", "sports"],
+      name: "Thể thao & Giải đấu",
+      icon: Trophy,
+      gradient: "from-amber-500 to-orange-400",
+      lightBg: "bg-amber-50 text-amber-700 border-amber-200",
+    },
+    {
+      id: "workshop",
+      match: ["workshop", "arts", "hoi-thao"],
+      name: "Workshop & Nghệ thuật",
+      icon: Palette,
+      gradient: "from-violet-600 to-purple-400",
+      lightBg: "bg-violet-50 text-violet-700 border-violet-200",
+    },
   ];
 
   const cities = ["ALL", "Hà Nội", "TP. Hồ Chí Minh", "Đà Nẵng"];
+
+  const cityShowcase = [
+    {
+      name: "Hà Nội",
+      subtitle: "Thủ đô ngàn năm văn hiến & nghệ thuật",
+      image: "https://images.unsplash.com/photo-1509030450996-dd1a26dda07a?auto=format&fit=crop&w=800&q=80",
+      badgeColor: "from-teal-600/90 to-emerald-900/90",
+    },
+    {
+      name: "TP. Hồ Chí Minh",
+      subtitle: "Tâm điểm lễ hội âm nhạc & công nghệ",
+      image: "https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=800&q=80",
+      badgeColor: "from-blue-600/90 to-indigo-900/90",
+    },
+    {
+      name: "Đà Nẵng",
+      subtitle: "Thành phố biển & sự kiện thể thao quốc tế",
+      image: "https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&w=800&q=80",
+      badgeColor: "from-amber-600/90 to-orange-900/90",
+    },
+  ];
 
   // Format date time helper: 20:00 · 15/11/2026
   const formatDateTime = (isoString: string) => {
@@ -105,13 +164,18 @@ export default function HomePage() {
     }
   };
 
-  // Featured event for Hero Spotlight
-  const featuredEvent = useMemo(() => {
-    return (
-      allEvents.find((e) => e.slug === "symphony-of-the-future-2026") ||
-      allEvents.find((e) => e.status === "OPEN") ||
-      allEvents[0]
-    );
+  // Spotlight events for Hero Carousel (Top 4 OPEN events)
+  const spotlightEvents = useMemo(() => {
+    const openOnes = allEvents.filter((e) => e.status === "OPEN");
+    return openOnes.length > 0 ? openOnes.slice(0, 4) : allEvents.slice(0, 4);
+  }, [allEvents]);
+
+  const featuredEvent = spotlightEvents[spotlightIndex % Math.max(1, spotlightEvents.length)] || allEvents[0];
+
+  // Trending 2 events
+  const trendingEvents = useMemo(() => {
+    const openOnes = allEvents.filter((e) => e.status === "OPEN");
+    return openOnes.slice(0, 2);
   }, [allEvents]);
 
   // Filter upcoming & ended
@@ -158,35 +222,36 @@ export default function HomePage() {
       <Navbar />
 
       {/* HERO BANNER SECTION */}
-      <section className="relative bg-gradient-to-br from-[#071E1C] via-[#0B3B36] to-[#0F766E] text-white border-b border-teal-900/40">
+      <section className="relative bg-gradient-to-br from-[#061A18] via-[#0B3B36] to-[#0F766E] text-white border-b border-teal-900/40">
         {/* Ambient Decorative Glows */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="absolute -top-24 -left-24 h-96 w-96 rounded-full bg-teal-400/15 blur-3xl" />
-          <div className="absolute -bottom-24 right-1/4 h-80 w-80 rounded-full bg-amber-400/15 blur-3xl" />
+          <div className="absolute -top-24 -left-24 h-96 w-96 rounded-full bg-teal-400/20 blur-3xl" />
+          <div className="absolute top-1/3 right-10 h-80 w-80 rounded-full bg-amber-400/15 blur-3xl" />
+          <div className="absolute -bottom-24 left-1/3 h-80 w-80 rounded-full bg-emerald-400/15 blur-3xl" />
         </div>
 
         <div className="container mx-auto max-w-6xl px-4 py-10 lg:py-14 relative z-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
             {/* Left Column: Headline & Search */}
             <div className="lg:col-span-7 space-y-6">
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-teal-200 text-xs font-semibold">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-teal-200 text-xs font-semibold shadow-sm">
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />
                 <span>Nền tảng đặt vé sự kiện trực tuyến hàng đầu Việt Nam</span>
               </div>
 
               <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-[1.15]">
                 Săn vé sự kiện đỉnh cao,{" "}
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-teal-200 via-emerald-200 to-amber-300">
+                <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-teal-200 to-emerald-300">
                   trải nghiệm trọn vẹn
                 </span>
               </h1>
 
-              <p className="text-sm sm:text-base text-teal-100/85 max-w-xl leading-relaxed">
+              <p className="text-sm sm:text-base text-teal-100/90 max-w-xl leading-relaxed">
                 Từ đêm nhạc Acoustic ấm cúng, đại nhạc hội EDM bùng nổ đến các hội thảo công nghệ quốc tế. Đặt vé an toàn, giữ chỗ thông minh và nhận vé QR tức thì.
               </p>
 
               {/* Quick Search & City Filter Bar */}
-              <div className="bg-white/95 dark:bg-[#132220]/95 backdrop-blur-md p-2 rounded-2xl shadow-2xl border border-white/20 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 max-w-2xl">
+              <div className="bg-white dark:bg-[#132220] p-2 rounded-2xl shadow-2xl border border-white/20 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 max-w-2xl">
                 <div className="relative flex-1 flex items-center">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
                   <input
@@ -216,7 +281,7 @@ export default function HomePage() {
 
                 <Link
                   href={`/events${searchQuery ? `?q=${encodeURIComponent(searchQuery)}` : ""}`}
-                  className="px-5 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 transition-all shadow-md shrink-0"
+                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0F766E] to-teal-600 hover:from-[#0D655E] hover:to-teal-500 text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 transition-all shadow-md shrink-0"
                 >
                   <span>Khám phá</span>
                   <ArrowRight className="w-4 h-4" />
@@ -224,81 +289,127 @@ export default function HomePage() {
               </div>
 
               {/* Trust Stats Row */}
-              <div className="pt-2 grid grid-cols-3 gap-4 max-w-lg border-t border-white/10">
+              <div className="pt-2 grid grid-cols-3 gap-4 max-w-lg border-t border-white/15">
                 <div>
-                  <p className="text-lg sm:text-xl font-extrabold text-white">{allEvents.length}+</p>
-                  <p className="text-[11px] text-teal-200/80">Sự kiện chọn lọc</p>
+                  <p className="text-lg sm:text-2xl font-extrabold text-white">{allEvents.length}+</p>
+                  <p className="text-[11px] text-teal-200/85">Sự kiện đặc sắc</p>
                 </div>
                 <div>
-                  <p className="text-lg sm:text-xl font-extrabold text-amber-300">10 Phút</p>
-                  <p className="text-[11px] text-teal-200/80">Giữ chỗ thông minh</p>
+                  <p className="text-lg sm:text-2xl font-extrabold text-amber-300">10 Phút</p>
+                  <p className="text-[11px] text-teal-200/85">Giữ chỗ thông minh</p>
                 </div>
                 <div>
-                  <p className="text-lg sm:text-xl font-extrabold text-emerald-300">100% QR</p>
-                  <p className="text-[11px] text-teal-200/80">Vé điện tử tức thì</p>
+                  <p className="text-lg sm:text-2xl font-extrabold text-emerald-300">100% QR</p>
+                  <p className="text-[11px] text-teal-200/85">Vé điện tử tức thì</p>
                 </div>
               </div>
             </div>
 
-            {/* Right Column: Featured Spotlight Card */}
+            {/* Right Column: Interactive Featured Spotlight Carousel */}
             {featuredEvent && (
-              <div className="lg:col-span-5">
-                <Link
-                  href={`/events/${featuredEvent.slug}`}
-                  className="group block relative rounded-2xl overflow-hidden bg-[#0E2422] border border-white/15 shadow-2xl transition-all duration-300 hover:-translate-y-1 hover:border-teal-400/50"
-                >
-                  <div className="relative h-60 sm:h-64 w-full overflow-hidden">
-                    <img
-                      src={featuredEvent.bannerUrl}
-                      alt={featuredEvent.title}
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      onError={(e) => {
-                        e.currentTarget.src = "/event-placeholder.svg";
-                      }}
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#071E1C] via-[#071E1C]/40 to-transparent" />
+              <div className="lg:col-span-5 space-y-3">
+                <div className="relative rounded-2xl overflow-hidden bg-[#0A2220] border border-white/20 shadow-2xl group">
+                  <Link href={`/events/${featuredEvent.slug}`} className="block">
+                    <div className="relative h-64 sm:h-72 w-full overflow-hidden">
+                      <img
+                        src={featuredEvent.bannerUrl}
+                        alt={featuredEvent.title}
+                        className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                        onError={(e) => {
+                          e.currentTarget.src = "https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?auto=format&fit=crop&w=1200&q=80";
+                        }}
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#061A18] via-[#061A18]/40 to-transparent" />
 
-                    <div className="absolute top-3.5 left-3.5 flex items-center gap-2">
-                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-amber-500 text-slate-950 shadow-md">
-                        <Flame className="w-3.5 h-3.5 fill-current" />
-                        Sự kiện tâm điểm
-                      </span>
-                      <span className="inline-block px-2.5 py-1 rounded-full text-xs font-medium bg-black/60 text-white backdrop-blur-md border border-white/15">
-                        {featuredEvent.categoryName}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="p-5 space-y-3 relative">
-                    <h2 className="text-lg sm:text-xl font-bold text-white group-hover:text-teal-300 transition-colors line-clamp-2">
-                      {featuredEvent.title}
-                    </h2>
-
-                    <div className="space-y-1.5 text-xs text-teal-100/80">
-                      <div className="flex items-center gap-2">
-                        <Calendar className="w-3.5 h-3.5 text-teal-400 shrink-0" />
-                        <span>{formatDateTime(featuredEvent.startTime)}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <MapPin className="w-3.5 h-3.5 text-teal-400 shrink-0" />
-                        <span className="line-clamp-1">{featuredEvent.venue}</span>
-                      </div>
-                    </div>
-
-                    <div className="pt-3 border-t border-white/10 flex items-center justify-between">
-                      <div>
-                        <span className="text-[11px] text-teal-200/70 block">Giá vé chỉ từ</span>
-                        <span className="text-base sm:text-lg font-extrabold text-amber-300">
-                          {featuredEvent.minPrice.toLocaleString("vi-VN")} ₫
+                      <div className="absolute top-3.5 left-3.5 flex items-center gap-2">
+                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-amber-400 text-slate-950 shadow-md">
+                          <Flame className="w-3.5 h-3.5 fill-current" />
+                          Sự kiện tâm điểm
+                        </span>
+                        <span className="inline-block px-2.5 py-1 rounded-full text-xs font-semibold bg-black/60 text-white backdrop-blur-md border border-white/15">
+                          {featuredEvent.categoryName}
                         </span>
                       </div>
-                      <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-500 group-hover:bg-teal-400 text-slate-950 font-bold text-xs transition-colors shadow-sm">
-                        <Ticket className="w-3.5 h-3.5" />
-                        Đặt vé ngay
-                      </span>
+                    </div>
+
+                    <div className="p-5 space-y-3 relative">
+                      <h2 className="text-lg sm:text-xl font-extrabold text-white group-hover:text-amber-300 transition-colors line-clamp-2">
+                        {featuredEvent.title}
+                      </h2>
+
+                      <div className="space-y-1.5 text-xs text-teal-100/85">
+                        <div className="flex items-center gap-2">
+                          <Calendar className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                          <span>{formatDateTime(featuredEvent.startTime)}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <MapPin className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+                          <span className="line-clamp-1">
+                            {featuredEvent.venue} · {featuredEvent.city}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="pt-3 border-t border-white/10 flex items-center justify-between">
+                        <div>
+                          <span className="text-[11px] text-teal-200/75 block">Giá vé chỉ từ</span>
+                          <span className="text-lg font-extrabold text-amber-300">
+                            {featuredEvent.minPrice.toLocaleString("vi-VN")} ₫
+                          </span>
+                        </div>
+                        <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 group-hover:bg-amber-300 text-slate-950 font-bold text-xs transition-colors shadow-sm">
+                          <Ticket className="w-3.5 h-3.5" />
+                          Đặt vé ngay
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                </div>
+
+                {/* Carousel Controls for Spotlight */}
+                {spotlightEvents.length > 1 && (
+                  <div className="flex items-center justify-between px-1">
+                    <div className="flex items-center gap-1.5">
+                      {spotlightEvents.map((ev, idx) => (
+                        <button
+                          key={ev.slug}
+                          type="button"
+                          onClick={() => setSpotlightIndex(idx)}
+                          aria-label={`Xem sự kiện nổi bật ${idx + 1}`}
+                          className={`h-2 rounded-full transition-all cursor-pointer ${
+                            idx === spotlightIndex % spotlightEvents.length
+                              ? "w-7 bg-amber-400"
+                              : "w-2 bg-white/30 hover:bg-white/60"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSpotlightIndex(
+                            (prev) => (prev - 1 + spotlightEvents.length) % spotlightEvents.length
+                          )
+                        }
+                        aria-label="Sự kiện trước"
+                        className="h-7 w-7 rounded-full bg-white/10 hover:bg-white/25 border border-white/15 flex items-center justify-center text-white transition-colors cursor-pointer"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSpotlightIndex((prev) => (prev + 1) % spotlightEvents.length)
+                        }
+                        aria-label="Sự kiện tiếp theo"
+                        className="h-7 w-7 rounded-full bg-white/10 hover:bg-white/25 border border-white/15 flex items-center justify-center text-white transition-colors cursor-pointer"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
                     </div>
                   </div>
-                </Link>
+                )}
               </div>
             )}
           </div>
@@ -306,13 +417,82 @@ export default function HomePage() {
       </section>
 
       <main className="container mx-auto max-w-6xl px-4 py-10 flex-1 space-y-14">
+        {/* SECTION 0: Trending / Hot Events Banner Row */}
+        {trendingEvents.length >= 2 && (
+          <section className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="p-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                  <Flame className="w-5 h-5 fill-current" />
+                </span>
+                <div>
+                  <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">
+                    Sự kiện Đang Sốt Vé Tuần Này
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Những chương trình được săn đón nhiều nhất trên EzTicket
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {trendingEvents.map((ev, i) => (
+                <Link
+                  key={`trend-${ev.slug}`}
+                  href={`/events/${ev.slug}`}
+                  className="group relative h-60 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 shadow-md hover:shadow-xl transition-all flex items-end"
+                >
+                  <img
+                    src={ev.bannerUrl}
+                    alt={ev.title}
+                    className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                    onError={(e) => {
+                      e.currentTarget.src = "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1200&q=80";
+                    }}
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/55 to-transparent" />
+
+                  <div className="absolute top-3.5 left-3.5 flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-500 text-white shadow-sm">
+                      <Star className="w-3 h-3 fill-current" />
+                      TOP {i + 1} BÁN CHẠY
+                    </span>
+                    <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/20 text-white backdrop-blur-md">
+                      {ev.city}
+                    </span>
+                  </div>
+
+                  <div className="relative z-10 p-5 w-full flex items-end justify-between gap-4 text-white">
+                    <div className="space-y-1 min-w-0">
+                      <span className="text-[11px] font-semibold text-teal-300 block">
+                        {formatDateTime(ev.startTime)}
+                      </span>
+                      <h3 className="text-base sm:text-lg font-extrabold leading-snug line-clamp-1 group-hover:text-amber-300 transition-colors">
+                        {ev.title}
+                      </h3>
+                      <p className="text-xs text-slate-300 truncate">{ev.venue}</p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="text-[10px] text-slate-300 block">Chỉ từ</span>
+                      <strong className="text-base font-extrabold text-amber-300 block">
+                        {ev.minPrice.toLocaleString("vi-VN")} ₫
+                      </strong>
+                    </div>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
         {/* SECTION 1: Sự kiện sắp diễn ra */}
         <section className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
             <div>
               <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#0F766E] dark:text-teal-400 mb-1">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Lịch sự kiện</span>
+                <span>Khám phá lịch diễn</span>
               </div>
               <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
                 Sự kiện sắp diễn ra
@@ -349,7 +529,7 @@ export default function HomePage() {
                   onClick={() => setSelectedCategory(cat.id)}
                   className={`h-9 px-4 text-xs font-semibold rounded-full inline-flex items-center gap-2 transition-all cursor-pointer ${
                     active
-                      ? "bg-[#0F766E] text-white shadow-md shadow-teal-900/20 scale-[1.02]"
+                      ? `bg-gradient-to-r ${cat.gradient} text-white shadow-md shadow-teal-900/15 scale-[1.02]`
                       : "bg-white dark:bg-[#132220] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 hover:border-[#0F766E]/50 hover:text-[#0F766E] dark:hover:text-teal-400"
                   }`}
                 >
@@ -366,7 +546,7 @@ export default function HomePage() {
                   setSelectedCity("ALL");
                   setSearchQuery("");
                 }}
-                className="h-9 px-3 text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                className="h-9 px-3 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
               >
                 Xóa bộ lọc
               </button>
@@ -393,7 +573,7 @@ export default function HomePage() {
                   <Link
                     key={`${event.id}-${event.slug}`}
                     href={`/events/${event.slug}`}
-                    className="group flex flex-col bg-white dark:bg-[#132220] rounded-2xl overflow-hidden border border-slate-200/90 dark:border-slate-800/90 shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-[#0F766E]/40 transition-all duration-300"
+                    className="group flex flex-col bg-white dark:bg-[#132220] rounded-2xl overflow-hidden border border-slate-200/90 dark:border-slate-800/90 shadow-xs hover:shadow-xl hover:-translate-y-1 hover:border-[#0F766E]/40 transition-all duration-300"
                   >
                     {/* Card Image */}
                     <div className="relative h-52 w-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
@@ -402,7 +582,7 @@ export default function HomePage() {
                         alt={event.title}
                         className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                         onError={(e) => {
-                          e.currentTarget.src = "/event-placeholder.svg";
+                          e.currentTarget.src = "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=1200&q=80";
                         }}
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
@@ -430,7 +610,7 @@ export default function HomePage() {
 
                       {/* Date Box & City bottom overlay */}
                       <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between text-white">
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-white/90 bg-black/45 backdrop-blur-xs px-2.5 py-1 rounded-lg">
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-white/95 bg-black/50 backdrop-blur-xs px-2.5 py-1 rounded-lg">
                           <MapPin className="w-3.5 h-3.5 text-teal-300 shrink-0" />
                           {event.city}
                         </span>
@@ -474,8 +654,8 @@ export default function HomePage() {
                           </strong>
                         </div>
 
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0F766E] dark:text-teal-400 group-hover:translate-x-0.5 transition-transform bg-teal-50 dark:bg-teal-950/50 px-3 py-1.5 rounded-lg">
-                          <span>Chi tiết</span>
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0F766E] dark:text-teal-400 group-hover:bg-[#0F766E] group-hover:text-white transition-colors bg-teal-50 dark:bg-teal-950/50 px-3.5 py-2 rounded-xl">
+                          <span>Đặt vé</span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </span>
                       </div>
@@ -498,7 +678,57 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* SECTION 2: Tại sao chọn EzTicket */}
+        {/* SECTION 2: Khám phá theo Điểm đến (City Cards) */}
+        <section className="space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-[#0F766E] dark:text-teal-400">
+                Điểm đến sôi động
+              </span>
+              <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white mt-0.5">
+                Khám phá Sự kiện theo Thành phố
+              </h2>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {cityShowcase.map((c) => {
+              const count = allEvents.filter((e) => e.city === c.name).length;
+              return (
+                <button
+                  key={c.name}
+                  type="button"
+                  onClick={() => {
+                    setSelectedCity(c.name);
+                    window.scrollTo({ top: 550, behavior: "smooth" });
+                  }}
+                  className="group relative h-44 rounded-2xl overflow-hidden text-left shadow-sm hover:shadow-xl transition-all cursor-pointer border border-slate-200/80 dark:border-slate-800"
+                >
+                  <img
+                    src={c.image}
+                    alt={c.name}
+                    className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
+                  />
+                  <div className={`absolute inset-0 bg-gradient-to-t ${c.badgeColor} via-black/35 to-transparent`} />
+                  <div className="relative z-10 h-full p-5 flex flex-col justify-between text-white">
+                    <span className="self-start px-2.5 py-1 rounded-full text-[11px] font-bold bg-white/20 backdrop-blur-md border border-white/20">
+                      {count} sự kiện
+                    </span>
+                    <div>
+                      <h3 className="text-xl font-extrabold flex items-center gap-1.5">
+                        <span>{c.name}</span>
+                        <ArrowRight className="w-4 h-4 opacity-0 -translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all" />
+                      </h3>
+                      <p className="text-xs text-white/85 mt-0.5">{c.subtitle}</p>
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* SECTION 3: Tại sao chọn EzTicket */}
         <section className="bg-white dark:bg-[#132220] rounded-3xl p-6 sm:p-8 border border-slate-200/80 dark:border-slate-800/80 shadow-xs">
           <div className="text-center max-w-xl mx-auto mb-8 space-y-1.5">
             <span className="text-xs font-bold uppercase tracking-wider text-[#0F766E] dark:text-teal-400">
@@ -560,7 +790,7 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* SECTION 3: Sự kiện đã kết thúc */}
+        {/* SECTION 4: Sự kiện đã kết thúc */}
         {endedEvents.length > 0 && (
           <section className="space-y-4">
             <div className="border-b border-slate-200 dark:border-slate-800 pb-3">
@@ -585,7 +815,7 @@ export default function HomePage() {
                       alt={event.title}
                       className="w-full h-full object-cover grayscale-30"
                       onError={(e) => {
-                        e.currentTarget.src = "/event-placeholder.svg";
+                        e.currentTarget.src = "https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=1200&q=80";
                       }}
                     />
                     <div className="absolute top-3 left-3">

@@ -74,8 +74,12 @@ export function usePublicEvents() {
     const request = new AbortController();
     listPublicEvents(request.signal).then(events => {
       if (!request.signal.aborted) {
-        const result = events.length > 0 ? events : MOCK_EVENTS.map(mockToEventView);
-        setState({ events: result, loading: false, error: null });
+        const existingSlugs = new Set(events.map(e => e.slug));
+        const extraMocks = MOCK_EVENTS
+          .filter(m => !existingSlugs.has(m.slug))
+          .map(m => mockToEventView({ ...m, id: 1000 + m.id }));
+        const combined = events.length > 0 ? [...events, ...extraMocks] : MOCK_EVENTS.map(mockToEventView);
+        setState({ events: combined, loading: false, error: null });
       }
     })
       .catch(() => {

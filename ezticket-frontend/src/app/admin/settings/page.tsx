@@ -24,10 +24,10 @@ export default function AdminSettingsPage() {
       <div className="border-b border-border pb-4">
         <div className="flex items-center gap-2">
           <h2 className="text-xl font-bold text-foreground">Cài đặt Hệ thống & Cổng bán vé</h2>
-          <Badge variant="outline" className="text-xs">Cấu hình Global</Badge>
+          <Badge variant="outline" className="text-xs">Cấu hình Hệ thống</Badge>
         </div>
         <p className="text-xs text-muted-foreground mt-0.5">
-          Quy định tham số giữ chỗ đếm ngược (Scrum 25), hạn mức đặt vé và tích hợp cổng thanh toán trực tuyến
+          Quy định tham số thời gian giữ chỗ, hạn mức đặt vé và tích hợp cổng thanh toán trực tuyến
         </p>
       </div>
 
@@ -37,7 +37,7 @@ export default function AdminSettingsPage() {
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-primary" />
-              Quy định Giữ chỗ & Đồng hồ Đếm ngược (Scrum 25)
+              Quy định Giữ chỗ & Thời gian Thanh toán
             </CardTitle>
             <CardDescription className="text-xs">
               Thiết lập thời gian timeout giữ chỗ vé tạm thời trong Redis/Database

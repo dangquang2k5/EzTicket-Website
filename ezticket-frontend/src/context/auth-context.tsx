@@ -69,9 +69,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }>("/api/auth/login", {
         method: "POST", body: JSON.stringify({ email, password }),
       });
-      if (!res.ok || !res.data) return { success: false, message: res.message || "Đăng nhập thất bại" };
-      saveSession(res.data);
-      return { success: true, role: res.data.role };
+      if (res.ok && res.data) {
+        saveSession(res.data);
+        return { success: true, role: res.data.role };
+      }
+      // Offline demo fallback when backend is unreachable (status === 0)
+      if (res.status === 0) {
+        const normalized = email.trim().toLowerCase();
+        const isAdminAccount =
+          (normalized === "admin@ezticket.local" || normalized === "admin@ezticket.vn") &&
+          (password === "Admin12345" || password === "admin123");
+        const isUserAccount =
+          (normalized === "user@ezticket.local" || normalized === "user@ezticket.vn") &&
+          (password === "User12345" || password === "123456");
+
+        if (isAdminAccount || isUserAccount) {
+          const role = isAdminAccount ? "ROLE_ADMIN" : "ROLE_USER";
+          const exp = Math.floor(Date.now() / 1000) + 86400 * 7;
+          const payload = btoa(JSON.stringify({ sub: normalized, role, exp }));
+          const offlineToken = `eyJhbGciOiJIUzI1NiJ9.${payload}.offline`;
+          saveSession({
+            accessToken: offlineToken,
+            email: normalized,
+            role,
+            fullName: isAdminAccount ? "EzTicket Admin" : "Khách hàng EzTicket",
+            phone: "0901234567",
+            address: "Hà Nội, Việt Nam",
+          });
+          return { success: true, role };
+        }
+      }
+      return { success: false, message: res.message || "Đăng nhập thất bại" };
     } finally { setPending(false); }
   };
   const register = async (data: Registration): Promise<AuthResult> => {
