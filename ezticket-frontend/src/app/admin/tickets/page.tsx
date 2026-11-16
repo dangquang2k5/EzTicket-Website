@@ -269,8 +269,8 @@ export default function AdminTicketsPage() {
             <h2 className="text-xl font-bold text-foreground">
               Cấu hình Hạng vé & Hạn mức Phát hành
             </h2>
-            <Badge variant="outline" className="border-amber-500/30 text-amber-600 dark:text-amber-400 text-xs">
-              SCRUM-26: Tiêu chuẩn 2
+            <Badge variant="outline" className="border-teal-500/30 text-[#0F766E] dark:text-teal-400 text-xs">
+              Quản lý Kho vé
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">

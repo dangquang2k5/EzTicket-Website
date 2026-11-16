@@ -5,8 +5,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/auth-context";
 import {
+  LayoutDashboard,
   Layers,
   Calendar,
+  Ticket,
   ShoppingBag,
   QrCode,
   Users,
@@ -22,8 +24,10 @@ export function AdminSidebar() {
   const { user, logout } = useAuth();
 
   const menuItems = [
+    { label: "Tổng quan", href: "/admin", icon: LayoutDashboard },
     { label: "Danh mục", href: "/admin/categories", icon: Layers },
     { label: "Sự kiện", href: "/admin/events", icon: Calendar },
+    { label: "Hạng vé", href: "/admin/tickets", icon: Ticket },
     { label: "Đơn hàng", href: "/admin/orders", icon: ShoppingBag },
     { label: "Soát vé (Check-in)", href: "/admin/scan", icon: QrCode },
     { label: "Người dùng", href: "/admin/users", icon: Users },
@@ -34,7 +38,7 @@ export function AdminSidebar() {
     <aside className="w-64 border-r border-[#E2DDD5] bg-white text-slate-800 flex flex-col min-h-screen shrink-0 shadow-sm">
       {/* Brand Header */}
       <div className="p-5 border-b border-[#E2DDD5] flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-2.5">
+        <Link href="/admin" className="flex items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0F766E] text-white shadow-sm font-black text-lg">
             E
           </div>
@@ -64,24 +68,27 @@ export function AdminSidebar() {
       </div>
 
       {/* Navigation List */}
-      <nav className="flex-1 px-3 space-y-1.5 py-2">
-        <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-600">
+      <nav className="flex-1 px-3 space-y-1 py-2">
+        <p className="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
           QUẢN LÝ HỆ THỐNG
         </p>
         {menuItems.map((item) => {
-          const isActive = pathname === item.href || (item.href !== "/admin" && pathname.startsWith(item.href));
+          const isActive =
+            item.href === "/admin"
+              ? pathname === "/admin"
+              : pathname === item.href || pathname.startsWith(`${item.href}/`);
           const Icon = item.icon;
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={`flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-all ${
+              className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
                 isActive
                   ? "bg-[#0F766E] text-white font-semibold shadow-sm shadow-[#0F766E]/20"
                   : "text-slate-600 hover:bg-[#F7F5F0] hover:text-[#0F766E]"
               }`}
             >
-              <Icon className={`h-4 w-4 ${isActive ? "text-white" : "text-slate-600"}`} />
+              <Icon className={`h-4 w-4 ${isActive ? "text-white" : "text-slate-500"}`} />
               <span>{item.label}</span>
             </Link>
           );
