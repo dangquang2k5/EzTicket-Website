@@ -164,7 +164,6 @@ export default function AdminPage() {
   // SVG Donut calculation (radius = 58, circumference = 2 * pi * 58 ≈ 364.4)
   const radius = 58;
   const circumference = 2 * Math.PI * radius;
-  let cumulativePercent = 0;
 
   return (
     <div className="space-y-6">
@@ -436,10 +435,13 @@ export default function AdminPage() {
                   stroke="#F1F5F9"
                   strokeWidth="16"
                 />
-                {CATEGORY_SHARE.map((seg) => {
+                {CATEGORY_SHARE.map((seg, index) => {
                   const strokeDasharray = `${(seg.percent / 100) * circumference} ${circumference}`;
+                  const cumulativePercent = CATEGORY_SHARE.slice(0, index).reduce(
+                    (total, previousSegment) => total + previousSegment.percent,
+                    0
+                  );
                   const strokeDashoffset = -((cumulativePercent / 100) * circumference);
-                  cumulativePercent += seg.percent;
                   return (
                     <circle
                       key={seg.name}
