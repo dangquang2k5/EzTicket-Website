@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
  * (API Spec 8.3, 8.4, 8.5).
  */
 @RestController
-@RequestMapping("/api/v1/orders")
+@RequestMapping({"/api/orders", "/api/v1/orders"})
 @RequiredArgsConstructor
 public class OrderController {
 

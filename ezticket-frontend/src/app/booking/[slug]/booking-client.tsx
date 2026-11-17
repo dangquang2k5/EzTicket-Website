@@ -16,7 +16,7 @@ import { api } from "@/lib/api";
 import { applyInventory, availableTickets, canSelectTickets, defaultShowing, forShowing, type EventView } from "@/types/events";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
-import { Copy, Phone, Mail, CheckCircle2 } from "lucide-react";
+import { Copy, Phone, Mail, CheckCircle2, Zap, QrCode, CreditCard, Wallet } from "lucide-react";
 
 interface Hold {
   orderId: number;
@@ -175,6 +175,11 @@ function BookingForm({
     0: userFullname || "Nguyễn Văn An",
   });
 
+  const copyToClipboard = (text: string, label: string) => {
+    navigator.clipboard.writeText(text);
+    toast.success(`Đã sao chép ${label}: ${text}`);
+  };
+
   useEffect(() => {
     if (!hold || !owner) return;
     let disposed = false;
@@ -184,10 +189,19 @@ function BookingForm({
       checking = true;
       try {
         const result = await api.get<Payment>("/payments/orders/" + hold.orderId);
-        if (!disposed)
-          setPayment((current) =>
-            current?.orderStatus === "PAID" && current.paymentStatus === "SUCCEEDED" ? current : result
-          );
+        if (!disposed) {
+          setPayment((current) => {
+            if (
+              current?.orderStatus !== "PAID" &&
+              result.orderStatus === "PAID" &&
+              result.paymentStatus === "SUCCEEDED"
+            ) {
+              toast.success("Thanh toán thành công! Vé đã được phát hành.");
+              void refresh().catch(() => {});
+            }
+            return current?.orderStatus === "PAID" && current.paymentStatus === "SUCCEEDED" ? current : result;
+          });
+        }
       } catch {
         /* Keep reservation visible */
       } finally {
@@ -199,13 +213,13 @@ function BookingForm({
     }, 0);
     const timer = window.setInterval(() => {
       void check();
-    }, 3000);
+    }, 2000);
     return () => {
       disposed = true;
       clearTimeout(first);
       clearInterval(timer);
     };
-  }, [hold, owner]);
+  }, [hold, owner, refresh]);
 
   const count = Object.values(quantities).reduce((sum, quantity) => sum + quantity, 0);
   const total = event.ticketTypes.reduce(
@@ -270,15 +284,19 @@ function BookingForm({
       if (hold.totalAmount === 0) {
         const confirmed = await api.post<Payment>("/payments/orders/" + hold.orderId + "/confirm-free");
         setPayment(confirmed);
-        requestRunning.current = false;
-        setBusy(false);
-        void refresh().catch(() => {});
-        return;
+        toast.success("🎉 Đặt vé miễn phí thành công! Vé đã được phát hành.");
+      } else {
+        const methodParam = paymentMethod === "QRPAY" ? "VIETQR" : paymentMethod === "WALLET" ? "MOMO" : "CREDIT_CARD";
+        const confirmed = await api.post<Payment>(
+          `/payments/orders/${hold.orderId}/checkout?method=${encodeURIComponent(methodParam)}`
+        );
+        setPayment(confirmed);
+        toast.success(`🎉 Thanh toán thành công (${money(hold.totalAmount)})! Doanh thu đã được ghi nhận vào hệ thống Admin.`);
       }
-      const result = await api.post<{ paymentUrl: string }>("/payments/vnpay/orders/" + hold.orderId + "/checkout", {});
-      window.location.assign(result.paymentUrl);
+      void refresh().catch(() => {});
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Không thể kết nối cổng thanh toán.");
+      toast.error(error instanceof Error ? error.message : "Không thể hoàn tất thanh toán.");
+    } finally {
       requestRunning.current = false;
       setBusy(false);
     }
@@ -302,11 +320,6 @@ function BookingForm({
     setExpired(false);
     setQuantities({});
     void refresh().catch(() => {});
-  };
-
-  const copyToClipboard = (text: string, label: string) => {
-    navigator.clipboard.writeText(text);
-    toast.success(`Đã sao chép ${label}: ${text}`);
   };
 
   return (
@@ -536,7 +549,7 @@ function BookingForm({
               </div>
             </div>
 
-            {/* Step 3: Phương thức thanh toán (Screenshot 3) */}
+            {/* Step 3: Phương thức thanh toán */}
             <div className="bg-white dark:bg-[#132220] rounded-xl border border-slate-200 dark:border-slate-800 p-6 space-y-5 shadow-xs">
               <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100 dark:border-slate-800">
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#0F766E] text-white text-xs font-bold">
@@ -552,127 +565,270 @@ function BookingForm({
                 <button
                   type="button"
                   onClick={() => setPaymentMethod("QRPAY")}
-                  className={`p-3 rounded-lg border text-left transition-all ${
+                  className={`p-3 rounded-lg border text-left transition-all cursor-pointer ${
                     paymentMethod === "QRPAY"
                       ? "border-[#0F766E] bg-teal-50/50 dark:bg-teal-950/30 ring-1 ring-[#0F766E]"
                       : "border-slate-200 dark:border-slate-800 hover:bg-slate-50"
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-900 dark:text-white">QR Pay</span>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 font-medium">Đang chọn</span>
+                    <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <QrCode className="h-4 w-4 text-[#0F766E]" />
+                      QR Pay (VietQR)
+                    </span>
+                    {paymentMethod === "QRPAY" && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 font-medium">Đang chọn</span>
+                    )}
                   </div>
-                  <p className="text-[11px] text-slate-500 mt-1">Quét mã QR app ngân hàng – xác nhận tức thì</p>
+                  <p className="text-[11px] text-slate-500 mt-1">Quét mã QR app ngân hàng – Napas 247</p>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setPaymentMethod("WALLET")}
-                  className={`p-3 rounded-lg border text-left transition-all ${
+                  className={`p-3 rounded-lg border text-left transition-all cursor-pointer ${
                     paymentMethod === "WALLET"
                       ? "border-[#0F766E] bg-teal-50/50 dark:bg-teal-950/30 ring-1 ring-[#0F766E]"
                       : "border-slate-200 dark:border-slate-800 hover:bg-slate-50"
                   }`}
                 >
-                  <span className="text-xs font-bold text-slate-900 dark:text-white">Ví điện tử</span>
-                  <p className="text-[11px] text-slate-500 mt-1">MoMo, ZaloPay, VNPay</p>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <Wallet className="h-4 w-4 text-[#0F766E]" />
+                      Ví điện tử
+                    </span>
+                    {paymentMethod === "WALLET" && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 font-medium">Đang chọn</span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-1">MoMo, ZaloPay, ShopeePay</p>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setPaymentMethod("CARD")}
-                  className={`p-3 rounded-lg border text-left transition-all ${
+                  className={`p-3 rounded-lg border text-left transition-all cursor-pointer ${
                     paymentMethod === "CARD"
                       ? "border-[#0F766E] bg-teal-50/50 dark:bg-teal-950/30 ring-1 ring-[#0F766E]"
                       : "border-slate-200 dark:border-slate-800 hover:bg-slate-50"
                   }`}
                 >
-                  <span className="text-xs font-bold text-slate-900 dark:text-white">Thẻ tín dụng / ghi nợ</span>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <CreditCard className="h-4 w-4 text-[#0F766E]" />
+                      Thẻ quốc tế
+                    </span>
+                    {paymentMethod === "CARD" && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 font-medium">Đang chọn</span>
+                    )}
+                  </div>
                   <p className="text-[11px] text-slate-500 mt-1">Visa, MasterCard, JCB</p>
                 </button>
               </div>
 
-              {/* QR Pay Transfer Box (Screenshot 3) */}
-              <div className="p-5 rounded-xl border border-teal-200 dark:border-teal-800 bg-[#F0FDFA]/50 dark:bg-teal-950/20 space-y-4">
-                <div className="flex items-center justify-between">
+              {/* Details Box based on Payment Method */}
+              {paymentMethod === "QRPAY" && (
+                <div className="p-5 rounded-xl border border-teal-200 dark:border-teal-800 bg-[#F0FDFA]/50 dark:bg-teal-950/20 space-y-4">
                   <div>
-                    <h4 className="font-bold text-xs text-slate-900 dark:text-white">
-                      Thanh toán qua QR Pay
+                    <h4 className="font-bold text-xs text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <QrCode className="h-4 w-4 text-[#0F766E]" />
+                      Thanh toán chuyển khoản qua VietQR
                     </h4>
                     <p className="text-[11px] text-slate-500">
-                      Quét mã QR bằng app ngân hàng để hoàn tất tự động
-                    </p>
-                  </div>
-                  <Button variant="outline" size="sm" className="h-7 text-[11px]">
-                    Đổi phương thức
-                  </Button>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-[180px_1fr] gap-6 items-center">
-                  {/* Left QR Image */}
-                  <div className="flex flex-col items-center justify-center p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-                    <QRCodeSVG
-                      value={`00020101021238580010A0000007270128000697041501101019283847565303704540${hold.totalAmount}5802VN62130809${hold.orderCode}6304`}
-                      size={140}
-                    />
-                    <p className="text-[10px] text-slate-400 mt-2 font-mono">
-                      Quét mã để chuyển khoản
+                      Mở ứng dụng ngân hàng bất kỳ để quét mã QR hoặc nhập thông tin chuyển khoản bên dưới.
                     </p>
                   </div>
 
-                  {/* Right Account Information */}
-                  <div className="space-y-2 text-xs">
-                    <div className="flex justify-between items-center py-1.5 border-b border-slate-200/60">
-                      <span className="text-slate-500">Ngân hàng</span>
-                      <span className="font-bold text-slate-800 dark:text-slate-200">VietinBank</span>
+                  <div className="grid grid-cols-1 md:grid-cols-[180px_1fr] gap-6 items-center">
+                    {/* Left QR Image */}
+                    <div className="flex flex-col items-center justify-center p-3 bg-white dark:bg-slate-900 rounded-xl border border-teal-200 dark:border-teal-800 shadow-xs">
+                      <QRCodeSVG
+                        value={`00020101021238580010A0000007270128000697041501101019283847565303704540${hold.totalAmount}5802VN62130809${hold.orderCode}6304`}
+                        size={145}
+                      />
+                      <p className="text-[10px] text-slate-500 mt-2 font-mono flex items-center gap-1 font-semibold">
+                        VietQR • Napas 247
+                      </p>
                     </div>
-                    <div className="flex justify-between items-center py-1.5 border-b border-slate-200/60">
-                      <span className="text-slate-500">Số tài khoản</span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-slate-900 dark:text-white">1019 2838 4756</span>
-                        <button
-                          type="button"
-                          onClick={() => copyToClipboard("101928384756", "Số tài khoản")}
-                          className="text-[11px] text-[#0F766E] hover:underline flex items-center gap-0.5"
-                        >
-                          <Copy className="h-3 w-3" /> Sao chép
-                        </button>
+
+                    {/* Right Account Information */}
+                    <div className="space-y-2 text-xs">
+                      <div className="flex justify-between items-center py-1.5 border-b border-slate-200/60 dark:border-slate-800">
+                        <span className="text-slate-500">Ngân hàng</span>
+                        <span className="font-bold text-slate-800 dark:text-slate-200">VietinBank (Napas 247)</span>
                       </div>
-                    </div>
-                    <div className="flex justify-between items-center py-1.5 border-b border-slate-200/60">
-                      <span className="text-slate-500">Chủ tài khoản</span>
-                      <span className="font-bold text-slate-900 dark:text-white">CÔNG TY EZTICKET</span>
-                    </div>
-                    <div className="flex justify-between items-center py-1.5 border-b border-slate-200/60">
-                      <span className="text-slate-500">Số tiền</span>
-                      <span className="font-bold text-[#0F766E] text-sm">{money(hold.totalAmount)}</span>
-                    </div>
-                    <div className="flex justify-between items-center py-1.5">
-                      <span className="text-slate-500">Nội dung CK</span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-[#0F766E] dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200/70 dark:border-teal-800 px-2 py-0.5 rounded">
-                          {hold.orderCode}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => copyToClipboard(hold.orderCode, "Nội dung chuyển khoản")}
-                          className="text-[11px] text-[#0F766E] hover:underline flex items-center gap-0.5"
-                        >
-                          <Copy className="h-3 w-3" /> Sao chép
-                        </button>
+                      <div className="flex justify-between items-center py-1.5 border-b border-slate-200/60 dark:border-slate-800">
+                        <span className="text-slate-500">Số tài khoản</span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-slate-900 dark:text-white">1019 2838 4756</span>
+                          <button
+                            type="button"
+                            onClick={() => copyToClipboard("101928384756", "Số tài khoản")}
+                            className="text-[11px] text-[#0F766E] hover:underline flex items-center gap-0.5 cursor-pointer"
+                          >
+                            <Copy className="h-3 w-3" /> Sao chép
+                          </button>
+                        </div>
+                      </div>
+                      <div className="flex justify-between items-center py-1.5 border-b border-slate-200/60 dark:border-slate-800">
+                        <span className="text-slate-500">Chủ tài khoản</span>
+                        <span className="font-bold text-slate-900 dark:text-white">CÔNG TY EZTICKET</span>
+                      </div>
+                      <div className="flex justify-between items-center py-1.5 border-b border-slate-200/60 dark:border-slate-800">
+                        <span className="text-slate-500">Số tiền</span>
+                        <span className="font-bold text-[#0F766E] text-sm">{money(hold.totalAmount)}</span>
+                      </div>
+                      <div className="flex justify-between items-center py-1.5">
+                        <span className="text-slate-500">Nội dung CK</span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-[#0F766E] dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200/70 dark:border-teal-800 px-2 py-0.5 rounded">
+                            {hold.orderCode}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => copyToClipboard(hold.orderCode, "Nội dung chuyển khoản")}
+                            className="text-[11px] text-[#0F766E] hover:underline flex items-center gap-0.5 cursor-pointer"
+                          >
+                            <Copy className="h-3 w-3" /> Sao chép
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
 
-                {/* Important notice */}
-                <div className="p-3.5 bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200/70 dark:border-teal-800/60 rounded-xl text-[11px] text-slate-700 dark:text-teal-200 space-y-1">
-                  <p className="font-bold text-[#0F766E] dark:text-teal-300">Lưu ý thanh toán:</p>
-                  <p>• Nhập đúng nội dung chuyển khoản: <span className="font-mono font-bold text-[#0F766E] dark:text-teal-300">{hold.orderCode}</span></p>
-                  <p>• Không thay đổi số tiền khi thanh toán</p>
-                  <p>• Hệ thống xác nhận tự động trong vòng 1-2 phút</p>
+                  {/* Note */}
+                  <div className="p-3 bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200/70 dark:border-teal-800/60 rounded-xl text-[11px] text-slate-700 dark:text-teal-200 space-y-1">
+                    <p className="font-bold text-[#0F766E] dark:text-teal-300">💡 Hướng dẫn kiểm thử:</p>
+                    <p>• Mã VietQR trên chuẩn ngân hàng, người dùng có thể quét bằng app ngân hàng trên điện thoại.</p>
+                    <p>• Bấm nút <strong>&ldquo;Thanh toán ngay&rdquo;</strong> ở cột bên phải để hệ thống lập tức giả lập xác nhận thanh toán thành công, phát hành vé thật và cộng doanh thu vào Admin.</p>
+                  </div>
                 </div>
-              </div>
+              )}
+
+              {paymentMethod === "WALLET" && (
+                <div className="p-5 rounded-xl border border-teal-200 dark:border-teal-800 bg-[#F0FDFA]/50 dark:bg-teal-950/20 space-y-4">
+                  <div>
+                    <h4 className="font-bold text-xs text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <Wallet className="h-4 w-4 text-[#0F766E]" />
+                      Thanh toán qua Ví điện tử (MoMo / ZaloPay)
+                    </h4>
+                    <p className="text-[11px] text-slate-500">
+                      Hỗ trợ chuyển tiền qua ví MoMo, ZaloPay và ShopeePay.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-[180px_1fr] gap-6 items-center">
+                    <div className="flex flex-col items-center justify-center p-3 bg-white dark:bg-slate-900 rounded-xl border border-pink-200 dark:border-pink-900/60 shadow-xs">
+                      <QRCodeSVG
+                        value={`2|99|0912345678|EZTICKET|${hold.orderCode}|0|0|${hold.totalAmount}`}
+                        size={145}
+                      />
+                      <p className="text-[10px] text-pink-600 dark:text-pink-400 mt-2 font-mono font-semibold">
+                        MoMo • ZaloPay QR
+                      </p>
+                    </div>
+
+                    <div className="space-y-2 text-xs">
+                      <div className="flex justify-between items-center py-1.5 border-b border-slate-200/60 dark:border-slate-800">
+                        <span className="text-slate-500">Ví nhận</span>
+                        <span className="font-bold text-slate-800 dark:text-slate-200">MoMo / ZaloPay</span>
+                      </div>
+                      <div className="flex justify-between items-center py-1.5 border-b border-slate-200/60 dark:border-slate-800">
+                        <span className="text-slate-500">Số điện thoại ví</span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-slate-900 dark:text-white">0912 345 678</span>
+                          <button
+                            type="button"
+                            onClick={() => copyToClipboard("0912345678", "Số điện thoại ví")}
+                            className="text-[11px] text-[#0F766E] hover:underline flex items-center gap-0.5 cursor-pointer"
+                          >
+                            <Copy className="h-3 w-3" /> Sao chép
+                          </button>
+                        </div>
+                      </div>
+                      <div className="flex justify-between items-center py-1.5 border-b border-slate-200/60 dark:border-slate-800">
+                        <span className="text-slate-500">Tên người nhận</span>
+                        <span className="font-bold text-slate-900 dark:text-white">EZTICKET VIETNAM</span>
+                      </div>
+                      <div className="flex justify-between items-center py-1.5 border-b border-slate-200/60 dark:border-slate-800">
+                        <span className="text-slate-500">Số tiền</span>
+                        <span className="font-bold text-[#0F766E] text-sm">{money(hold.totalAmount)}</span>
+                      </div>
+                      <div className="flex justify-between items-center py-1.5">
+                        <span className="text-slate-500">Lời nhắn / Nội dung</span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-[#0F766E] dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200/70 dark:border-teal-800 px-2 py-0.5 rounded">
+                            {hold.orderCode}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => copyToClipboard(hold.orderCode, "Lời nhắn")}
+                            className="text-[11px] text-[#0F766E] hover:underline flex items-center gap-0.5 cursor-pointer"
+                          >
+                            <Copy className="h-3 w-3" /> Sao chép
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="p-3 bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200/70 dark:border-teal-800/60 rounded-xl text-[11px] text-slate-700 dark:text-teal-200 space-y-1">
+                    <p className="font-bold text-[#0F766E] dark:text-teal-300">💡 Hướng dẫn kiểm thử:</p>
+                    <p>• Bấm nút <strong>&ldquo;Thanh toán ngay&rdquo;</strong> bên phải để giả lập hoàn tất thanh toán ví điện tử và ghi nhận doanh thu vào Admin.</p>
+                  </div>
+                </div>
+              )}
+
+              {paymentMethod === "CARD" && (
+                <div className="p-5 rounded-xl border border-teal-200 dark:border-teal-800 bg-[#F0FDFA]/50 dark:bg-teal-950/20 space-y-4">
+                  <div>
+                    <h4 className="font-bold text-xs text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <CreditCard className="h-4 w-4 text-[#0F766E]" />
+                      Thanh toán qua Thẻ quốc tế (Visa / MasterCard / JCB)
+                    </h4>
+                    <p className="text-[11px] text-slate-500">
+                      Bảo mật 3D-Secure 2.0 – Mã hóa đầu cuối.
+                    </p>
+                  </div>
+
+                  <div className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3 text-xs max-w-md">
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium text-slate-700 dark:text-slate-300">Số thẻ</label>
+                      <input
+                        type="text"
+                        readOnly
+                        value="4242 •••• •••• 4242"
+                        className="w-full h-9 px-3 font-mono text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-slate-700 dark:text-slate-300">Ngày hết hạn</label>
+                        <input
+                          type="text"
+                          readOnly
+                          value="12/28"
+                          className="w-full h-9 px-3 font-mono text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-slate-700 dark:text-slate-300">Mã CVV/CVC</label>
+                        <input
+                          type="text"
+                          readOnly
+                          value="•••"
+                          className="w-full h-9 px-3 font-mono text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="p-3 bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200/70 dark:border-teal-800/60 rounded-xl text-[11px] text-slate-700 dark:text-teal-200 space-y-1">
+                    <p className="font-bold text-[#0F766E] dark:text-teal-300">💡 Hướng dẫn kiểm thử:</p>
+                    <p>• Bấm nút <strong>&ldquo;Thanh toán ngay&rdquo;</strong> bên phải để hoàn tất xác thực thẻ và tính doanh thu cho đơn hàng.</p>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -695,7 +851,9 @@ function BookingForm({
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Phương thức</span>
-                <span className="font-medium text-slate-800 dark:text-slate-200">QR Pay</span>
+                <span className="font-medium text-slate-800 dark:text-slate-200">
+                  {paymentMethod === "QRPAY" ? "VietQR (Ngân hàng)" : paymentMethod === "WALLET" ? "Ví điện tử" : "Thẻ quốc tế"}
+                </span>
               </div>
             </div>
 
@@ -737,28 +895,25 @@ function BookingForm({
 
             {/* Checkout CTA */}
             <div className="space-y-2.5 pt-2">
-              {hold.totalAmount === 0 ? (
-                <Button
-                  className="w-full h-11 bg-[#0F766E] hover:bg-[#115E59] text-white font-semibold text-xs rounded-md shadow-sm"
-                  disabled={busy}
-                  onClick={checkout}
-                >
-                  {busy ? "Đang xác nhận…" : "Xác nhận vé miễn phí"}
-                </Button>
-              ) : (
-                <Button
-                  className="w-full h-11 bg-[#0F766E] hover:bg-[#115E59] text-white font-semibold text-xs rounded-md shadow-sm"
-                  disabled={busy}
-                  onClick={checkout}
-                >
-                  {busy ? "Đang chuyển thanh toán…" : `Thanh toán ${money(hold.totalAmount)}`}
-                </Button>
-              )}
+              <Button
+                type="button"
+                variant="default"
+                onClick={checkout}
+                disabled={busy}
+                className="w-full h-12 bg-gradient-to-r from-emerald-600 to-[#0F766E] hover:from-emerald-700 hover:to-[#115E59] text-white font-bold text-sm rounded-lg shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all"
+              >
+                <Zap className="h-5 w-5 fill-white" />
+                {busy ? "Đang xử lý…" : hold.totalAmount === 0 ? "Xác nhận vé miễn phí" : `Thanh toán ngay (${money(hold.totalAmount)})`}
+              </Button>
+              <p className="text-[11px] text-teal-700 dark:text-teal-400 text-center font-medium">
+                ⚡ Giả lập hoàn tất: Tự động trừ kho, phát hành vé thật và cộng {money(hold.totalAmount)} vào doanh thu Admin.
+              </p>
 
               <Button
                 variant="outline"
-                className="w-full h-9 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200"
+                className="w-full h-9 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200 cursor-pointer"
                 onClick={cancelHold}
+                disabled={busy}
               >
                 Hủy đơn hàng
               </Button>

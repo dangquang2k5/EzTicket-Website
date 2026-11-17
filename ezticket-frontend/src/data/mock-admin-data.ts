@@ -11,7 +11,7 @@ export interface AdminOrder {
     price: number;
   }[];
   totalAmount: number;
-  paymentMethod: "VNPAY" | "MOMO" | "VIETQR" | "CREDIT_CARD";
+  paymentMethod: "DIRECT" | "MOMO" | "VIETQR" | "CREDIT_CARD";
   status: "PAID" | "HOLDING" | "EXPIRED" | "CANCELLED";
   createdAt: string;
 }
@@ -29,7 +29,7 @@ export const INITIAL_ADMIN_ORDERS: AdminOrder[] = [
       { tierName: "Standard Tiêu Chuẩn", quantity: 1, price: 1200000 },
     ],
     totalAmount: 6200000,
-    paymentMethod: "VNPAY",
+    paymentMethod: "DIRECT",
     status: "PAID",
     createdAt: "2026-10-19 14:32:10",
   },
@@ -89,7 +89,7 @@ export const INITIAL_ADMIN_ORDERS: AdminOrder[] = [
       { tierName: "VIP Fanzone", quantity: 2, price: 950000 },
     ],
     totalAmount: 1900000,
-    paymentMethod: "VNPAY",
+    paymentMethod: "DIRECT",
     status: "EXPIRED",
     createdAt: "2026-10-19 09:15:30",
   },

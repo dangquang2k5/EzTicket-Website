@@ -1,5 +1,18 @@
 import { clearSession, saveSession, sessionToken, type TokenResponse } from "@/lib/session";
 
+export function getApiBaseUrl(): string {
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL.replace(/\/+$/, "");
+  }
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    if (host && host !== "localhost" && host !== "127.0.0.1") {
+      return window.location.origin;
+    }
+  }
+  return "http://localhost:8080";
+}
+
 export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080").replace(/\/+$/, "");
 
 let refreshInFlight: { token: string; promise: Promise<string | null> } | null = null;
@@ -12,7 +25,7 @@ export function refreshAccessToken(): Promise<string | null> {
   const job = { token: previous, promise: Promise.resolve<string | null>(null) };
   job.promise = (async () => {
     try {
-      const response = await fetch(API_BASE_URL + "/api/auth/refresh", { method: "POST", credentials: "include" });
+      const response = await fetch(getApiBaseUrl() + "/api/auth/refresh", { method: "POST", credentials: "include" });
       if (sessionToken() !== previous) return sessionToken();
       if (!response.ok) {
         if (response.status === 401 || response.status === 403) clearSession(previous);
@@ -31,7 +44,8 @@ export function refreshAccessToken(): Promise<string | null> {
 }
 
 async function fetchWithSession(url: string, init: RequestInit = {}): Promise<Response> {
-  if (new URL(url).origin !== new URL(API_BASE_URL).origin) {
+  const currentBase = getApiBaseUrl();
+  if (new URL(url).origin !== new URL(currentBase).origin && new URL(url).origin !== new URL(API_BASE_URL).origin) {
     return fetch(url, { ...init, credentials: "omit" });
   }
   const token = sessionToken();
@@ -66,7 +80,8 @@ export async function apiClient<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  const url = endpoint.startsWith("http") ? endpoint : `${API_BASE_URL}${endpoint}`;
+  const baseUrl = getApiBaseUrl();
+  const url = endpoint.startsWith("http") ? endpoint : `${baseUrl}${endpoint}`;
 
   try {
     const res = await fetchWithSession(url, {
@@ -106,8 +121,6 @@ export async function apiClient<T>(
 // Shared API client for SCRUM-29 screens.
 // Token: Authorization Bearer (access token). Refresh token travels via HttpOnly cookie.
 
-const API_BASE = API_BASE_URL + "/api/v1";
-
 export interface ApiEnvelope<T> {
   success: boolean;
   message: string;
@@ -138,7 +151,8 @@ export function getRole(): string | null {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetchWithSession(`${API_BASE}${path}`, {
+  const baseUrl = getApiBaseUrl();
+  const res = await fetchWithSession(`${baseUrl}/api${path}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",
@@ -165,7 +179,8 @@ export const api = {
 };
 
 export async function downloadTicketPdf(code: string): Promise<void> {
-  const res = await fetchWithSession(`${API_BASE}/tickets/${encodeURIComponent(code)}/pdf`, {
+  const baseUrl = getApiBaseUrl();
+  const res = await fetchWithSession(`${baseUrl}/api/tickets/${encodeURIComponent(code)}/pdf`, {
     credentials: "include",
   });
   if (!res.ok) {

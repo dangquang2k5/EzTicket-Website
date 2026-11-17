@@ -76,7 +76,7 @@ export default function AdminOrdersPage() {
               ? "CREDIT_CARD"
               : o.paymentMethod?.includes("QR")
               ? "VIETQR"
-              : "VNPAY",
+              : "DIRECT",
             status: (["PAID", "HOLDING", "EXPIRED", "CANCELLED"].includes(o.status)
               ? o.status
               : "HOLDING") as AdminOrder["status"],
@@ -179,10 +179,10 @@ export default function AdminOrdersPage() {
 
   const getPaymentMethodBadge = (method: AdminOrder["paymentMethod"]) => {
     switch (method) {
-      case "VNPAY":
+      case "DIRECT":
         return (
           <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-blue-500/10 text-blue-600 border border-blue-500/20">
-            VNPAY QR
+            DIRECT PAY
           </span>
         );
       case "MOMO":

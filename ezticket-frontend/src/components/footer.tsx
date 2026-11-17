@@ -95,7 +95,7 @@ export function Footer() {
                 MoMo
               </span>
               <span className="inline-flex items-center px-2.5 py-1 rounded bg-teal-800/80 text-[11px] font-medium text-teal-100 border border-teal-700/50">
-                VNPay
+                Chuyển khoản
               </span>
               <span className="inline-flex items-center px-2.5 py-1 rounded bg-teal-800/80 text-[11px] font-medium text-teal-100 border border-teal-700/50">
                 Visa

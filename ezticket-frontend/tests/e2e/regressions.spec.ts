@@ -16,7 +16,7 @@ function eventFixture(id = 1, free = false) {
 async function backend(context: BrowserContext, options: { admin?: boolean; free?: boolean; paged?: boolean } = {}) {
   const event = eventFixture(1, options.free);
   const state = { paid: false, held: false, refreshes: 0, denyRefresh: false, blockRefresh: false,
-    releaseRefresh: () => {}, checkInFails: false, verifies: [] as unknown[], checkIns: [] as unknown[], vnpayCalls: 0,
+    releaseRefresh: () => {}, checkInFails: false, verifies: [] as unknown[], checkIns: [] as unknown[], checkoutCalls: 0,
     blockFirstStatus: false, statusRequests: 0, releaseStatus: () => {} };
   await context.addInitScript(({ admin }) => {
     localStorage.setItem("ezticket_token", "browser-token");
@@ -61,9 +61,9 @@ async function backend(context: BrowserContext, options: { admin?: boolean; free
     } else if (path === "/api/v1/payments/orders/17/confirm-free") {
       state.paid = true;
       await success({ orderStatus: "PAID", paymentStatus: "SUCCEEDED", totalAmount: 0, message: "Vé đã được phát hành" });
-    } else if (path === "/api/v1/payments/vnpay/orders/17/checkout") {
-      state.vnpayCalls++;
-      await route.fulfill({ status: 503, json: { message: "VNPay disabled in test" }, headers });
+    } else if (path === "/api/payments/orders/17/checkout" || path === "/api/v1/payments/orders/17/checkout") {
+      state.checkoutCalls++;
+      await route.fulfill({ status: 503, json: { message: "Checkout disabled in test" }, headers });
     } else if (path === "/api/v1/payments/orders/17") {
       state.statusRequests++;
       const data = { orderCode: "ORD-REGRESSION", orderStatus: state.paid ? "PAID" : "HOLDING",
@@ -175,14 +175,14 @@ test("a late refresh cannot restore a logged-out session", async ({ page, contex
   expect(await page.evaluate(() => localStorage.getItem("ezticket_token"))).toBeNull();
 });
 
-test("free tickets are issued through confirmation without visiting VNPay", async ({ page, context }) => {
+test("free tickets are issued through confirmation without direct checkout", async ({ page, context }) => {
   const state = await backend(context, { free: true });
   await page.goto("/booking/regression-1?tier=1");
   await page.getByRole("button", { name: "Giữ vé 10 phút", exact: true }).click();
   await page.getByRole("button", { name: "Xác nhận vé miễn phí", exact: true }).click();
   await expect(page.getByText("Đặt vé miễn phí thành công", { exact: true })).toBeVisible();
   expect(state.paid).toBe(true);
-  expect(state.vnpayCalls).toBe(0);
+  expect(state.checkoutCalls).toBe(0);
 });
 
 test("the payment result waits for server confirmation", async ({ page, context }) => {

@@ -72,7 +72,7 @@ const CATEGORY_SHARE = [
 ];
 
 const PAYMENT_CHANNELS = [
-  { name: "VNPay QR", share: 48, amount: "216,4M ₫", barClass: "bg-blue-500", textClass: "text-blue-600" },
+  { name: "Direct Pay / QR", share: 48, amount: "216,4M ₫", barClass: "bg-blue-500", textClass: "text-blue-600" },
   { name: "VietQR Ngân hàng", share: 32, amount: "144,2M ₫", barClass: "bg-[#0F766E]", textClass: "text-[#0F766E]" },
   { name: "Ví MoMo", share: 14, amount: "63,1M ₫", barClass: "bg-pink-500", textClass: "text-pink-600" },
   { name: "Thẻ Quốc tế (Visa/Master)", share: 6, amount: "27,1M ₫", barClass: "bg-amber-500", textClass: "text-amber-600" },
@@ -611,7 +611,7 @@ export default function AdminPage() {
             </div>
             <CardTitle className="text-sm font-bold mt-2">Đơn hàng & Thanh toán</CardTitle>
             <CardDescription className="text-xs">
-              Tra cứu đơn đặt vé, trạng thái thanh toán VNPay/QR và xuất báo cáo.
+              Tra cứu đơn đặt vé, trạng thái thanh toán và xuất báo cáo.
             </CardDescription>
           </CardHeader>
           <CardContent>

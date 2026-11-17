@@ -58,13 +58,15 @@ public class SecurityConfig {
                         // Các endpoint auth công khai (đăng ký, đăng nhập, refresh token)
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/ws-ezticket", "/ws-ezticket/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/payments/vnpay/ipn", "/api/v1/payments/vnpay/return").permitAll()
+                        .requestMatchers("/api/payments/**", "/api/v1/payments/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/events/**", "/api/categories/**").permitAll()
                         // Tiêu chuẩn 4: Guards ngăn tài khoản thường truy cập endpoint quản trị viên
                         .requestMatchers("/api/admin/**", "/api/v1/admin/**").hasRole("ADMIN")
                         // <!-- SCRUM-29: [GĐ2] soát vé chỉ trên Web Admin (C-06) -->
-                        .requestMatchers("/api/v1/tickets/verify", "/api/v1/tickets/*/check-in").hasRole("ADMIN")
-                        .requestMatchers("/api/v1/tickets/**").authenticated()
+                        .requestMatchers(
+                                "/api/tickets/verify", "/api/tickets/*/check-in",
+                                "/api/v1/tickets/verify", "/api/v1/tickets/*/check-in").hasRole("ADMIN")
+                        .requestMatchers("/api/tickets/**", "/api/v1/tickets/**").authenticated()
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
@@ -76,7 +78,7 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource(
             @Value("${app.cors.allowed-origins:http://localhost:3000}") List<String> origins) {
         CorsConfiguration cors = new CorsConfiguration();
-        cors.setAllowedOrigins(origins);
+        cors.setAllowedOriginPatterns(List.of("*"));
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
         cors.setAllowCredentials(true);

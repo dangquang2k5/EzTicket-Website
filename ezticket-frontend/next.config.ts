@@ -6,6 +6,14 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [{ source: "/admin/login", destination: "/login", permanent: false }];
   },
+  async rewrites() {
+    return [
+      {
+        source: "/api/:path*",
+        destination: "http://localhost:8080/api/:path*",
+      },
+    ];
+  },
   experimental: {
     cpus: 1,
   },

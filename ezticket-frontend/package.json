@@ -5,7 +5,7 @@
   "description": "EzTicket frontend (Next.js 16): authentication, events, booking and ticket management.",
   "scripts": {
     "predev": "node scripts/build-css.mjs",
-    "dev": "next dev",
+    "dev": "next dev -H 0.0.0.0",
     "prebuild": "node scripts/build-css.mjs",
     "build": "next build",
     "start": "next start",

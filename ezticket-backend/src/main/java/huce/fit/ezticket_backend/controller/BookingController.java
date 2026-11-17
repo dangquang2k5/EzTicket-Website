@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
  * Endpoint yêu cầu đăng nhập: SecurityConfig đã chặn mọi request chưa xác thực.
  */
 @RestController
-@RequestMapping("/api/v1/bookings")
+@RequestMapping({"/api/bookings", "/api/v1/bookings"})
 @RequiredArgsConstructor
 public class BookingController {
     private final BookingService bookings;

@@ -109,8 +109,8 @@ export default function AdminSettingsPage() {
           <CardContent className="space-y-3 text-xs">
             <div className="flex items-center justify-between p-3 rounded-lg border border-border bg-card">
               <div>
-                <p className="font-bold text-foreground">VNPAY QR Gateway</p>
-                <p className="text-[11px] text-muted-foreground">Tích hợp thanh toán quét mã các ứng dụng ngân hàng</p>
+                <p className="font-bold text-foreground">Direct Pay Gateway (Dev & Test)</p>
+                <p className="text-[11px] text-muted-foreground">Tích hợp thanh toán trực tiếp và kiểm thử phát hành vé</p>
               </div>
               <Badge className="bg-emerald-500 text-white text-[10px]">ĐÃ KẾT NỐI</Badge>
             </div>

@@ -165,7 +165,7 @@ class Scrum30RegressionIntegrationTest extends DatabaseTestSupport {
         verify(pdf).getPdfBytes(ticket.getId());
     }
 
-    @Test void freeConfirmationWorksWithoutVnpayAndRepeatedRequestsDoNotIssueTwice() {
+    @Test void freeConfirmationWorksDirectlyAndRepeatedRequestsDoNotIssueTwice() {
         var type = freeType(2);
         long id = hold(type, 2);
         var response = post(freePath(id), Map.of(), token);

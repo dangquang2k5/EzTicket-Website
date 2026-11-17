@@ -33,7 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
  * Verify / check-in are [GĐ2] and ADMIN-only on Web Admin (C-06, C-13).
  */
 @RestController
-@RequestMapping("/api/v1/tickets")
+@RequestMapping({"/api/tickets", "/api/v1/tickets"})
 @RequiredArgsConstructor
 public class TicketsController {
 
