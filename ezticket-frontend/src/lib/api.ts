@@ -43,6 +43,15 @@ export function refreshAccessToken(): Promise<string | null> {
   return job.promise;
 }
 
+const PUBLIC_AUTH_PATHS = new Set([
+  "/api/auth/login",
+  "/api/auth/register",
+  "/api/auth/refresh",
+  "/api/auth/logout",
+  "/api/auth/forgot-password",
+  "/api/auth/reset-password",
+]);
+
 async function fetchWithSession(url: string, init: RequestInit = {}): Promise<Response> {
   const currentBase = getApiBaseUrl();
   if (new URL(url).origin !== new URL(currentBase).origin && new URL(url).origin !== new URL(API_BASE_URL).origin) {
@@ -50,7 +59,7 @@ async function fetchWithSession(url: string, init: RequestInit = {}): Promise<Re
   }
   const token = sessionToken();
   const suppliedHeaders = new Headers(init.headers);
-  const authenticationRoute = new URL(url).pathname.startsWith("/api/auth/");
+  const authenticationRoute = PUBLIC_AUTH_PATHS.has(new URL(url).pathname);
   const send = (accessToken: string | null) => {
     const headers = new Headers(suppliedHeaders);
     if (accessToken && !authenticationRoute && !headers.has("Authorization")) headers.set("Authorization", `Bearer ${accessToken}`);
@@ -74,7 +83,7 @@ export interface ApiResponse<T = unknown> {
 export async function apiClient<T>(
   endpoint: string,
   options: RequestInit = {}
-): Promise<{ ok: boolean; status: number; data?: T; message?: string }> {
+): Promise<{ ok: boolean; status: number; data?: T; message?: string; errorCode?: string; errors?: Record<string, string> }> {
   const headers = new Headers(options.headers || {});
   if (!headers.has("Content-Type") && !(options.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
@@ -99,13 +108,14 @@ export async function apiClient<T>(
     }
 
     if (!res.ok) {
-      let errorMessage = "Đã xảy ra lỗi khi kết nối tới máy chủ";
-      if (typeof responseData === "string") {
-        errorMessage = responseData;
-      } else if (responseData && typeof responseData === "object" && "message" in responseData && typeof responseData.message === "string") {
-        errorMessage = responseData.message;
-      }
-      return { ok: false, status: res.status, message: errorMessage };
+      const parsed = extractDetailedError(responseData, "Đã xảy ra lỗi khi kết nối tới máy chủ");
+      return {
+        ok: false,
+        status: res.status,
+        message: parsed.message,
+        errorCode: parsed.errorCode,
+        errors: parsed.errors,
+      };
     }
 
     return { ok: true, status: res.status, data: responseData as T };
@@ -134,11 +144,57 @@ export interface ApiEnvelope<T> {
 export class ApiError extends Error {
   status: number;
   errorCode?: string;
-  constructor(status: number, message: string, errorCode?: string) {
+  errors?: Record<string, string>;
+  constructor(status: number, message: string, errorCode?: string, errors?: Record<string, string>) {
     super(message);
     this.status = status;
     this.errorCode = errorCode;
+    this.errors = errors;
   }
+}
+
+function extractDetailedError(
+  payload: unknown,
+  fallback: string,
+): { message: string; errorCode?: string; errors?: Record<string, string> } {
+  if (typeof payload === "string" && payload.trim()) {
+    return { message: payload.trim() };
+  }
+  if (!payload || typeof payload !== "object") {
+    return { message: fallback };
+  }
+  const obj = payload as {
+    message?: unknown;
+    errorCode?: unknown;
+    errors?: unknown;
+  };
+  const errorCode = typeof obj.errorCode === "string" ? obj.errorCode : undefined;
+  let errorsMap: Record<string, string> | undefined;
+  const fieldMessages: string[] = [];
+
+  if (obj.errors && typeof obj.errors === "object" && !Array.isArray(obj.errors)) {
+    const rawErrors = obj.errors as Record<string, unknown>;
+    const cleaned: Record<string, string> = {};
+    for (const [key, val] of Object.entries(rawErrors)) {
+      if (typeof val === "string" && val.trim()) {
+        cleaned[key] = val.trim();
+        if (key !== "reason" && val.trim() !== errorCode) {
+          fieldMessages.push(val.trim());
+        }
+      }
+    }
+    if (Object.keys(cleaned).length > 0) {
+      errorsMap = cleaned;
+    }
+  }
+
+  if (fieldMessages.length > 0 && (errorCode === "VALIDATION_ERROR" || !obj.message || obj.message === "Dữ liệu không hợp lệ")) {
+    return { message: fieldMessages.join("; "), errorCode, errors: errorsMap };
+  }
+
+  const baseMessage =
+    typeof obj.message === "string" && obj.message.trim() ? obj.message.trim() : fallback;
+  return { message: baseMessage, errorCode, errors: errorsMap };
 }
 
 export function getToken(): string | null {
@@ -148,6 +204,13 @@ export function getToken(): string | null {
 export function getRole(): string | null {
   if (typeof window === "undefined") return null;
   try { return JSON.parse(window.localStorage.getItem("ezticket_user") ?? "null")?.role ?? null; } catch { return null; }
+}
+
+export function unwrapEnvelope<T>(raw: unknown): T | undefined {
+  if (raw && typeof raw === "object" && "data" in raw && ("success" in raw || "message" in raw)) {
+    return (raw as { data?: T }).data;
+  }
+  return raw as T | undefined;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -163,11 +226,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (res.status === 204) return undefined as T;
   const body = (await res.json().catch(() => null)) as ApiEnvelope<T> | null;
   if (!res.ok) {
-    throw new ApiError(
-      res.status,
-      body?.message ?? `Yêu cầu thất bại (${res.status})`,
-      body?.errorCode,
-    );
+    const parsed = extractDetailedError(body, `Yêu cầu thất bại (${res.status})`);
+    throw new ApiError(res.status, parsed.message, parsed.errorCode, parsed.errors);
   }
   return (body?.data ?? body) as T;
 }
@@ -185,7 +245,8 @@ export async function downloadTicketPdf(code: string): Promise<void> {
   });
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as ApiEnvelope<unknown> | null;
-    throw new ApiError(res.status, body?.message ?? "Tải vé thất bại", body?.errorCode);
+    const parsed = extractDetailedError(body, "Tải vé thất bại");
+    throw new ApiError(res.status, parsed.message, parsed.errorCode, parsed.errors);
   }
   const blob = await res.blob();
   const url = window.URL.createObjectURL(blob);

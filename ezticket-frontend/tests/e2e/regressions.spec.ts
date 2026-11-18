@@ -33,6 +33,7 @@ async function backend(context: BrowserContext, options: { admin?: boolean; free
       "access-control-allow-headers": "authorization,content-type" };
     const success = (data: unknown) => route.fulfill({ json: { success: true, data }, headers });
     if (request.method() === "OPTIONS") { await route.fulfill({ status: 204, headers }); return; }
+    if (path === "/api/auth/logout") { await route.fulfill({ status: 204, headers }); return; }
     if (path === "/api/auth/refresh") {
       state.refreshes++;
       if (state.blockRefresh) await new Promise<void>(resolve => { state.releaseRefresh = resolve; });
@@ -42,7 +43,7 @@ async function backend(context: BrowserContext, options: { admin?: boolean; free
         : { accessToken: "refreshed-token", email: "buyer@example.test", role: "USER", expiresIn: 900 } });
       return;
     }
-    if (path.startsWith("/api/v1/") && request.headers().authorization === "Bearer expired-token") {
+    if (/^\/api\/(tickets|bookings|payments|orders)(\/|$)/.test(path) && request.headers().authorization === "Bearer expired-token") {
       await route.fulfill({ status: 401, json: { message: "Access token expired" }, headers }); return;
     }
     if (path.startsWith("/ws-ezticket")) { await route.fulfill({ status: 404, headers, body: "offline test" }); return; }
@@ -54,37 +55,37 @@ async function backend(context: BrowserContext, options: { admin?: boolean; free
     } else if (path === "/api/events/1/inventory") {
       await success({ eventId: 1, eventStatus: "OPEN", salesOpen: true, streamId: "regression-stream", revision: 1,
         asOf: new Date().toISOString(), reason: "SNAPSHOT", ticketTypes: event.ticketTypes, showings: event.showings });
-    } else if (path === "/api/v1/bookings/hold") {
+    } else if (path === "/api/bookings/hold") {
       state.held = true;
       await success({ orderId: 17, orderCode: "ORD-REGRESSION", totalAmount: options.free ? 0 : 100000,
         serverTime: new Date().toISOString(), expiresAt: new Date(Date.now() + 600000).toISOString() });
-    } else if (path === "/api/v1/payments/orders/17/confirm-free") {
+    } else if (path === "/api/payments/orders/17/confirm-free") {
       state.paid = true;
       await success({ orderStatus: "PAID", paymentStatus: "SUCCEEDED", totalAmount: 0, message: "Vé đã được phát hành" });
-    } else if (path === "/api/payments/orders/17/checkout" || path === "/api/v1/payments/orders/17/checkout") {
+    } else if (path === "/api/payments/orders/17/checkout") {
       state.checkoutCalls++;
       await route.fulfill({ status: 503, json: { message: "Checkout disabled in test" }, headers });
-    } else if (path === "/api/v1/payments/orders/17") {
+    } else if (path === "/api/payments/orders/17") {
       state.statusRequests++;
       const data = { orderCode: "ORD-REGRESSION", orderStatus: state.paid ? "PAID" : "HOLDING",
         paymentStatus: state.paid ? "SUCCEEDED" : "PENDING", totalAmount: options.free ? 0 : 100000, message: "Đang chờ xác nhận" };
       if (state.blockFirstStatus && state.statusRequests === 1) await new Promise<void>(resolve => { state.releaseStatus = resolve; });
       await success(data);
-    } else if (path === "/api/v1/tickets/my") {
+    } else if (path === "/api/tickets/my") {
       const page = Number(url.searchParams.get("page") ?? 0);
       await success({ content: Array.from({ length: page === 0 ? 10 : 2 }, (_, i) => ticket(page * 10 + i + 1)),
         totalElements: 12, totalPages: 2, number: page });
-    } else if (/\/api\/v1\/tickets\/TICKET-\d+\/pdf$/.test(path)) {
+    } else if (/\/api\/tickets\/TICKET-\d+\/pdf$/.test(path)) {
       await route.fulfill({ body: "%PDF-1.4 test", headers: { ...headers, "content-type": "application/pdf" } });
-    } else if (/\/api\/v1\/tickets\/TICKET-\d+$/.test(path)) {
+    } else if (/\/api\/tickets\/TICKET-\d+$/.test(path)) {
       await success({ ...ticket(1), holderName: "Test Buyer", buyerEmail: "buyer@example.test",
         qrContent: "signed-qr", qrSignature: "signature", checkedInAt: null });
-    } else if (path === "/api/v1/tickets/verify") {
+    } else if (path === "/api/tickets/verify") {
       const body = request.postDataJSON();
       state.verifies.push(body);
       if (body.qrContent !== "valid-qr") await route.fulfill({ status: 400, json: { message: "VÉ KHÔNG HỢP LỆ", errorCode: "INVALID_SIGNATURE" }, headers });
       else await success({ valid: true, code: "TICKET-1", buyer: "Test Buyer", ticketType: "VIP", status: "VALID", message: "HỢP LỆ" });
-    } else if (path === "/api/v1/tickets/TICKET-1/check-in") {
+    } else if (path === "/api/tickets/TICKET-1/check-in") {
       state.checkIns.push(request.postDataJSON());
       if (state.checkInFails) await route.fulfill({ status: 409, json: { message: "VÉ ĐÃ SỬ DỤNG", errorCode: "ALREADY_USED" }, headers });
       else await success({ code: "TICKET-1", status: "USED", checkInAt: new Date().toISOString(), gate: "A1" });
@@ -202,7 +203,7 @@ test("a delayed holding response cannot overwrite a confirmed free order", async
   await expect.poll(() => state.statusRequests).toBe(1);
   await page.getByRole("button", { name: "Xác nhận vé miễn phí", exact: true }).click();
   await expect(page.getByText("Đặt vé miễn phí thành công", { exact: true })).toBeVisible();
-  const response = page.waitForResponse(response => response.url().endsWith("/api/v1/payments/orders/17"));
+  const response = page.waitForResponse(response => response.url().endsWith("/api/payments/orders/17"));
   state.releaseStatus();
   await (await response).finished();
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));

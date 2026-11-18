@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { INITIAL_ADMIN_ORDERS, AdminOrder } from "@/data/mock-admin-data";
+import React, { useState, useEffect, useCallback } from "react";
+import { type AdminOrder } from "@/data/mock-admin-data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -30,74 +30,95 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
-import { apiClient } from "@/lib/api";
+import { apiClient, unwrapEnvelope } from "@/lib/api";
 
 export default function AdminOrdersPage() {
-  const [orders, setOrders] = useState<AdminOrder[]>(INITIAL_ADMIN_ORDERS);
+  const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [selectedOrder, setSelectedOrder] = useState<AdminOrder | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
+  const [isResendingEmail, setIsResendingEmail] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    apiClient<Array<{
-      id: number;
-      orderCode: string;
-      eventTitle?: string;
-      userName?: string;
-      userEmail?: string;
-      userPhone?: string;
-      totalAmount: number;
-      paymentMethod?: string;
-      status: string;
-      createdAt?: string;
-      items?: Array<{ ticketTypeName?: string; quantity: number; unitPrice: number }>;
-    }>>("/api/admin/orders")
-      .then((res) => {
-        if (!active || !res.ok || !res.data || res.data.length === 0) return;
+  const loadAdminOrders = useCallback(async (notify = false) => {
+    try {
+      const res = await apiClient<unknown>("/api/admin/orders");
+      const list = unwrapEnvelope<
+        Array<{
+          id: number;
+          orderCode: string;
+          eventTitle?: string;
+          userName?: string;
+          userEmail?: string;
+          userPhone?: string;
+          totalAmount: number;
+          paymentMethod?: string;
+          paymentStatus?: string;
+          paymentRef?: string;
+          status: string;
+          createdAt?: string;
+          items?: Array<{ ticketTypeName?: string; quantity: number; unitPrice: number }>;
+        }>
+      >(res.data);
+      if (res.ok && Array.isArray(list)) {
         setOrders(
-          res.data.map((o) => ({
+          list.map((o) => ({
             id: String(o.id),
             orderCode: o.orderCode,
             eventTitle: o.eventTitle || o.items?.[0]?.ticketTypeName || "Sự kiện EzTicket",
             customerName: o.userName || (o.userEmail ? o.userEmail.split("@")[0] : "Khách hàng"),
             customerEmail: o.userEmail || "customer@ezticket.vn",
-            customerPhone: o.userPhone || "0900000000",
+            customerPhone: o.userPhone || "—",
             ticketDetails: (o.items || []).map((i) => ({
               tierName: i.ticketTypeName || "Vé sự kiện",
               quantity: i.quantity,
               price: i.unitPrice,
             })),
-            totalAmount: o.totalAmount,
+            totalAmount: Number(o.totalAmount || 0),
             paymentMethod: o.paymentMethod?.includes("MOMO")
               ? "MOMO"
               : o.paymentMethod?.includes("CARD")
-              ? "CREDIT_CARD"
-              : o.paymentMethod?.includes("QR")
-              ? "VIETQR"
-              : "DIRECT",
+                ? "CREDIT_CARD"
+                : o.paymentMethod?.includes("QR")
+                  ? "VIETQR"
+                  : "DIRECT",
+            paymentStatus: o.paymentStatus,
+            paymentRef: o.paymentRef,
             status: (["PAID", "HOLDING", "EXPIRED", "CANCELLED"].includes(o.status)
               ? o.status
               : "HOLDING") as AdminOrder["status"],
             createdAt: (o.createdAt || "").replace("T", " ").slice(0, 19),
           }))
         );
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
+        if (notify) toast.success("Đã đồng bộ danh sách đơn hàng mới nhất");
+        return;
+      }
+      if (notify) toast.error(res.message || "Không thể tải danh sách đơn hàng từ máy chủ");
+    } catch {
+      if (notify) toast.error("Không thể kết nối máy chủ Backend");
+    }
   }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadAdminOrders(false);
+  }, [loadAdminOrders]);
 
   // Filter orders
   const filteredOrders = orders.filter((order) => {
+    const q = searchQuery.toLowerCase();
     const matchSearch =
-      order.orderCode.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      order.customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      order.customerEmail.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      order.eventTitle.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchStatus = statusFilter === "ALL" || order.status === statusFilter;
+      order.orderCode.toLowerCase().includes(q) ||
+      order.customerName.toLowerCase().includes(q) ||
+      order.customerEmail.toLowerCase().includes(q) ||
+      order.eventTitle.toLowerCase().includes(q) ||
+      (order.paymentRef || "").toLowerCase().includes(q);
+    const matchStatus =
+      statusFilter === "ALL"
+        ? true
+        : statusFilter === "REVIEW_REQUIRED"
+          ? order.paymentStatus === "REVIEW_REQUIRED"
+          : order.status === statusFilter;
     return matchSearch && matchStatus;
   });
 
@@ -107,6 +128,7 @@ export default function AdminOrdersPage() {
     .reduce((sum, o) => sum + o.totalAmount, 0);
   const paidCount = orders.filter((o) => o.status === "PAID").length;
   const holdingCount = orders.filter((o) => o.status === "HOLDING").length;
+  const reviewRequiredCount = orders.filter((o) => o.paymentStatus === "REVIEW_REQUIRED").length;
   const expiredCount = orders.filter((o) => o.status === "EXPIRED" || o.status === "CANCELLED").length;
 
   const handleOpenDetail = (order: AdminOrder) => {
@@ -117,10 +139,14 @@ export default function AdminOrdersPage() {
   const handleUpdateStatus = async (orderId: string, newStatus: AdminOrder["status"]) => {
     const numId = Number(orderId);
     if (!Number.isNaN(numId) && newStatus === "CANCELLED") {
-      await apiClient(`/api/admin/orders/${numId}/cancel`, {
+      const res = await apiClient(`/api/admin/orders/${numId}/cancel`, {
         method: "POST",
         body: JSON.stringify({ reason: "Admin hủy đơn giữ chỗ" }),
       });
+      if (!res.ok) {
+        toast.error(res.message || "Không thể hủy đơn giữ chỗ này.");
+        return;
+      }
     }
     setOrders((prev) =>
       prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
@@ -131,7 +157,14 @@ export default function AdminOrdersPage() {
     toast.success(`Đã cập nhật trạng thái đơn sang: ${getStatusLabel(newStatus)}`);
   };
 
-  const getStatusBadge = (status: AdminOrder["status"]) => {
+  const getStatusBadge = (status: AdminOrder["status"], paymentStatus?: string) => {
+    if (paymentStatus === "REVIEW_REQUIRED") {
+      return (
+        <Badge className="bg-orange-500/15 text-orange-700 dark:text-orange-300 border border-orange-500/30 gap-1 font-semibold text-xs">
+          <AlertTriangle className="h-3 w-3" /> Chờ đối soát / Hoàn tiền
+        </Badge>
+      );
+    }
     switch (status) {
       case "PAID":
         return (
@@ -207,137 +240,169 @@ export default function AdminOrdersPage() {
   };
 
   const handleExportCSV = () => {
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      ["Mã đơn,Khách hàng,Email,Sự kiện,Tổng tiền,Thanh toán,Trạng thái,Thời gian"]
-        .concat(
-          orders.map(
-            (o) =>
-              `"${o.orderCode}","${o.customerName}","${o.customerEmail}","${o.eventTitle}","${o.totalAmount}","${o.paymentMethod}","${o.status}","${o.createdAt}"`
-          )
-        )
-        .join("\n");
-    const encodedUri = encodeURI(csvContent);
+    const esc = (val: unknown) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+    const rows = [
+      [
+        "Mã đơn",
+        "Khách hàng",
+        "Email",
+        "Số điện thoại",
+        "Sự kiện",
+        "Tổng tiền",
+        "Cổng thanh toán",
+        "Mã giao dịch",
+        "Trạng thái đơn",
+        "Trạng thái thanh toán",
+        "Thời gian",
+      ]
+        .map(esc)
+        .join(","),
+      ...filteredOrders.map((o) =>
+        [
+          o.orderCode,
+          o.customerName,
+          o.customerEmail,
+          o.customerPhone,
+          o.eventTitle,
+          o.totalAmount,
+          o.paymentMethod,
+          o.paymentRef || "",
+          o.status,
+          o.paymentStatus || "",
+          o.createdAt,
+        ]
+          .map(esc)
+          .join(",")
+      ),
+    ];
+    const blob = new Blob(["\uFEFF" + rows.join("\r\n")], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `EzTicket_Orders_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.href = url;
+    link.download = `EzTicket_Orders_${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    toast.success("Đã xuất danh sách đơn hàng sang file CSV thành công!");
+    URL.revokeObjectURL(url);
+    toast.success(`Đã xuất ${filteredOrders.length} đơn hàng đang hiển thị sang file CSV!`);
   };
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E2DDD5] pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0F766E]/10 text-[#0F766E]">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0F766E]/10 text-[#0F766E] dark:text-teal-400">
             <ShoppingBag className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-xl font-bold text-slate-900">Quản lý Đơn hàng</h2>
-            <p className="text-sm text-slate-500">Theo dõi giao dịch, trạng thái thanh toán và vé điện tử</p>
+            <h2 className="text-xl font-bold text-foreground">Quản lý Đơn hàng &amp; Giao dịch</h2>
+            <p className="text-xs sm:text-sm text-muted-foreground">
+              Theo dõi phiên giữ chỗ, đối soát thanh toán và phát hành vé điện tử
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
             size="sm"
-            onClick={() => {
-              const holdingExpired = orders.filter(o => o.status === "HOLDING");
-              if (holdingExpired.length === 0) { toast.info("Không có đơn giữ chỗ nào cần hủy."); return; }
-              setOrders(prev => prev.map(o => o.status === "HOLDING" ? { ...o, status: "EXPIRED" as const } : o));
-              toast.success(`Đã hủy ${holdingExpired.length} đơn giữ chỗ quá hạn, hoàn trả kho vé.`);
+            onClick={async () => {
+              const res = await apiClient<unknown>("/api/admin/orders/expire-holding", {
+                method: "POST",
+              });
+              if (res.ok) {
+                const payload = unwrapEnvelope<{ expiredCount?: number }>(res.data);
+                toast.success(
+                  `Đã quét và giải phóng ${payload?.expiredCount ?? 0} đơn giữ chỗ quá hạn`
+                );
+                await loadAdminOrders(false);
+                return;
+              }
+              toast.error(res.message || "Không thể quét giải phóng đơn giữ chỗ quá hạn");
             }}
-            className="gap-1.5 text-xs border-[#E2DDD5] text-red-600 hover:text-red-700 hover:bg-red-50 hover:border-red-300"
+            className="gap-1.5 text-xs border-border text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-xl cursor-pointer"
           >
-            <XCircle className="h-3.5 w-3.5" /> Hủy đơn giữ chỗ quá hạn
+            <XCircle className="h-3.5 w-3.5" /> Giải phóng giữ chỗ quá hạn
           </Button>
           <Button
             variant="outline"
             size="sm"
             onClick={handleExportCSV}
-            className="gap-2 text-xs border-[#E2DDD5]"
+            className="gap-2 text-xs border-border rounded-xl cursor-pointer"
           >
             <Download className="h-3.5 w-3.5" /> Xuất CSV
           </Button>
           <Button
             variant="outline"
             size="sm"
-            onClick={() => {
-              setOrders(INITIAL_ADMIN_ORDERS);
-              toast.info("Đã làm mới danh sách dữ liệu mẫu.");
-            }}
-            className="gap-1.5 text-xs border-[#E2DDD5]"
+            onClick={() => void loadAdminOrders(true)}
+            className="gap-1.5 text-xs border-border rounded-xl cursor-pointer"
           >
-            <RefreshCw className="h-3.5 w-3.5" /> Tải lại
+            <RefreshCw className="h-3.5 w-3.5" /> Làm mới
           </Button>
         </div>
       </div>
 
       {/* Metrics Summary Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="border-[#E2DDD5] bg-white shadow-sm">
+        <Card className="border-border bg-card shadow-xs rounded-2xl">
           <CardContent className="p-4">
             <div className="flex items-center justify-between mb-1">
-              <p className="text-xs font-medium text-slate-500">Tổng doanh thu</p>
+              <p className="text-xs font-medium text-muted-foreground">Tổng doanh thu thực thu</p>
               <div className="p-1.5 rounded-lg bg-[#D1FAE5] text-[#065F46]">
                 <DollarSign className="h-4 w-4" />
               </div>
             </div>
-            <p className="text-xl font-bold text-slate-900">
+            <p className="text-xl font-extrabold font-mono text-foreground">
               {totalRevenue.toLocaleString("vi-VN")} ₫
             </p>
-            <p className="text-[11px] text-[#065F46] flex items-center gap-1 mt-1 font-medium">
+            <p className="text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1 mt-1 font-medium">
               <CheckCircle2 className="h-3 w-3" /> {paidCount} đơn đã thanh toán
             </p>
           </CardContent>
         </Card>
 
-        <Card className="border-[#E2DDD5] bg-white shadow-sm">
+        <Card className="border-border bg-card shadow-xs rounded-2xl">
           <CardContent className="p-4">
             <div className="flex items-center justify-between mb-1">
-              <p className="text-xs font-medium text-slate-500">Tổng đơn hàng</p>
-              <div className="p-1.5 rounded-lg bg-[#0F766E]/10 text-[#0F766E]">
+              <p className="text-xs font-medium text-muted-foreground">Tổng đơn hàng</p>
+              <div className="p-1.5 rounded-lg bg-[#0F766E]/10 text-[#0F766E] dark:text-teal-400">
                 <ShoppingBag className="h-4 w-4" />
               </div>
             </div>
-            <p className="text-xl font-bold text-slate-900">{orders.length} Đơn</p>
-            <p className="text-[11px] text-slate-400 mt-1">
-              Toàn bộ giao dịch trên hệ thống
-            </p>
+            <p className="text-xl font-extrabold font-mono text-foreground">{orders.length} Đơn</p>
+            <p className="text-[11px] text-muted-foreground mt-1">Toàn bộ giao dịch trên hệ thống</p>
           </CardContent>
         </Card>
 
-        <Card className="border-[#E2DDD5] bg-white shadow-sm">
+        <Card className="border-border bg-card shadow-xs rounded-2xl">
           <CardContent className="p-4">
             <div className="flex items-center justify-between mb-1">
-              <p className="text-xs font-medium text-slate-500">Đang giữ chỗ</p>
+              <p className="text-xs font-medium text-muted-foreground">Đang giữ chỗ</p>
               <div className="p-1.5 rounded-lg bg-[#FEF3C7] text-[#92400E]">
                 <Clock className="h-4 w-4" />
               </div>
             </div>
-            <p className="text-xl font-bold text-slate-900">{holdingCount} Đơn</p>
-            <p className="text-[11px] text-[#92400E] mt-1">
+            <p className="text-xl font-extrabold font-mono text-foreground">{holdingCount} Đơn</p>
+            <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1">
               Trong phiên đếm ngược 10 phút
             </p>
           </CardContent>
         </Card>
 
-        <Card className="border-[#E2DDD5] bg-white shadow-sm">
+        <Card className="border-border bg-card shadow-xs rounded-2xl">
           <CardContent className="p-4">
             <div className="flex items-center justify-between mb-1">
-              <p className="text-xs font-medium text-slate-500">Hết hạn / Đã hủy</p>
+              <p className="text-xs font-medium text-muted-foreground">Hết hạn / Đã hủy</p>
               <div className="p-1.5 rounded-lg bg-[#FEE2E2] text-[#991B1B]">
                 <XCircle className="h-4 w-4" />
               </div>
             </div>
-            <p className="text-xl font-bold text-slate-900">{expiredCount} Đơn</p>
-            <p className="text-[11px] text-slate-400 mt-1">
-              Vé tự động hoàn trả về kho
-            </p>
+            <p className="text-xl font-extrabold font-mono text-foreground">{expiredCount} Đơn</p>
+            <p className="text-[11px] text-muted-foreground mt-1">Vé tự động hoàn trả về kho</p>
           </CardContent>
         </Card>
       </div>
@@ -360,11 +425,14 @@ export default function AdminOrdersPage() {
             aria-label="Lọc theo trạng thái thanh toán"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-9 w-full sm:w-48 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground"
+            className="h-9 w-full sm:w-56 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground"
           >
             <option value="ALL">Tất cả trạng thái ({orders.length})</option>
             <option value="PAID">Đã thanh toán (PAID)</option>
             <option value="HOLDING">Đang giữ chỗ (HOLDING)</option>
+            <option value="REVIEW_REQUIRED">
+              Chờ đối soát / Hoàn tiền ({reviewRequiredCount})
+            </option>
             <option value="EXPIRED">Hết hạn giữ vé (EXPIRED)</option>
             <option value="CANCELLED">Đã hủy đơn (CANCELLED)</option>
           </select>
@@ -438,7 +506,14 @@ export default function AdminOrdersPage() {
                       </td>
 
                       {/* Payment Method */}
-                      <td className="p-3.5">{getPaymentMethodBadge(order.paymentMethod)}</td>
+                      <td className="p-3.5 space-y-1">
+                        <div>{getPaymentMethodBadge(order.paymentMethod)}</div>
+                        {order.paymentRef && (
+                          <p className="text-[10px] font-mono text-muted-foreground truncate max-w-[140px]">
+                            {order.paymentRef}
+                          </p>
+                        )}
+                      </td>
 
                       {/* Total Amount */}
                       <td className="p-3.5">
@@ -451,7 +526,9 @@ export default function AdminOrdersPage() {
                       </td>
 
                       {/* Status Badge */}
-                      <td className="p-3.5">{getStatusBadge(order.status)}</td>
+                      <td className="p-3.5">
+                        {getStatusBadge(order.status, order.paymentStatus)}
+                      </td>
 
                       {/* Action */}
                       <td className="p-3.5 text-right">
@@ -477,12 +554,13 @@ export default function AdminOrdersPage() {
       <Dialog open={isDetailOpen} onOpenChange={setIsDetailOpen}>
         <DialogContent className="max-w-xl">
           <DialogHeader>
-            <DialogTitle className="text-base font-bold flex items-center justify-between">
+            <DialogTitle className="text-base font-bold flex items-center justify-between gap-2">
               <span className="flex items-center gap-2">
                 <ShoppingBag className="h-5 w-5 text-primary" />
                 Chi tiết Đơn hàng #{selectedOrder?.orderCode}
               </span>
-              {selectedOrder && getStatusBadge(selectedOrder.status)}
+              {selectedOrder &&
+                getStatusBadge(selectedOrder.status, selectedOrder.paymentStatus)}
             </DialogTitle>
             <DialogDescription className="text-xs">
               Mã giao dịch điện tử và thông tin đối soát vé của khách hàng
@@ -491,15 +569,37 @@ export default function AdminOrdersPage() {
 
           {selectedOrder && (
             <div className="space-y-4 py-2 text-xs">
+              {selectedOrder.paymentStatus === "REVIEW_REQUIRED" && (
+                <div className="p-3 rounded-xl border border-orange-500/40 bg-orange-500/10 text-orange-800 dark:text-orange-200 space-y-1">
+                  <p className="font-bold flex items-center gap-1.5">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    Cần đối soát &amp; hoàn tiền cho khách hàng (REVIEW_REQUIRED)
+                  </p>
+                  <p className="text-[11px] leading-relaxed">
+                    Giao dịch phát sinh sau khi phiên giữ chỗ hết hạn nên hệ thống không phát hành vé để tránh bán vượt. Vui lòng đối chiếu mã tham chiếu{" "}
+                    <span className="font-mono font-bold">
+                      {selectedOrder.paymentRef || selectedOrder.orderCode}
+                    </span>{" "}
+                    để hoàn tiền cho khách.
+                  </p>
+                </div>
+              )}
+
               {/* Event Information */}
               <div className="p-3 rounded-xl border border-border bg-muted/30 space-y-1">
                 <p className="font-bold text-foreground text-sm">{selectedOrder.eventTitle}</p>
-                <div className="flex items-center gap-3 text-muted-foreground text-xs">
+                <div className="flex flex-wrap items-center gap-3 text-muted-foreground text-xs">
                   <span className="flex items-center gap-1">
                     <Calendar className="h-3.5 w-3.5 text-primary" /> Ngày đặt: {selectedOrder.createdAt}
                   </span>
                   <span>•</span>
                   <span>Cổng: {selectedOrder.paymentMethod}</span>
+                  {selectedOrder.paymentRef && (
+                    <>
+                      <span>•</span>
+                      <span className="font-mono">Mã GD: {selectedOrder.paymentRef}</span>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -554,53 +654,126 @@ export default function AdminOrdersPage() {
                 </div>
               </div>
 
-              {/* Admin Actions: Update Status */}
-              <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/5 space-y-2">
-                <p className="font-bold text-foreground text-xs flex items-center gap-1.5">
-                  <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
-                  Thao tác quản trị viên (Admin Action)
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    size="sm"
-                    variant={selectedOrder.status === "PAID" ? "default" : "outline"}
-                    onClick={() => handleUpdateStatus(selectedOrder.id, "PAID")}
-                    className="h-7 text-xs gap-1"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Xác nhận Đã thanh toán
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={selectedOrder.status === "HOLDING" ? "default" : "outline"}
-                    onClick={() => handleUpdateStatus(selectedOrder.id, "HOLDING")}
-                    className="h-7 text-xs gap-1"
-                  >
-                    <Clock className="h-3.5 w-3.5" /> Chuyển sang Đang giữ chỗ
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={selectedOrder.status === "CANCELLED" ? "destructive" : "outline"}
-                    onClick={() => handleUpdateStatus(selectedOrder.id, "CANCELLED")}
-                    className="h-7 text-xs gap-1 text-destructive hover:text-destructive"
-                  >
-                    <XCircle className="h-3.5 w-3.5" /> Hủy đơn này
-                  </Button>
+              {/* Admin Actions: Logical Order Operations */}
+              {selectedOrder.status === "HOLDING" && (
+                <div className="p-3.5 rounded-xl border border-amber-500/30 bg-amber-500/5 space-y-2.5">
+                  <p className="font-bold text-foreground text-xs flex items-center gap-1.5">
+                    <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
+                    Nghiệp vụ xử lý đơn giữ chỗ
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant="default"
+                      onClick={async () => {
+                        const numId = Number(selectedOrder.id);
+                        if (!Number.isNaN(numId)) {
+                          const res = await apiClient<unknown>(
+                            `/api/payments/orders/${numId}/checkout?method=ADMIN_CONFIRM`,
+                            { method: "POST" }
+                          );
+                          if (!res.ok) {
+                            toast.error(res.message || "Đối soát thanh toán thất bại.");
+                            return;
+                          }
+                          const statusDto = unwrapEnvelope<{
+                            orderStatus?: string;
+                            paymentStatus?: string;
+                            message?: string;
+                          }>(res.data);
+                          if (
+                            statusDto?.orderStatus === "EXPIRED" ||
+                            statusDto?.paymentStatus === "REVIEW_REQUIRED"
+                          ) {
+                            setOrders((prev) =>
+                              prev.map((o) =>
+                                o.id === selectedOrder.id
+                                  ? {
+                                      ...o,
+                                      status: "EXPIRED",
+                                      paymentStatus:
+                                        statusDto?.paymentStatus || "REVIEW_REQUIRED",
+                                    }
+                                  : o
+                              )
+                            );
+                            setSelectedOrder((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    status: "EXPIRED",
+                                    paymentStatus:
+                                      statusDto?.paymentStatus || "REVIEW_REQUIRED",
+                                  }
+                                : null
+                            );
+                            toast.warning(
+                              statusDto?.message ||
+                                "Đơn đã hết hạn giữ chỗ, chuyển sang chờ đối soát hoàn tiền (không phát hành vé)."
+                            );
+                            return;
+                          }
+                        }
+                        await handleUpdateStatus(selectedOrder.id, "PAID");
+                      }}
+                      className="h-8 text-xs gap-1 bg-[#0F766E] hover:bg-[#115E59] text-white cursor-pointer"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Đối soát Đã thanh toán
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void handleUpdateStatus(selectedOrder.id, "CANCELLED")}
+                      className="h-8 text-xs gap-1 text-destructive hover:text-destructive cursor-pointer"
+                    >
+                      <XCircle className="h-3.5 w-3.5" /> Hủy giữ chỗ &amp; hoàn kho
+                    </Button>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           )}
 
           <DialogFooter className="border-t border-border pt-3">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                toast.success(`Đã gửi lại email xác nhận và vé QR tới ${selectedOrder?.customerEmail}`);
-              }}
-              className="gap-1.5 text-xs"
-            >
-              <Mail className="h-3.5 w-3.5" /> Gửi lại Email vé
-            </Button>
+            {selectedOrder?.status === "PAID" && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={isResendingEmail}
+                onClick={async () => {
+                  if (!selectedOrder) return;
+                  const numId = Number(selectedOrder.id);
+                  if (Number.isNaN(numId)) {
+                    toast.error("Mã đơn hàng không hợp lệ để gửi lại email.");
+                    return;
+                  }
+                  setIsResendingEmail(true);
+                  try {
+                    const res = await apiClient<unknown>(
+                      `/api/admin/orders/${numId}/resend-email`,
+                      {
+                        method: "POST",
+                        body: JSON.stringify({ email: selectedOrder.customerEmail }),
+                      }
+                    );
+                    if (!res.ok) {
+                      toast.error(res.message || "Không thể gửi lại email vé điện tử.");
+                      return;
+                    }
+                    toast.success(
+                      res.message ||
+                        `Đã gửi lại email xác nhận và vé QR tới ${selectedOrder.customerEmail}`
+                    );
+                  } finally {
+                    setIsResendingEmail(false);
+                  }
+                }}
+                className="gap-1.5 text-xs cursor-pointer"
+              >
+                <Mail className="h-3.5 w-3.5" />
+                {isResendingEmail ? "Đang gửi lại…" : "Gửi lại Email vé"}
+              </Button>
+            )}
             <Button
               size="sm"
               onClick={() => setIsDetailOpen(false)}

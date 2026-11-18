@@ -8,6 +8,17 @@ import { UserProfileSidebar } from "@/components/user-profile-sidebar";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/auth-context";
 import { api } from "@/lib/api";
+import {
+  ShoppingBag,
+  Ticket,
+  Clock,
+  ChevronDown,
+  ChevronUp,
+  XCircle,
+  Calendar,
+  CreditCard,
+} from "lucide-react";
+import { toast } from "sonner";
 
 interface OrderItem {
   id?: number;
@@ -39,87 +50,76 @@ interface OrderRecord {
   items?: OrderItem[];
 }
 
+interface OrderPage {
+  content: OrderRecord[];
+  totalElements?: number;
+  totalPages?: number;
+}
+
 export default function MyOrdersPage() {
   const auth = useAuth();
   const [filter, setFilter] = useState("ALL");
-  const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [page, setPage] = useState(0);
+  const [refreshTick, setRefreshTick] = useState(0);
+  const [result, setResult] = useState<{
+    key: string;
+    orders: OrderRecord[];
+    totalPages: number;
+  }>({ key: "", orders: [], totalPages: 1 });
   const [expandedOrders, setExpandedOrders] = useState<Record<string, boolean>>({});
-  const [loading, setLoading] = useState(true);
+  const [cancellingId, setCancellingId] = useState<number | null>(null);
 
-  // Filter pills matching Screenshot 11
   const filterTabs = [
     { label: "Tất cả", value: "ALL" },
-    { label: "Chờ xử lý", value: "PENDING" },
     { label: "Đang giữ chỗ", value: "HOLDING" },
     { label: "Đã thanh toán", value: "PAID" },
     { label: "Đã hủy", value: "CANCELLED" },
     { label: "Hết hạn", value: "EXPIRED" },
   ];
 
+  const queryKey = auth.isAuthenticated
+    ? `${auth.user?.email ?? ""}:${filter}:${page}:${refreshTick}`
+    : "anon";
+  const loading = auth.isAuthenticated && result.key !== queryKey;
+  const orders = auth.isAuthenticated ? result.orders : [];
+  const totalPages = result.totalPages;
+
   useEffect(() => {
+    if (!auth.isAuthenticated) return;
     let active = true;
-    if (!auth.isAuthenticated) {
-      Promise.resolve().then(() => {
-        if (active) setLoading(false);
-      });
-      return () => {
-        active = false;
-      };
-    }
+    const statusQuery = filter !== "ALL" ? `&status=${encodeURIComponent(filter)}` : "";
     api
-      .get<{ content: OrderRecord[] }>("/orders/my?page=0&size=20")
+      .get<OrderPage>(`/orders/my?page=${page}&size=10&sort=createdAt,desc${statusQuery}`)
       .then((res) => {
         if (!active) return;
-        setOrders(res?.content ?? []);
+        setResult({
+          key: queryKey,
+          orders: res?.content ?? [],
+          totalPages: Math.max(1, res?.totalPages ?? 1),
+        });
       })
       .catch(() => {
         if (!active) return;
-        // Fallback realistic orders only if API is unreachable
-        setOrders([
-          {
-            id: 1051,
-            orderCode: "ORD-20261025-0051",
-            eventTitle: "Đêm nhạc Acoustic Hà Nội",
-            eventSlug: "dem-nhac-acoustic-ha-noi",
-            totalAmount: 1450000,
-            paymentMethod: "QR Pay",
-            paymentStatus: "PENDING",
-            orderStatus: "HOLDING",
-            status: "HOLDING",
-            createdAt: "2026-10-25T09:41:00",
-            holdExpiresAt: new Date(Date.now() + 501000).toISOString(),
-            items: [
-              { id: 1, ticketTypeId: 101, ticketTypeName: "Vé Standard", quantity: 2, unitPrice: 350000, subtotal: 700000 },
-              { id: 2, ticketTypeId: 102, ticketTypeName: "Vé VIP", quantity: 1, unitPrice: 750000, subtotal: 750000 },
-            ],
-          },
-          {
-            id: 1049,
-            orderCode: "ORD-20261020-0031",
-            eventTitle: "Vietnam Tech Summit 2026",
-            eventSlug: "vietnam-tech-summit-2026",
-            totalAmount: 1500000,
-            paymentMethod: "Ví MoMo",
-            paymentStatus: "SUCCEEDED",
-            orderStatus: "PAID",
-            status: "PAID",
-            createdAt: "2026-10-20T19:05:00",
-            paidAt: "2026-10-20T19:07:00",
-            transactionRef: "MOMO-7781239004",
-            items: [
-              { id: 3, ticketTypeId: 201, ticketTypeName: "Vé Standard", quantity: 1, unitPrice: 500000, subtotal: 500000 },
-              { id: 4, ticketTypeId: 202, ticketTypeName: "Vé VIP", quantity: 1, unitPrice: 1000000, subtotal: 1000000 },
-            ],
-          },
-        ]);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+        setResult({ key: queryKey, orders: [], totalPages: 1 });
       });
     return () => {
       active = false;
     };
-  }, [auth.isAuthenticated]);
+  }, [auth.isAuthenticated, filter, page, queryKey]);
+
+  const handleCancelOrder = async (order: OrderRecord) => {
+    if (!confirm(`Hủy đơn giữ chỗ ${order.orderCode} và hoàn trả vé về kho?`)) return;
+    setCancellingId(order.id);
+    try {
+      await api.post(`/orders/${order.id}/cancel`, { reason: "Khách hàng chủ động hủy đơn" });
+      toast.success(`Đã hủy đơn giữ chỗ ${order.orderCode}`);
+      setRefreshTick((t) => t + 1);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Không thể hủy đơn hàng này");
+    } finally {
+      setCancellingId(null);
+    }
+  };
 
   const toggleExpand = (orderCode: string) => {
     setExpandedOrders((prev) => ({ ...prev, [orderCode]: !prev[orderCode] }));
@@ -127,29 +127,60 @@ export default function MyOrdersPage() {
 
   const filteredOrders = orders.filter((order) => {
     if (filter === "ALL") return true;
-    return order.orderStatus === filter || order.status === filter;
+    const st = order.orderStatus || order.status;
+    return st === filter;
   });
 
-  const getStatusBadge = (status: string) => {
+  const getStatusBadge = (status: string, paymentStatus?: string) => {
+    if (paymentStatus === "REVIEW_REQUIRED") {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300/60">
+          <Clock className="h-3 w-3" /> Chờ đối soát / Hoàn tiền
+        </span>
+      );
+    }
     switch (status) {
       case "PAID":
-        return <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#D1FAE5] text-[#065F46]">Đã thanh toán</span>;
+        return (
+          <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#D1FAE5] text-[#065F46]">
+            Đã thanh toán
+          </span>
+        );
       case "HOLDING":
-        return <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#FEF3C7] text-[#92400E]">Đang giữ chỗ</span>;
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#FEF3C7] text-[#92400E]">
+            <Clock className="h-3 w-3" /> Đang giữ chỗ
+          </span>
+        );
       case "CANCELLED":
-        return <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-800">Đã hủy</span>;
+        return (
+          <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-800">
+            Đã hủy
+          </span>
+        );
       case "EXPIRED":
-        return <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-700">Hết hạn</span>;
+        return (
+          <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300">
+            Hết hạn
+          </span>
+        );
       default:
-        return <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">{status}</span>;
+        return (
+          <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">
+            {status}
+          </span>
+        );
     }
   };
 
   const formatDateTime = (isoString?: string) => {
     if (!isoString) return "";
     try {
-      const d = new Date(isoString);
+      const hasOffset = /[zZ]|[+-]\d{2}:\d{2}$/.test(isoString.trim());
+      const normalized = hasOffset ? isoString.trim() : `${isoString.trim().replace(" ", "T")}+07:00`;
+      const d = new Date(normalized);
       return d.toLocaleString("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh",
         hour: "2-digit",
         minute: "2-digit",
         day: "2-digit",
@@ -165,173 +196,318 @@ export default function MyOrdersPage() {
     <div className="min-h-screen bg-[#F7F5F0] dark:bg-[#0B1615] flex flex-col font-sans transition-colors">
       <Navbar />
 
-      <main className="container mx-auto max-w-6xl px-4 py-8 flex-1">
-        <div className="flex flex-col md:flex-row gap-6 items-start">
-          {/* User Profile Sidebar */}
-          <UserProfileSidebar />
-
-          {/* Orders Content */}
-          <div className="flex-1 w-full min-w-0 space-y-6">
-            <div>
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-                Đơn hàng của tôi
-              </h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Theo dõi trạng thái thanh toán và xem chi tiết từng đơn
-              </p>
+      <main className="container mx-auto max-w-6xl px-4 sm:px-6 py-8 flex-1">
+        {auth.isLoading ? (
+          <p role="status" className="text-center py-12 text-sm text-slate-500">
+            Đang kiểm tra phiên đăng nhập…
+          </p>
+        ) : !auth.user ? (
+          <div className="bg-white dark:bg-[#132220] rounded-2xl border border-border p-8 text-center max-w-md mx-auto my-12 space-y-4 shadow-xs">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E6F4F1] dark:bg-teal-950/60 text-[#0F766E] dark:text-teal-400">
+              <ShoppingBag className="h-6 w-6" />
             </div>
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+              Đăng nhập để xem lịch sử đơn hàng
+            </h2>
+            <p className="text-xs text-slate-500">
+              Vui lòng{" "}
+              <Link
+                className="text-[#0F766E] dark:text-teal-400 font-semibold underline"
+                href="/login?next=%2Forders"
+              >
+                đăng nhập
+              </Link>{" "}
+              để tra cứu đơn đặt vé và biên lai thanh toán.
+            </p>
+          </div>
+        ) : (
+          <div className="flex flex-col md:flex-row gap-6 items-start">
+            <UserProfileSidebar />
 
-            {/* Filter Pills */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              {filterTabs.map((tab) => (
-                <button
-                  key={tab.value}
-                  onClick={() => setFilter(tab.value)}
-                  className={`h-8 px-3.5 text-xs font-medium rounded-full transition-colors ${
-                    filter === tab.value
-                      ? "bg-[#0F766E] text-white shadow-xs"
-                      : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Orders List */}
-            {loading ? (
-              <p className="text-xs text-slate-500 py-6">Đang tải danh sách đơn hàng…</p>
-            ) : filteredOrders.length === 0 ? (
-              <div className="bg-white dark:bg-[#132220] rounded-xl border border-slate-200 dark:border-slate-800 p-8 text-center space-y-3">
-                <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                  Chưa có đơn hàng nào khớp với bộ lọc.
+            <div className="flex-1 w-full min-w-0 space-y-6">
+              <div className="border-b border-border pb-4">
+                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
+                  <ShoppingBag className="h-5 w-5 text-[#0F766E] dark:text-teal-400" />
+                  <span>Đơn hàng của tôi</span>
+                </h1>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  Theo dõi các phiên giữ chỗ đang hoạt động và lịch sử thanh toán vé
                 </p>
-                <Button variant="outline" size="sm" onClick={() => setFilter("ALL")}>
-                  Xóa bộ lọc
-                </Button>
               </div>
-            ) : (
-              <div className="space-y-4">
-                {filteredOrders.map((order) => {
-                  const isExpanded = !!expandedOrders[order.orderCode];
-                  return (
-                    <div
-                      key={order.orderCode}
-                      className="bg-white dark:bg-[#132220] rounded-xl border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-xs"
+
+              {/* Filter Pills */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {filterTabs.map((tab) => (
+                  <button
+                    key={tab.value}
+                    type="button"
+                    onClick={() => {
+                      setFilter(tab.value);
+                      setPage(0);
+                    }}
+                    className={`h-8 px-3.5 text-xs font-semibold rounded-full transition-colors cursor-pointer ${
+                      filter === tab.value
+                        ? "bg-[#0F766E] text-white shadow-xs"
+                        : "bg-white dark:bg-[#132220] text-slate-700 dark:text-slate-200 border border-border hover:border-[#0F766E]/50"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Orders List */}
+              {loading ? (
+                <p role="status" className="text-xs text-slate-500 py-6">
+                  Đang tải danh sách đơn hàng…
+                </p>
+              ) : filteredOrders.length === 0 ? (
+                <div className="bg-white dark:bg-[#132220] rounded-2xl border border-dashed border-border p-10 text-center space-y-3">
+                  <ShoppingBag className="h-9 w-9 text-slate-400 mx-auto" />
+                  <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                    {filter === "ALL"
+                      ? "Bạn chưa có đơn đặt vé nào"
+                      : "Chưa có đơn hàng nào khớp với bộ lọc"}
+                  </p>
+                  {filter !== "ALL" ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="rounded-xl text-xs"
+                      onClick={() => {
+                        setFilter("ALL");
+                        setPage(0);
+                      }}
                     >
-                      {/* Top row: Order Code + Badge + Total */}
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-2.5 flex-wrap">
-                          <span className="font-bold text-sm text-slate-900 dark:text-white font-mono">
-                            {order.orderCode}
-                          </span>
-                          {getStatusBadge(order.orderStatus || order.status || "")}
-                        </div>
-                        <span className="font-bold text-base text-[#0F766E] dark:text-teal-400">
-                          {order.totalAmount.toLocaleString("vi-VN")}đ
-                        </span>
-                      </div>
+                      Xem tất cả đơn
+                    </Button>
+                  ) : (
+                    <Link
+                      href="/events"
+                      className="inline-flex h-9 items-center justify-center px-5 text-xs font-bold bg-[#0F766E] text-white rounded-xl hover:bg-[#115E59]"
+                    >
+                      Đặt vé sự kiện ngay
+                    </Link>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {filteredOrders.map((order) => {
+                    const isExpanded = !!expandedOrders[order.orderCode];
+                    const st = order.orderStatus || order.status || "";
+                    const isHolding = st === "HOLDING";
+                    const isPaid = st === "PAID";
 
-                      {/* Sub row: Event name, date, payment method */}
-                      <div className="text-xs text-slate-600 dark:text-slate-300 flex flex-wrap gap-x-4 gap-y-1">
-                        <p>
-                          Sự kiện: <strong className="text-slate-900 dark:text-white">{order.eventTitle || order.items?.[0]?.ticketTypeName || "Sự kiện EzTicket"}</strong>
-                        </p>
-                        <p>Ngày tạo: {formatDateTime(order.createdAt)}</p>
-                        <p>Thanh toán: <span className="font-medium">{order.paymentMethod || "Chưa chọn"}</span></p>
-                      </div>
-
-                      {/* Holding alert box (Screenshot 11) */}
-                      {(order.orderStatus === "HOLDING" || order.status === "HOLDING") && (
-                        <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 rounded-lg p-3 text-xs text-amber-800 dark:text-amber-300">
-                          Vé đang được giữ – vui lòng hoàn tất thanh toán trước hạn (còn hiệu lực trong 10 phút).
-                        </div>
-                      )}
-
-                      {/* Action buttons */}
-                      <div className="flex items-center gap-2 pt-1">
-                        {(order.orderStatus === "HOLDING" || order.status === "HOLDING") && (
-                          <Link
-                            href={order.eventSlug ? `/booking/${order.eventSlug}?order=${order.id}` : `/payments/result?order=${order.id}`}
-                            className="h-8 px-4 inline-flex items-center text-xs font-semibold bg-[#0F766E] text-white rounded-md hover:bg-[#115E59]"
-                          >
-                            Thanh toán ngay
-                          </Link>
-                        )}
-
-                        {(order.orderStatus === "PAID" || order.status === "PAID") && (
-                          <Link
-                            href="/my-tickets"
-                            className="h-8 px-4 inline-flex items-center text-xs font-semibold bg-[#0F766E] text-white rounded-md hover:bg-[#115E59]"
-                          >
-                            Xem vé
-                          </Link>
-                        )}
-
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-8 text-xs border-slate-300"
-                          onClick={() => toggleExpand(order.orderCode)}
-                        >
-                          {isExpanded ? "Thu gọn chi tiết" : "Xem chi tiết đơn"}
-                        </Button>
-                      </div>
-
-                      {/* Collapsible Order Item Details (Screenshot 11) */}
-                      {isExpanded && (
-                        <div className="border-t border-slate-100 dark:border-slate-800 pt-4 mt-3 space-y-3">
-                          <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
-                            Chi tiết đơn hàng
-                          </h4>
-
-                          <div className="overflow-x-auto">
-                            <table className="w-full text-xs">
-                              <thead>
-                                <tr className="bg-[#F7F5F0] dark:bg-slate-800/60 text-slate-600 dark:text-slate-300">
-                                  <th className="py-2 px-3 text-left font-semibold">HẠNG VÉ</th>
-                                  <th className="py-2 px-3 text-center font-semibold">SỐ LƯỢNG</th>
-                                  <th className="py-2 px-3 text-right font-semibold">ĐƠN GIÁ</th>
-                                  <th className="py-2 px-3 text-right font-semibold">THÀNH TIỀN</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                                {order.items?.map((item, idx) => (
-                                  <tr key={idx} className="text-slate-800 dark:text-slate-200">
-                                    <td className="py-2.5 px-3 font-medium">{item.ticketTypeName || `Hạng vé #${item.ticketTypeId}`}</td>
-                                    <td className="py-2.5 px-3 text-center">{item.quantity}</td>
-                                    <td className="py-2.5 px-3 text-right">{item.unitPrice.toLocaleString("vi-VN")}đ</td>
-                                    <td className="py-2.5 px-3 text-right font-semibold">{item.subtotal.toLocaleString("vi-VN")}đ</td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-
-                          <div className="border-t border-slate-100 dark:border-slate-800 pt-2 text-xs space-y-1 text-right text-slate-600 dark:text-slate-400">
-                            {(order.paymentRef || order.transactionRef) && (
-                              <p>Mã giao dịch: <span className="font-mono font-medium text-slate-900 dark:text-white">{order.paymentRef || order.transactionRef}</span></p>
-                            )}
-                            {order.paidAt && (
-                              <p>Thanh toán lúc: <span className="text-slate-900 dark:text-white">{formatDateTime(order.paidAt)}</span></p>
-                            )}
-                            <p className="text-sm font-bold text-slate-900 dark:text-white pt-1">
-                              Tổng thanh toán: <span className="text-[#0F766E] dark:text-teal-400">{order.totalAmount.toLocaleString("vi-VN")}đ</span>
+                    return (
+                      <div
+                        key={order.orderCode}
+                        className="bg-white dark:bg-[#132220] rounded-2xl border border-border p-5 space-y-4 shadow-xs"
+                      >
+                        {/* Top row */}
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2.5 flex-wrap">
+                              <span className="font-extrabold text-sm text-slate-900 dark:text-white font-mono">
+                                {order.orderCode}
+                              </span>
+                              {getStatusBadge(st, order.paymentStatus)}
+                            </div>
+                            <p className="font-bold text-sm text-slate-800 dark:text-slate-200">
+                              {order.eventTitle ||
+                                order.eventName ||
+                                order.items?.[0]?.ticketTypeName ||
+                                "Đơn đặt vé EzTicket"}
                             </p>
                           </div>
+
+                          <div className="text-right">
+                            <span className="text-[11px] text-slate-400 block">Tổng tiền</span>
+                            <span className="font-extrabold font-mono text-base text-[#0F766E] dark:text-teal-400">
+                              {order.totalAmount.toLocaleString("vi-VN")} ₫
+                            </span>
+                          </div>
                         </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+
+                        {/* Meta row */}
+                        <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap gap-x-5 gap-y-1">
+                          <span className="flex items-center gap-1.5">
+                            <Calendar className="h-3.5 w-3.5 text-[#0F766E]" />
+                            Ngày tạo: {formatDateTime(order.createdAt)}
+                          </span>
+                          <span className="flex items-center gap-1.5">
+                            <CreditCard className="h-3.5 w-3.5 text-slate-400" />
+                            Phương thức:{" "}
+                            <strong className="text-slate-700 dark:text-slate-300">
+                              {order.paymentMethod || (isHolding ? "Chưa thanh toán" : "Trực tuyến")}
+                            </strong>
+                          </span>
+                        </div>
+
+                        {/* Holding alert */}
+                        {isHolding && (
+                          <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 rounded-xl p-3 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
+                            <span>
+                              Vé đang được khóa giữ chỗ tạm thời — vui lòng hoàn tất thanh toán trước khi hết hạn 10 phút.
+                            </span>
+                          </div>
+                        )}
+
+                        {/* Late payment reconciliation alert */}
+                        {order.paymentStatus === "REVIEW_REQUIRED" && (
+                          <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700/60 rounded-xl p-3 text-xs text-amber-900 dark:text-amber-200">
+                            Đơn hàng ghi nhận thanh toán sau khi hết thời gian giữ chỗ — bộ phận CSKH EzTicket đang đối soát giao dịch để hỗ trợ hoàn tiền cho bạn.
+                          </div>
+                        )}
+
+                        {/* Action buttons */}
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-dashed border-border">
+                          {isHolding && (
+                            <>
+                              <Link
+                                href={
+                                  order.eventSlug
+                                    ? `/booking/${order.eventSlug}?order=${order.id}`
+                                    : `/payments/result?order=${order.id}`
+                                }
+                                className="h-8.5 px-4 inline-flex items-center gap-1.5 text-xs font-bold bg-[#0F766E] text-white rounded-xl hover:bg-[#115E59]"
+                              >
+                                Tiếp tục thanh toán
+                              </Link>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={cancellingId === order.id}
+                                onClick={() => void handleCancelOrder(order)}
+                                className="h-8.5 text-xs text-rose-600 border-rose-200 hover:bg-rose-50 rounded-xl gap-1 cursor-pointer"
+                              >
+                                <XCircle className="h-3.5 w-3.5" />
+                                {cancellingId === order.id ? "Đang hủy…" : "Hủy giữ chỗ"}
+                              </Button>
+                            </>
+                          )}
+
+                          {isPaid && (
+                            <Link
+                              href="/my-tickets"
+                              className="h-8.5 px-4 inline-flex items-center gap-1.5 text-xs font-bold bg-[#0F766E] text-white rounded-xl hover:bg-[#115E59]"
+                            >
+                              <Ticket className="h-3.5 w-3.5 text-amber-300" />
+                              Xem vé QR
+                            </Link>
+                          )}
+
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8.5 text-xs rounded-xl gap-1 cursor-pointer ml-auto"
+                            onClick={() => toggleExpand(order.orderCode)}
+                          >
+                            {isExpanded ? (
+                              <>
+                                <span>Thu gọn</span>
+                                <ChevronUp className="h-3.5 w-3.5" />
+                              </>
+                            ) : (
+                              <>
+                                <span>Chi tiết đơn</span>
+                                <ChevronDown className="h-3.5 w-3.5" />
+                              </>
+                            )}
+                          </Button>
+                        </div>
+
+                        {/* Collapsible Order Item Details */}
+                        {isExpanded && (
+                          <div className="border-t border-border pt-4 space-y-3">
+                            <div className="overflow-x-auto rounded-xl border border-border">
+                              <table className="w-full text-xs">
+                                <thead>
+                                  <tr className="bg-[#F7F5F0] dark:bg-slate-800/60 text-slate-600 dark:text-slate-300">
+                                    <th className="py-2.5 px-3 text-left font-bold">HẠNG VÉ</th>
+                                    <th className="py-2.5 px-3 text-center font-bold">SL</th>
+                                    <th className="py-2.5 px-3 text-right font-bold">ĐƠN GIÁ</th>
+                                    <th className="py-2.5 px-3 text-right font-bold">THÀNH TIỀN</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-border">
+                                  {order.items?.map((item, idx) => (
+                                    <tr key={idx} className="text-slate-800 dark:text-slate-200">
+                                      <td className="py-2.5 px-3 font-semibold">
+                                        {item.ticketTypeName || `Hạng vé #${item.ticketTypeId}`}
+                                      </td>
+                                      <td className="py-2.5 px-3 text-center font-mono">
+                                        {item.quantity}
+                                      </td>
+                                      <td className="py-2.5 px-3 text-right font-mono">
+                                        {item.unitPrice.toLocaleString("vi-VN")} ₫
+                                      </td>
+                                      <td className="py-2.5 px-3 text-right font-mono font-bold">
+                                        {item.subtotal.toLocaleString("vi-VN")} ₫
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+
+                            <div className="text-xs space-y-1 text-right text-slate-500">
+                              {(order.paymentRef || order.transactionRef) && (
+                                <p>
+                                  Mã tham chiếu:{" "}
+                                  <span className="font-mono font-semibold text-foreground">
+                                    {order.paymentRef || order.transactionRef}
+                                  </span>
+                                </p>
+                              )}
+                              {order.paidAt && (
+                                <p>
+                                  Thanh toán lúc:{" "}
+                                  <span className="text-foreground">
+                                    {formatDateTime(order.paidAt)}
+                                  </span>
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Pagination */}
+              {totalPages > 1 && (
+                <div className="flex items-center justify-end gap-2 pt-3 border-t border-border text-xs">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="rounded-xl text-xs"
+                    disabled={page === 0 || loading}
+                    onClick={() => setPage((p) => Math.max(0, p - 1))}
+                  >
+                    Trang trước
+                  </Button>
+                  <span className="px-2 font-semibold">
+                    Trang {page + 1} / {totalPages}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="rounded-xl text-xs"
+                    disabled={page + 1 >= totalPages || loading}
+                    onClick={() => setPage((p) => p + 1)}
+                  >
+                    Trang sau
+                  </Button>
+                </div>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </main>
 
       <Footer />
     </div>
   );
 }
-

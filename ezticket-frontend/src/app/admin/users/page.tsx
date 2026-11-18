@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { apiClient } from "@/lib/api";
+import { apiClient, unwrapEnvelope } from "@/lib/api";
 
 type UserRole = "USER" | "ADMIN";
 type UserStatus = "ACTIVE" | "LOCKED";
@@ -35,28 +35,14 @@ interface AdminUser {
   phone: string;
   role: UserRole;
   status: UserStatus;
+  orderCount?: number;
   createdAt: string;
 }
-
-const INITIAL_USERS: AdminUser[] = [
-  { id: 1, fullName: "Nguyễn Minh Quân", email: "admin@ezticket.vn", phone: "0901234567", role: "ADMIN", status: "ACTIVE", createdAt: "2026-01-01" },
-  { id: 2, fullName: "Trần Thị Mai", email: "mai.tran@gmail.com", phone: "0912345678", role: "USER", status: "ACTIVE", createdAt: "2026-03-10" },
-  { id: 3, fullName: "Lê Hoàng Long", email: "longle@yahoo.com", phone: "0933445566", role: "USER", status: "ACTIVE", createdAt: "2026-03-15" },
-  { id: 4, fullName: "Phạm Quốc Tuấn", email: "tuanpq@running.org", phone: "0905123456", role: "USER", status: "ACTIVE", createdAt: "2026-04-02" },
-  { id: 5, fullName: "Vũ Hải Đăng", email: "haidang@yahoo.com", phone: "0977112233", role: "USER", status: "LOCKED", createdAt: "2026-04-20" },
-  { id: 6, fullName: "Đặng Thị Lan", email: "lan.dang@outlook.com", phone: "0988998877", role: "USER", status: "ACTIVE", createdAt: "2026-05-11" },
-  { id: 7, fullName: "Hoàng Văn Minh", email: "minhhoang@techvn.vn", phone: "0966554433", role: "USER", status: "ACTIVE", createdAt: "2026-05-25" },
-  { id: 8, fullName: "Bùi Thị Thanh", email: "thanh.bui@example.com", phone: "0944332211", role: "USER", status: "LOCKED", createdAt: "2026-06-01" },
-  { id: 9, fullName: "Ngô Trung Hiếu", email: "hieu.ngo@fastmail.vn", phone: "0922110099", role: "USER", status: "ACTIVE", createdAt: "2026-06-15" },
-  { id: 10, fullName: "Đinh Thị Kim Oanh", email: "kimoanhdinh@gmail.com", phone: "0911223344", role: "ADMIN", status: "ACTIVE", createdAt: "2026-06-28" },
-  { id: 11, fullName: "Lý Văn Thịnh", email: "thinh.ly@business.vn", phone: "0900112233", role: "USER", status: "ACTIVE", createdAt: "2026-07-04" },
-  { id: 12, fullName: "Phan Thúy Hà", email: "thuyhaphan@mail.vn", phone: "0988001122", role: "USER", status: "ACTIVE", createdAt: "2026-07-19" },
-];
 
 const PAGE_SIZE = 8;
 
 export default function AdminUsersPage() {
-  const [users, setUsers] = useState<AdminUser[]>(INITIAL_USERS);
+  const [users, setUsers] = useState<AdminUser[]>([]);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<"ALL" | UserRole>("ALL");
   const [statusFilter, setStatusFilter] = useState<"ALL" | UserStatus>("ALL");
@@ -64,17 +50,30 @@ export default function AdminUsersPage() {
 
   useEffect(() => {
     let active = true;
-    apiClient<Array<{ id: number; fullName: string; email: string; phone?: string; role: UserRole; status: UserStatus; createdAt?: string }>>("/api/admin/users")
+    apiClient<unknown>("/api/admin/users")
       .then((res) => {
-        if (!active || !res.ok || !res.data || res.data.length === 0) return;
+        const list = unwrapEnvelope<
+          Array<{
+            id: number;
+            fullName: string;
+            email: string;
+            phone?: string;
+            role: UserRole;
+            status: UserStatus;
+            orderCount?: number;
+            createdAt?: string;
+          }>
+        >(res.data);
+        if (!active || !res.ok || !Array.isArray(list)) return;
         setUsers(
-          res.data.map((u) => ({
+          list.map((u) => ({
             id: u.id,
             fullName: u.fullName || u.email.split("@")[0],
             email: u.email,
-            phone: u.phone || "0900000000",
+            phone: u.phone || "—",
             role: u.role === "ADMIN" ? "ADMIN" : "USER",
             status: u.status === "LOCKED" ? "LOCKED" : "ACTIVE",
+            orderCount: u.orderCount,
             createdAt: (u.createdAt || "2026-01-01").slice(0, 10),
           }))
         );
@@ -104,7 +103,7 @@ export default function AdminUsersPage() {
       method: "PUT",
       body: JSON.stringify({ status: newStatus }),
     });
-    if (!res.ok && res.status === 400) {
+    if (!res.ok) {
       toast.error(res.message || "Không thể thay đổi trạng thái tài khoản này");
       return;
     }
@@ -133,142 +132,155 @@ export default function AdminUsersPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E2DDD5] pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0F766E]/10 text-[#0F766E]">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0F766E]/10 text-[#0F766E] dark:text-teal-400">
             <Users className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-xl font-bold text-slate-900">Quản lý Người dùng</h2>
-            <p className="text-sm text-slate-500">{users.length} tài khoản · {filtered.length} kết quả lọc</p>
+            <h2 className="text-xl font-bold text-foreground">Quản lý Người dùng</h2>
+            <p className="text-xs sm:text-sm text-muted-foreground">
+              {users.length} tài khoản · {filtered.length} kết quả hiển thị
+            </p>
           </div>
         </div>
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-3 gap-4">
-        <Card className="border-[#E2DDD5] bg-white shadow-sm">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Card className="border-border bg-card shadow-xs rounded-2xl">
           <CardContent className="p-4 flex items-center gap-3">
             <div className="h-9 w-9 rounded-lg bg-[#D1FAE5] flex items-center justify-center">
               <CheckCircle2 className="h-5 w-5 text-[#065F46]" />
             </div>
             <div>
-              <p className="text-xs text-slate-500">Đang hoạt động</p>
-              <p className="text-xl font-bold text-slate-900">{totalActive}</p>
+              <p className="text-xs text-muted-foreground">Đang hoạt động</p>
+              <p className="text-xl font-extrabold font-mono text-foreground">{totalActive}</p>
             </div>
           </CardContent>
         </Card>
-        <Card className="border-[#E2DDD5] bg-white shadow-sm">
+        <Card className="border-border bg-card shadow-xs rounded-2xl">
           <CardContent className="p-4 flex items-center gap-3">
             <div className="h-9 w-9 rounded-lg bg-[#FEE2E2] flex items-center justify-center">
               <Lock className="h-5 w-5 text-[#991B1B]" />
             </div>
             <div>
-              <p className="text-xs text-slate-500">Bị khoá</p>
-              <p className="text-xl font-bold text-slate-900">{totalLocked}</p>
+              <p className="text-xs text-muted-foreground">Bị khoá</p>
+              <p className="text-xl font-extrabold font-mono text-foreground">{totalLocked}</p>
             </div>
           </CardContent>
         </Card>
-        <Card className="border-[#E2DDD5] bg-white shadow-sm">
+        <Card className="border-border bg-card shadow-xs rounded-2xl">
           <CardContent className="p-4 flex items-center gap-3">
             <div className="h-9 w-9 rounded-lg bg-[#FEF3C7] flex items-center justify-center">
               <ShieldCheck className="h-5 w-5 text-[#92400E]" />
             </div>
             <div>
-              <p className="text-xs text-slate-500">Quản trị viên</p>
-              <p className="text-xl font-bold text-slate-900">{totalAdmins}</p>
+              <p className="text-xs text-muted-foreground">Quản trị viên</p>
+              <p className="text-xl font-extrabold font-mono text-foreground">{totalAdmins}</p>
             </div>
           </CardContent>
         </Card>
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+      <div className="flex flex-col sm:flex-row flex-wrap gap-3">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             value={search}
             onChange={(e) => handleSearch(e.target.value)}
             placeholder="Tìm theo họ tên, email, số điện thoại..."
-            className="pl-9 border-[#E2DDD5] focus:border-[#0F766E] focus:ring-[#0F766E]/20"
+            className="pl-9 bg-card border-border rounded-xl text-xs"
           />
         </div>
-        <div className="flex gap-2 items-center">
-          <Filter className="h-4 w-4 text-slate-400 shrink-0" />
+        <div className="flex gap-1.5 items-center flex-wrap">
+          <Filter className="h-4 w-4 text-muted-foreground shrink-0 mr-1" />
           {(["ALL", "USER", "ADMIN"] as const).map((r) => (
             <button
               key={r}
+              type="button"
               onClick={() => handleRole(r)}
               className={cn(
-                "px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border",
+                "px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border cursor-pointer",
                 roleFilter === r
                   ? "bg-[#0F766E] text-white border-[#0F766E]"
-                  : "text-slate-600 border-[#E2DDD5] hover:border-[#0F766E]/40 bg-white"
+                  : "text-muted-foreground border-border hover:border-[#0F766E]/40 bg-card"
               )}
             >
-              {r === "ALL" ? "Tất cả" : r}
+              {r === "ALL" ? "Tất cả quyền" : r}
             </button>
           ))}
         </div>
-        <div className="flex gap-2 items-center">
+        <div className="flex gap-1.5 items-center flex-wrap">
           {(["ALL", "ACTIVE", "LOCKED"] as const).map((s) => (
             <button
               key={s}
+              type="button"
               onClick={() => handleStat(s)}
               className={cn(
-                "px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border",
+                "px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border cursor-pointer",
                 statusFilter === s
                   ? "bg-[#0F766E] text-white border-[#0F766E]"
-                  : "text-slate-600 border-[#E2DDD5] hover:border-[#0F766E]/40 bg-white"
+                  : "text-muted-foreground border-border hover:border-[#0F766E]/40 bg-card"
               )}
             >
-              {s === "ALL" ? "Tất cả" : s === "ACTIVE" ? "Hoạt động" : "Bị khoá"}
+              {s === "ALL" ? "Mọi trạng thái" : s === "ACTIVE" ? "Hoạt động" : "Bị khoá"}
             </button>
           ))}
         </div>
       </div>
 
       {/* Table */}
-      <Card className="border-[#E2DDD5] bg-white shadow-sm overflow-hidden">
+      <Card className="border-border bg-card shadow-xs rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-[#F7F5F0] border-b border-[#E2DDD5]">
+            <thead className="bg-muted/50 border-b border-border">
               <tr>
-                <th className="text-left px-4 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">ID</th>
-                <th className="text-left px-4 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Họ tên</th>
-                <th className="text-left px-4 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider hidden md:table-cell">Email</th>
-                <th className="text-left px-4 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider hidden lg:table-cell">SĐT</th>
-                <th className="text-left px-4 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Quyền</th>
-                <th className="text-left px-4 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Trạng thái</th>
-                <th className="text-left px-4 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider hidden lg:table-cell">Ngày tạo</th>
-                <th className="text-center px-4 py-3 font-semibold text-slate-600 text-xs uppercase tracking-wider">Thao tác</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">ID</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Họ tên</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider hidden md:table-cell">Email</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider hidden lg:table-cell">SĐT</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Quyền</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Trạng thái</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider hidden lg:table-cell">Ngày tạo</th>
+                <th className="text-center px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Thao tác</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2DDD5]">
+            <tbody className="divide-y divide-border">
               {paginated.map((u) => (
-                <tr key={u.id} className="hover:bg-[#F7F5F0] transition-colors">
+                <tr key={u.id} className="hover:bg-muted/30 transition-colors">
                   <td className="px-4 py-3">
-                    <span className="font-mono text-xs text-slate-400">#{u.id}</span>
+                    <span className="font-mono text-xs text-muted-foreground">#{u.id}</span>
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2.5">
-                      <div className={cn(
-                        "h-8 w-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0",
-                        u.role === "ADMIN" ? "bg-[#FEF3C7] text-[#92400E]" : "bg-[#E0F2FE] text-[#0369A1]"
-                      )}>
+                      <div
+                        className={cn(
+                          "h-8 w-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0",
+                          u.role === "ADMIN"
+                            ? "bg-[#FEF3C7] text-[#92400E]"
+                            : "bg-[#E6F4F1] text-[#0F766E]"
+                        )}
+                      >
                         {u.fullName.split(" ").slice(-1)[0].slice(0, 2).toUpperCase()}
                       </div>
-                      <span className="font-medium text-slate-900 text-xs">{u.fullName}</span>
+                      <div>
+                        <span className="font-semibold text-foreground text-xs block">{u.fullName}</span>
+                        {typeof u.orderCount === "number" && (
+                          <span className="text-[10px] text-muted-foreground">{u.orderCount} đơn hàng</span>
+                        )}
+                      </div>
                     </div>
                   </td>
                   <td className="px-4 py-3 hidden md:table-cell">
-                    <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                       <Mail className="h-3 w-3 shrink-0" />
                       {u.email}
                     </div>
                   </td>
                   <td className="px-4 py-3 hidden lg:table-cell">
-                    <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                       <Phone className="h-3 w-3 shrink-0" />
                       {u.phone || "—"}
                     </div>
@@ -279,7 +291,7 @@ export default function AdminUsersPage() {
                         <ShieldCheck className="h-3 w-3" /> ADMIN
                       </Badge>
                     ) : (
-                      <Badge className="bg-[#E0F2FE] text-[#0369A1] border border-[#BAE6FD] gap-1 text-[11px] font-semibold">
+                      <Badge className="bg-[#E6F4F1] text-[#0F766E] border border-teal-200 gap-1 text-[11px] font-semibold">
                         <User className="h-3 w-3" /> USER
                       </Badge>
                     )}
@@ -296,40 +308,43 @@ export default function AdminUsersPage() {
                     )}
                   </td>
                   <td className="px-4 py-3 hidden lg:table-cell">
-                    <div className="flex items-center gap-1.5 text-xs text-slate-400">
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                       <Calendar className="h-3 w-3" />
                       {u.createdAt}
                     </div>
                   </td>
                   <td className="px-4 py-3 text-center">
-                    {u.role !== "ADMIN" && (
+                    {u.role !== "ADMIN" ? (
                       <Button
                         size="sm"
                         variant="outline"
                         onClick={() => handleToggleStatus(u.id, u.status)}
                         className={cn(
-                          "h-7 px-2.5 text-xs gap-1 font-medium",
+                          "h-7 px-2.5 text-xs gap-1 font-semibold rounded-lg cursor-pointer",
                           u.status === "ACTIVE"
-                            ? "border-red-200 text-red-600 hover:bg-red-50 hover:border-red-400"
+                            ? "border-red-200 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
                             : "border-[#A7F3D0] text-[#065F46] hover:bg-[#D1FAE5]"
                         )}
                       >
                         {u.status === "ACTIVE" ? (
-                          <><Lock className="h-3 w-3" /> Khoá</>
+                          <>
+                            <Lock className="h-3 w-3" /> Khoá
+                          </>
                         ) : (
-                          <><LockOpen className="h-3 w-3" /> Mở khoá</>
+                          <>
+                            <LockOpen className="h-3 w-3" /> Mở khoá
+                          </>
                         )}
                       </Button>
-                    )}
-                    {u.role === "ADMIN" && (
-                      <span className="text-xs text-slate-300 italic">Không khả dụng</span>
+                    ) : (
+                      <span className="text-xs text-muted-foreground italic">Bảo vệ</span>
                     )}
                   </td>
                 </tr>
               ))}
               {paginated.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="text-center py-12 text-slate-400">
+                  <td colSpan={8} className="text-center py-12 text-muted-foreground">
                     <Users className="h-10 w-10 mx-auto mb-2 opacity-30" />
                     <p className="text-sm">Không tìm thấy người dùng nào</p>
                   </td>
@@ -340,10 +355,11 @@ export default function AdminUsersPage() {
         </div>
 
         {/* Pagination */}
-        <div className="border-t border-[#E2DDD5] px-4 py-3 flex items-center justify-between bg-[#F7F5F0]">
-          <p className="text-xs text-slate-500">
-            Hiển thị {Math.min((page - 1) * PAGE_SIZE + 1, filtered.length)}–{Math.min(page * PAGE_SIZE, filtered.length)} trong{" "}
-            <span className="font-semibold text-slate-700">{filtered.length}</span> người dùng
+        <div className="border-t border-border px-4 py-3 flex flex-wrap items-center justify-between gap-2 bg-muted/30">
+          <p className="text-xs text-muted-foreground">
+            Hiển thị {filtered.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1}–
+            {Math.min(page * PAGE_SIZE, filtered.length)} /{" "}
+            <span className="font-semibold text-foreground">{filtered.length}</span> người dùng
           </p>
           <div className="flex items-center gap-1">
             <Button
@@ -351,19 +367,20 @@ export default function AdminUsersPage() {
               variant="outline"
               disabled={page === 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="h-7 w-7 p-0 border-[#E2DDD5]"
+              className="h-7 w-7 p-0 rounded-lg"
             >
               <ChevronLeft className="h-4 w-4" />
             </Button>
             {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
               <button
                 key={p}
+                type="button"
                 onClick={() => setPage(p)}
                 className={cn(
-                  "h-7 w-7 text-xs rounded-md font-semibold transition-all",
+                  "h-7 w-7 text-xs rounded-lg font-semibold transition-all cursor-pointer",
                   p === page
                     ? "bg-[#0F766E] text-white"
-                    : "text-slate-600 hover:bg-[#F7F5F0] border border-[#E2DDD5] bg-white"
+                    : "text-muted-foreground hover:bg-muted border border-border bg-card"
                 )}
               >
                 {p}
@@ -374,7 +391,7 @@ export default function AdminUsersPage() {
               variant="outline"
               disabled={page === totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="h-7 w-7 p-0 border-[#E2DDD5]"
+              className="h-7 w-7 p-0 rounded-lg"
             >
               <ChevronRight className="h-4 w-4" />
             </Button>

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { apiClient, refreshAccessToken } from "@/lib/api";
+import { apiClient, getApiBaseUrl, refreshAccessToken } from "@/lib/api";
 import { clearSession, saveSession, tokenExpiresAt, SESSION_EVENT, TOKEN_KEY, USER_KEY } from "@/lib/session";
 
 export interface UserSession {
@@ -73,32 +73,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         saveSession(res.data);
         return { success: true, role: res.data.role };
       }
-      // Offline demo fallback when backend is unreachable (status === 0)
-      if (res.status === 0) {
-        const normalized = email.trim().toLowerCase();
-        const isAdminAccount =
-          (normalized === "admin@ezticket.local" || normalized === "admin@ezticket.vn") &&
-          (password === "Admin12345" || password === "admin123");
-        const isUserAccount =
-          (normalized === "user@ezticket.local" || normalized === "user@ezticket.vn") &&
-          (password === "User12345" || password === "123456");
-
-        if (isAdminAccount || isUserAccount) {
-          const role = isAdminAccount ? "ROLE_ADMIN" : "ROLE_USER";
-          const exp = Math.floor(Date.now() / 1000) + 86400 * 7;
-          const payload = btoa(JSON.stringify({ sub: normalized, role, exp }));
-          const offlineToken = `eyJhbGciOiJIUzI1NiJ9.${payload}.offline`;
-          saveSession({
-            accessToken: offlineToken,
-            email: normalized,
-            role,
-            fullName: isAdminAccount ? "EzTicket Admin" : "Khách hàng EzTicket",
-            phone: "0901234567",
-            address: "Hà Nội, Việt Nam",
-          });
-          return { success: true, role };
-        }
-      }
       return { success: false, message: res.message || "Đăng nhập thất bại" };
     } finally { setPending(false); }
   };
@@ -111,6 +85,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
   const logout = () => {
     clearSession();
+    void fetch(getApiBaseUrl() + "/api/auth/logout", { method: "POST", credentials: "include" }).catch(() => {});
   };
   return <AuthContext.Provider value={{ user, token, isAuthenticated: !!user, isLoading: !hydrated || pending, login, register, logout }}>
     {children}

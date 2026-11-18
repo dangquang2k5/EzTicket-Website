@@ -176,6 +176,9 @@
 }
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
   * {
     border-color: var(--border);
   }
@@ -188,7 +191,7 @@
 
 /* Custom EzTicket Utility Classes */
 .glass-panel {
-  background: var(--background);
+  background: color-mix(in srgb, var(--card) 88%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--border);
@@ -200,4 +203,29 @@
 
 .ticket-notch-right {
   mask-image: radial-gradient(circle at 100% 50%, transparent 12px, black 13px);
+}
+
+.ticket-perforation-h {
+  position: relative;
+  border-top: 1.5px dashed var(--border);
+}
+
+.ticket-perforation-h::before,
+.ticket-perforation-h::after {
+  content: "";
+  position: absolute;
+  top: -10px;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background-color: var(--background);
+  border: 1px solid var(--border);
+}
+
+.ticket-perforation-h::before {
+  left: -29px;
+}
+
+.ticket-perforation-h::after {
+  right: -29px;
 }

@@ -1,38 +1,57 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api";
 import { toast } from "sonner";
+import { Mail, ArrowLeft, CheckCircle2, KeyRound } from "lucide-react";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSent, setIsSent] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldown]);
+
+  const sendResetEmail = async () => {
     if (!email.trim()) return;
-
+    setErrorMessage(null);
     setIsSubmitting(true);
     try {
-      await apiClient("/api/auth/forgot-password", {
+      const res = await apiClient("/api/auth/forgot-password", {
         method: "POST",
         body: JSON.stringify({ email: email.trim() }),
       });
-      setIsSent(true);
-      setCooldown(60);
-      toast.success("Đã gửi liên kết đặt lại mật khẩu");
+      if (res.ok) {
+        setIsSent(true);
+        setCooldown(60);
+        toast.success("Đã gửi hướng dẫn đặt lại mật khẩu");
+      } else {
+        setErrorMessage(
+          res.message || "Không thể gửi email đặt lại mật khẩu lúc này. Vui lòng thử lại sau."
+        );
+      }
     } catch {
-      setIsSent(true);
-      setCooldown(60);
+      setErrorMessage("Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối và thử lại.");
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await sendResetEmail();
   };
 
   return (
@@ -40,100 +59,112 @@ export default function ForgotPasswordPage() {
       <Navbar />
 
       <main className="flex-1 flex items-center justify-center p-4 sm:p-6 py-12">
-        <div className="w-full max-w-md bg-white dark:bg-[#132220] rounded-2xl border border-slate-200 dark:border-slate-800 p-8 shadow-sm space-y-6">
+        <div className="w-full max-w-md bg-white dark:bg-[#132220] rounded-3xl border border-border p-7 sm:p-8 shadow-lg space-y-6">
           {!isSent ? (
-            /* Screenshot 16: Quên mật khẩu? */
             <>
-              <div className="space-y-2">
-                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-                  Quên mật khẩu?
+              <div className="space-y-2 text-center">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E6F4F1] dark:bg-teal-950/60 text-[#0F766E] dark:text-teal-400">
+                  <KeyRound className="h-6 w-6" />
+                </div>
+                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+                  Khôi phục mật khẩu
                 </h1>
                 <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                  Nhập email đã đăng ký với EzTicket. Chúng tôi sẽ gửi liên kết để bạn đặt lại mật khẩu.
+                  Nhập địa chỉ email tài khoản EzTicket của bạn để nhận liên kết đặt lại mật khẩu.
                 </p>
               </div>
 
+              {errorMessage && (
+                <div
+                  role="alert"
+                  className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 rounded-xl text-xs font-medium text-rose-700 dark:text-rose-300"
+                >
+                  {errorMessage}
+                </div>
+              )}
+
               <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                    Email <span className="text-red-500">*</span>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                    Email đã đăng ký <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="an.nguyen@email.com"
-                    className="w-full h-10 px-3.5 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#0F766E]"
-                  />
-                  <p className="text-[11px] text-slate-400 mt-1">
-                    Sử dụng địa chỉ email liên kết với tài khoản của bạn.
-                  </p>
+                  <div className="relative">
+                    <Mail className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="email@domain.com"
+                      className="w-full h-10 pl-10 pr-3.5 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                    />
+                  </div>
                 </div>
 
-                <div className="pt-2 space-y-2.5">
+                <div className="pt-1 space-y-2.5">
                   <Button
                     type="submit"
                     disabled={isSubmitting}
-                    className="w-full h-10 bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold rounded-md shadow-sm"
+                    className="w-full h-11 bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-bold rounded-xl shadow-sm cursor-pointer"
                   >
-                    {isSubmitting ? "Đang gửi…" : "Gửi liên kết đặt lại mật khẩu"}
+                    {isSubmitting ? "Đang gửi yêu cầu…" : "Gửi liên kết đặt lại mật khẩu"}
                   </Button>
 
                   <Link
                     href="/login"
-                    className="w-full h-10 inline-flex items-center justify-center text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                    className="w-full h-10 inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 border border-border rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
                   >
-                    ← Quay lại đăng nhập
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    <span>Quay lại đăng nhập</span>
                   </Link>
                 </div>
               </form>
             </>
           ) : (
-            /* Screenshot 17: Kiểm tra hộp thư của bạn */
-            <div className="space-y-5">
+            <div className="space-y-5 text-center">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#D1FAE5] text-[#065F46]">
+                <CheckCircle2 className="h-6 w-6" />
+              </div>
+
               <div className="space-y-2">
-                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+                <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#D1FAE5] text-[#065F46]">
+                  Đã tiếp nhận yêu cầu
+                </span>
+                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
                   Kiểm tra hộp thư của bạn
                 </h1>
-                <div>
-                  <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#D1FAE5] text-[#065F46]">
-                    Đã tiếp nhận yêu cầu
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed pt-1">
-                  Nếu email tồn tại trong hệ thống, EzTicket sẽ gửi hướng dẫn đặt lại mật khẩu đến địa chỉ đó.
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  Nếu <strong>{email}</strong> tồn tại trên hệ thống, EzTicket đã gửi hướng dẫn đặt lại mật khẩu tới hộp thư của bạn.
                 </p>
               </div>
 
-              <div className="p-4 bg-[#E6F4F1] dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800/60 rounded-xl space-y-1 text-xs text-[#0F766E] dark:text-teal-300">
-                <p className="font-semibold">Chưa nhận được email?</p>
+              <div className="p-4 bg-[#E6F4F1]/70 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800/60 rounded-2xl space-y-1 text-xs text-left">
+                <p className="font-bold text-[#0F766E] dark:text-teal-300">Chưa thấy email?</p>
                 <p className="text-slate-600 dark:text-slate-300">
-                  Kiểm tra thư rác và chờ vài phút. Bạn có thể gửi lại yêu cầu sau 60 giây.
+                  Hãy kiểm tra thêm mục Spam / Quảng cáo hoặc gửi lại sau khi hết thời gian chờ.
                 </p>
               </div>
 
-              <div className="space-y-2 pt-2">
+              <div className="space-y-2 pt-1">
                 <Button
-                  disabled={cooldown > 0}
-                  onClick={() => setCooldown(60)}
+                  type="button"
+                  disabled={cooldown > 0 || isSubmitting}
+                  onClick={() => void sendResetEmail()}
                   variant="outline"
-                  className="w-full h-10 text-xs bg-slate-100 dark:bg-slate-800 text-slate-500 cursor-not-allowed"
+                  className="w-full h-10 text-xs font-semibold rounded-xl cursor-pointer"
                 >
-                  Gửi lại sau {cooldown > 0 ? `${cooldown} giây` : "60 giây"}
+                  {cooldown > 0
+                    ? `Gửi lại sau ${cooldown} giây`
+                    : "Gửi lại liên kết đặt lại mật khẩu"}
                 </Button>
 
                 <Link
                   href="/login"
-                  className="w-full h-10 inline-flex items-center justify-center text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                  className="w-full h-10 inline-flex items-center justify-center text-xs font-semibold text-slate-700 dark:text-slate-200 border border-border rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
                 >
                   Quay lại đăng nhập
                 </Link>
               </div>
-
-              <p className="text-[11px] text-slate-400 text-center pt-1">
-                Cần hỗ trợ? support@ezticket.vn
-              </p>
             </div>
           )}
         </div>
@@ -143,4 +174,3 @@ export default function ForgotPasswordPage() {
     </div>
   );
 }
-

@@ -2,7 +2,7 @@
 
 import { Client } from "@stomp/stompjs";
 import { useCallback, useEffect, useState } from "react";
-import { API_BASE_URL } from "@/lib/api";
+import { getApiBaseUrl } from "@/lib/api";
 import { publicGet } from "@/lib/events-api";
 import { isInventorySnapshot, type InventorySnapshot } from "@/types/events";
 
@@ -35,7 +35,7 @@ export function useEventInventory(eventId?: number) {
     import("sockjs-client").then(({ default: SockJS }) => {
       if (disposed) return;
       client = new Client({
-        webSocketFactory: () => new SockJS(API_BASE_URL + "/ws-ezticket"),
+        webSocketFactory: () => new SockJS(getApiBaseUrl() + "/ws-ezticket"),
         reconnectDelay: 3000,
         connectionTimeout: 10000,
         heartbeatIncoming: 10000,

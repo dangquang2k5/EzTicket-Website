@@ -1,144 +1,226 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Save, CreditCard, Sparkles } from "lucide-react";
+import {
+  Clock,
+  CreditCard,
+  ShieldCheck,
+  Cloud,
+  Database,
+  RefreshCw,
+} from "lucide-react";
 import { toast } from "sonner";
+import { apiClient, unwrapEnvelope } from "@/lib/api";
+
+interface PortalSettingsDto {
+  holdTtlSeconds?: number;
+  countdownMinutes?: number;
+  timezone?: string;
+  qrAlgorithm?: string;
+  cloudinaryConfigured?: boolean;
+  activePaymentGateways?: string[];
+  totalEvents?: number;
+  totalCategories?: number;
+  totalUsers?: number;
+  totalOrders?: number;
+  systemStatus?: string;
+}
 
 export default function AdminSettingsPage() {
-  const [countdownMinutes, setCountdownMinutes] = useState(10);
-  const [warningSeconds, setWarningSeconds] = useState(180);
-  const [maxTicketsPerCustomer, setMaxTicketsPerCustomer] = useState(6);
+  const [settings, setSettings] = useState<PortalSettingsDto | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  const handleSaveSettings = (e: React.FormEvent) => {
-    e.preventDefault();
-    toast.success("Đã lưu các thiết lập cổng bán vé EzTicket thành công!");
-  };
+  const loadSettings = useCallback(async (notify = false) => {
+    if (notify) setLoading(true);
+    try {
+      const res = await apiClient<unknown>("/api/admin/settings");
+      const data = unwrapEnvelope<PortalSettingsDto>(res.data);
+      if (res.ok && data) {
+        setSettings(data);
+        if (notify) toast.success("Đã cập nhật thông số vận hành mới nhất");
+      } else if (notify) {
+        toast.error(res.message || "Không thể tải thông số hệ thống");
+      }
+    } catch {
+      if (notify) toast.error("Không thể kết nối máy chủ Backend");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    apiClient<unknown>("/api/admin/settings")
+      .then((res) => {
+        if (!active) return;
+        const data = unwrapEnvelope<PortalSettingsDto>(res.data);
+        if (res.ok && data) {
+          setSettings(data);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const holdSeconds = settings?.holdTtlSeconds ?? 600;
+  const holdMinutes = settings?.countdownMinutes ?? Math.max(1, Math.round(holdSeconds / 60));
+  const gateways = settings?.activePaymentGateways ?? [
+    "VietQR Napas 247",
+    "Ví điện tử MoMo",
+    "Thẻ Quốc tế (Visa / MasterCard)",
+  ];
 
   return (
-    <div className="space-y-6">
-      <div className="border-b border-border pb-4">
-        <div className="flex items-center gap-2">
-          <h2 className="text-xl font-bold text-foreground">Cài đặt Hệ thống & Cổng bán vé</h2>
-          <Badge variant="outline" className="text-xs">Cấu hình Hệ thống</Badge>
+    <div className="space-y-6 max-w-4xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <h2 className="text-xl font-bold text-foreground">Thông số Hệ thống</h2>
+            <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-[11px]">
+              {settings?.systemStatus === "OPERATIONAL" || !loading ? "Đang vận hành" : "Đang kiểm tra…"}
+            </Badge>
+          </div>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Tổng quan tham số giữ chỗ, bảo mật vé QR, lưu trữ đám mây và các kênh thanh toán hiện hành của máy chủ
+          </p>
         </div>
-        <p className="text-xs text-muted-foreground mt-0.5">
-          Quy định tham số thời gian giữ chỗ, hạn mức đặt vé và tích hợp cổng thanh toán trực tuyến
-        </p>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={loading}
+          onClick={() => void loadSettings(true)}
+          className="gap-1.5 text-xs rounded-xl cursor-pointer"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          Làm mới
+        </Button>
       </div>
 
-      <form onSubmit={handleSaveSettings} className="space-y-6 max-w-3xl">
-        {/* Booking & Countdown Parameters */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Card>
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-primary" />
-              Quy định Giữ chỗ & Thời gian Thanh toán
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Clock className="h-4 w-4 text-primary" />
+              Tham số Giữ chỗ &amp; Bảo mật
             </CardTitle>
             <CardDescription className="text-xs">
-              Thiết lập thời gian timeout giữ chỗ vé tạm thời trong Redis/Database
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4 text-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="cfg-hold-time" className="text-xs font-semibold">
-                  Thời gian giữ chỗ tối đa (Phút)
-                </Label>
-                <Input
-                  id="cfg-hold-time"
-                  type="number"
-                  min="3"
-                  max="30"
-                  value={countdownMinutes}
-                  onChange={(e) => setCountdownMinutes(Number(e.target.value))}
-                  className="font-mono text-xs"
-                />
-                <p className="text-[11px] text-muted-foreground">Mặc định: 10 phút (600 giây)</p>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="cfg-warn-time" className="text-xs font-semibold">
-                  Ngưỡng bật cảnh báo khẩn cấp (Giây)
-                </Label>
-                <Input
-                  id="cfg-warn-time"
-                  type="number"
-                  min="30"
-                  max="300"
-                  value={warningSeconds}
-                  onChange={(e) => setWarningSeconds(Number(e.target.value))}
-                  className="font-mono text-xs"
-                />
-                <p className="text-[11px] text-muted-foreground">Đồng hồ nhấp nháy đỏ khi dưới ngưỡng này</p>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="cfg-max-tkt" className="text-xs font-semibold">
-                Số lượng vé tối đa trên 1 đơn hàng (Mặc định toàn sàn)
-              </Label>
-              <Input
-                id="cfg-max-tkt"
-                type="number"
-                min="1"
-                max="20"
-                value={maxTicketsPerCustomer}
-                onChange={(e) => setMaxTicketsPerCustomer(Number(e.target.value))}
-                className="font-mono text-xs max-w-xs"
-              />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Payment Gateways */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <CreditCard className="h-4 w-4 text-emerald-500" />
-              Tích hợp Cổng thanh toán (Payment Gateways)
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Trạng thái kết nối các đối tác thanh toán điện tử
+              Cấu hình thời gian thực từ máy chủ Backend
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-xs">
-            <div className="flex items-center justify-between p-3 rounded-lg border border-border bg-card">
-              <div>
-                <p className="font-bold text-foreground">Direct Pay Gateway (Dev & Test)</p>
-                <p className="text-[11px] text-muted-foreground">Tích hợp thanh toán trực tiếp và kiểm thử phát hành vé</p>
-              </div>
-              <Badge className="bg-emerald-500 text-white text-[10px]">ĐÃ KẾT NỐI</Badge>
+            <div className="flex items-center justify-between py-2 border-b border-border/60">
+              <span className="text-muted-foreground">Thời gian khóa giữ vé (TTL)</span>
+              <span className="font-mono font-bold text-foreground">
+                {holdMinutes} phút ({holdSeconds}s)
+              </span>
             </div>
-
-            <div className="flex items-center justify-between p-3 rounded-lg border border-border bg-card">
-              <div>
-                <p className="font-bold text-foreground">MoMo Business</p>
-                <p className="text-[11px] text-muted-foreground">Thanh toán ví điện tử MoMo One-Pay</p>
-              </div>
-              <Badge className="bg-emerald-500 text-white text-[10px]">ĐÃ KẾT NỐI</Badge>
+            <div className="flex items-center justify-between py-2 border-b border-border/60">
+              <span className="text-muted-foreground">Múi giờ chuẩn hệ thống</span>
+              <span className="font-mono font-semibold text-foreground">
+                {settings?.timezone || "Asia/Ho_Chi_Minh (UTC+07:00)"}
+              </span>
             </div>
-
-            <div className="flex items-center justify-between p-3 rounded-lg border border-border bg-card">
-              <div>
-                <p className="font-bold text-foreground">VietQR Pro (Napas 247)</p>
-                <p className="text-[11px] text-muted-foreground">Chuyển khoản liên ngân hàng tự động đối soát giao dịch</p>
-              </div>
-              <Badge className="bg-emerald-500 text-white text-[10px]">ĐÃ KẾT NỐI</Badge>
+            <div className="flex items-center justify-between py-2 border-b border-border/60">
+              <span className="text-muted-foreground flex items-center gap-1.5">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+                Chuẩn chữ ký vé QR
+              </span>
+              <Badge variant="outline" className="font-mono text-[11px]">
+                {settings?.qrAlgorithm || "HMAC-SHA256"}
+              </Badge>
+            </div>
+            <div className="flex items-center justify-between py-2">
+              <span className="text-muted-foreground flex items-center gap-1.5">
+                <Cloud className="h-3.5 w-3.5 text-sky-500" />
+                Lưu trữ ảnh Cloudinary
+              </span>
+              <Badge
+                className={
+                  settings?.cloudinaryConfigured
+                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-[10px]"
+                    : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[10px]"
+                }
+              >
+                {settings?.cloudinaryConfigured ? "ĐÃ KẾT NỐI" : "MẶC ĐỊNH"}
+              </Badge>
             </div>
           </CardContent>
         </Card>
 
-        <div className="flex justify-end">
-          <Button type="submit" className="gap-2 shadow-sm shadow-primary/25">
-            <Save className="h-4 w-4" /> Lưu cấu hình
-          </Button>
-        </div>
-      </form>
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <CreditCard className="h-4 w-4 text-emerald-500" />
+              Phương thức Thanh toán Hỗ trợ
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Các kênh đối soát thanh toán đang hoạt động trên cổng đặt vé
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2.5 text-xs">
+            {gateways.map((gw) => (
+              <div
+                key={gw}
+                className="flex items-center justify-between p-2.5 rounded-xl border border-border bg-muted/20"
+              >
+                <span className="font-semibold text-foreground">{gw}</span>
+                <Badge className="bg-emerald-500 text-white text-[10px]">ĐANG BẬT</Badge>
+              </div>
+            ))}
+            <div className="flex items-center justify-between p-2.5 rounded-xl border border-border bg-muted/20">
+              <span className="font-semibold text-foreground">Vé miễn phí (0 ₫)</span>
+              <Badge className="bg-emerald-500 text-white text-[10px]">TỰ ĐỘNG PHÁT HÀNH</Badge>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <Database className="h-4 w-4 text-primary" />
+            Quy mô Cơ sở dữ liệu PostgreSQL
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div className="p-3 rounded-xl border border-border bg-muted/20">
+              <p className="text-muted-foreground">Sự kiện</p>
+              <p className="text-lg font-extrabold font-mono text-foreground mt-0.5">
+                {settings ? (settings.totalEvents ?? 0).toLocaleString("vi-VN") : "—"}
+              </p>
+            </div>
+            <div className="p-3 rounded-xl border border-border bg-muted/20">
+              <p className="text-muted-foreground">Danh mục</p>
+              <p className="text-lg font-extrabold font-mono text-foreground mt-0.5">
+                {settings ? (settings.totalCategories ?? 0).toLocaleString("vi-VN") : "—"}
+              </p>
+            </div>
+            <div className="p-3 rounded-xl border border-border bg-muted/20">
+              <p className="text-muted-foreground">Người dùng</p>
+              <p className="text-lg font-extrabold font-mono text-foreground mt-0.5">
+                {settings ? (settings.totalUsers ?? 0).toLocaleString("vi-VN") : "—"}
+              </p>
+            </div>
+            <div className="p-3 rounded-xl border border-border bg-muted/20">
+              <p className="text-muted-foreground">Đơn hàng</p>
+              <p className="text-lg font-extrabold font-mono text-foreground mt-0.5">
+                {settings ? (settings.totalOrders ?? 0).toLocaleString("vi-VN") : "—"}
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

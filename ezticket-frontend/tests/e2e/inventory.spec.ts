@@ -64,7 +64,7 @@ async function backend(context: BrowserContext, multiple = false) {
           contactEmail: "contact@example.test", contactPhone: "0123456789" } };
     } else if (path === "/api/events/1/inventory") {
       data = current;
-    } else if (path === "/api/v1/bookings/hold") {
+    } else if (path === "/api/bookings/hold") {
       const request = route.request().postDataJSON() as { items: Array<{ ticketTypeId: number; quantity: number }> };
       holds.push(request);
       const quantity = request.items.reduce((sum, item) => sum + item.quantity, 0);
@@ -73,7 +73,7 @@ async function backend(context: BrowserContext, multiple = false) {
       change(selected.totalQuantity - quantity, quantity, 0, "HOLD_CREATED", selected.showingId);
       data = { orderId: 17, orderCode: "ORD-BROWSER-TEST", totalAmount: orderTotal,
         serverTime: new Date().toISOString(), expiresAt: new Date(Date.now() + 600000).toISOString() };
-    } else if (path === "/api/v1/payments/orders/17") {
+    } else if (path === "/api/payments/orders/17") {
       data = { orderStatus: paid ? "PAID" : "HOLDING", paymentStatus: paid ? "SUCCEEDED" : null,
         totalAmount: orderTotal, message: "" };
     } else {
@@ -81,7 +81,7 @@ async function backend(context: BrowserContext, multiple = false) {
       return;
     }
     await route.fulfill({ json: { success: true, data }, headers,
-      status: path === "/api/v1/bookings/hold" ? 201 : 200 });
+      status: path === "/api/bookings/hold" ? 201 : 200 });
   });
   await context.routeWebSocket(/\/ws-ezticket\/.*\/websocket/, socket => {
     const connection = { socket, subscription: "", closed: false };

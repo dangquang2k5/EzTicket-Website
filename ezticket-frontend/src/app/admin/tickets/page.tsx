@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { MOCK_EVENTS } from "@/data/mock-events";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,14 +23,24 @@ import {
   CheckCircle2,
   DollarSign,
   Layers,
+  Calendar,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { apiClient } from "@/lib/api";
+import { apiClient, unwrapEnvelope } from "@/lib/api";
+
+interface ShowingOption {
+  id: number;
+  startTime?: string;
+  endTime?: string;
+  status?: string;
+}
 
 interface FlattenedTier {
   eventId: number;
   eventTitle: string;
+  showingId?: number;
+  showingLabel?: string;
   tierId: number;
   name: string;
   price: number;
@@ -43,62 +52,87 @@ interface FlattenedTier {
   color: string;
 }
 
-export default function AdminTicketsPage() {
-  // Extract all tiers from events
-  const initialTiers: FlattenedTier[] = MOCK_EVENTS.flatMap((evt) =>
-    evt.ticketTypes.map((t) => ({
-      eventId: evt.id,
-      eventTitle: evt.title,
-      tierId: t.id,
-      name: t.name,
-      price: t.price,
-      totalQuantity: t.totalQuantity,
-      soldQuantity: t.soldQuantity,
-      maxPerOrder: t.maxPerOrder,
-      status: t.status,
-      zone: t.zone,
-      color: t.color,
-    }))
-  );
+function formatShowingShort(startTime?: string): string {
+  if (!startTime) return "Suất mặc định";
+  try {
+    return new Date(startTime).toLocaleString("vi-VN", {
+      hour: "2-digit",
+      minute: "2-digit",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+  } catch {
+    return startTime.replace("T", " ").slice(0, 16);
+  }
+}
 
-  const [tiers, setTiers] = useState<FlattenedTier[]>(initialTiers);
+export default function AdminTicketsPage() {
+  const [tiers, setTiers] = useState<FlattenedTier[]>([]);
+  const [eventOptions, setEventOptions] = useState<
+    Array<{ id: number; title: string; showings: ShowingOption[] }>
+  >([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedEventId, setSelectedEventId] = useState<string>("ALL");
 
   useEffect(() => {
     let active = true;
-    apiClient<Array<{
-      id: number;
-      title: string;
-      ticketTypes?: Array<{
-        id: number;
-        name: string;
-        price: number;
-        totalQuantity: number;
-        soldQuantity: number;
-        maxPerOrder: number;
-        zone?: string;
-        status: string;
-      }>;
-    }>>("/api/admin/events")
+    apiClient<unknown>("/api/admin/events")
       .then((res) => {
-        if (!active || !res.ok || !res.data || res.data.length === 0) return;
-        const loaded: FlattenedTier[] = res.data.flatMap((evt) =>
-          (evt.ticketTypes || []).map((t, idx) => ({
-            eventId: evt.id,
-            eventTitle: evt.title,
-            tierId: t.id,
-            name: t.name,
-            price: Number(t.price),
-            totalQuantity: t.totalQuantity,
-            soldQuantity: t.soldQuantity,
-            maxPerOrder: t.maxPerOrder || 4,
-            status: (["OPEN", "SOLD_OUT", "CLOSED"].includes(t.status) ? t.status : "OPEN") as FlattenedTier["status"],
-            zone: t.zone || "Khu vực chính",
-            color: idx === 0 ? "amber" : idx === 1 ? "blue" : "emerald",
+        const list = unwrapEnvelope<
+          Array<{
+            id: number;
+            title: string;
+            showings?: ShowingOption[];
+            ticketTypes?: Array<{
+              id: number;
+              showingId?: number;
+              name: string;
+              price: number;
+              totalQuantity: number;
+              soldQuantity: number;
+              maxPerOrder: number;
+              zone?: string;
+              status: string;
+            }>;
+          }>
+        >(res.data);
+        if (!active || !res.ok || !Array.isArray(list)) return;
+        setEventOptions(
+          list.map((evt) => ({
+            id: evt.id,
+            title: evt.title,
+            showings: evt.showings || [],
           }))
         );
-        if (loaded.length > 0) setTiers(loaded);
+        const loaded: FlattenedTier[] = list.flatMap((evt) => {
+          const showingsMap = new Map<number, ShowingOption>(
+            (evt.showings || []).map((s) => [s.id, s])
+          );
+          return (evt.ticketTypes || []).map((t, idx) => {
+            const matchedShowing = t.showingId ? showingsMap.get(t.showingId) : evt.showings?.[0];
+            return {
+              eventId: evt.id,
+              eventTitle: evt.title,
+              showingId: t.showingId ?? matchedShowing?.id,
+              showingLabel: matchedShowing?.startTime
+                ? formatShowingShort(matchedShowing.startTime)
+                : undefined,
+              tierId: t.id,
+              name: t.name,
+              price: Number(t.price),
+              totalQuantity: t.totalQuantity,
+              soldQuantity: t.soldQuantity,
+              maxPerOrder: t.maxPerOrder || 4,
+              status: (["OPEN", "SOLD_OUT", "CLOSED"].includes(t.status)
+                ? t.status
+                : "OPEN") as FlattenedTier["status"],
+              zone: t.zone || "Khu vực chính",
+              color: idx % 4 === 0 ? "amber" : idx % 4 === 1 ? "blue" : idx % 4 === 2 ? "emerald" : "purple",
+            };
+          });
+        });
+        setTiers(loaded);
       })
       .catch(() => {});
     return () => {
@@ -109,10 +143,12 @@ export default function AdminTicketsPage() {
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTier, setEditingTier] = useState<FlattenedTier | null>(null);
+  const [isSavingTier, setIsSavingTier] = useState(false);
 
   // Form State
   const [formData, setFormData] = useState({
-    eventId: MOCK_EVENTS[0].id,
+    eventId: 0,
+    showingId: 0,
     name: "",
     price: 500000,
     totalQuantity: 200,
@@ -121,6 +157,9 @@ export default function AdminTicketsPage() {
     status: "OPEN" as "OPEN" | "SOLD_OUT" | "CLOSED",
     color: "blue",
   });
+
+  const activeEventShowings =
+    eventOptions.find((e) => e.id === Number(formData.eventId))?.showings || [];
 
   // Filtered tiers
   const filteredTiers = tiers.filter((tier) => {
@@ -139,9 +178,15 @@ export default function AdminTicketsPage() {
   const totalPotentialValue = tiers.reduce((sum, t) => sum + t.price * t.totalQuantity, 0);
 
   const handleOpenCreateModal = () => {
+    if (eventOptions.length === 0) {
+      toast.error("Chưa có sự kiện nào trên hệ thống. Vui lòng tạo sự kiện trước.");
+      return;
+    }
+    const firstEvt = eventOptions[0];
     setEditingTier(null);
     setFormData({
-      eventId: MOCK_EVENTS[0].id,
+      eventId: firstEvt.id,
+      showingId: firstEvt.showings[0]?.id ?? 0,
       name: "",
       price: 500000,
       totalQuantity: 200,
@@ -154,9 +199,11 @@ export default function AdminTicketsPage() {
   };
 
   const handleOpenEditModal = (tier: FlattenedTier) => {
+    const evt = eventOptions.find((e) => e.id === tier.eventId);
     setEditingTier(tier);
     setFormData({
       eventId: tier.eventId,
+      showingId: tier.showingId ?? evt?.showings[0]?.id ?? 0,
       name: tier.name,
       price: tier.price,
       totalQuantity: tier.totalQuantity,
@@ -168,8 +215,9 @@ export default function AdminTicketsPage() {
     setIsModalOpen(true);
   };
 
-  const handleSaveTier = (e: React.FormEvent) => {
+  const handleSaveTier = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingTier) return;
 
     if (!formData.name.trim()) {
       toast.error("Vui lòng nhập tên hạng vé");
@@ -184,75 +232,128 @@ export default function AdminTicketsPage() {
       return;
     }
 
-    if (editingTier) {
-      void apiClient(`/api/admin/ticket-types/${editingTier.tierId}`, {
-        method: "PUT",
-        body: JSON.stringify({
-          name: formData.name,
-          price: Number(formData.price),
-          totalQuantity: Number(formData.totalQuantity),
-          maxPerOrder: Number(formData.maxPerOrder),
-          zone: formData.zone,
-          status: formData.status,
-        }),
-      });
-      // Edit
-      setTiers((prev) =>
-        prev.map((t) =>
-          t.tierId === editingTier.tierId
-            ? {
-                ...t,
-                name: formData.name,
-                price: Number(formData.price),
-                totalQuantity: Number(formData.totalQuantity),
-                maxPerOrder: Number(formData.maxPerOrder),
-                zone: formData.zone,
-                status: formData.status,
-                color: formData.color,
-              }
-            : t
-        )
-      );
-      toast.success(`Đã cập nhật cấu hình hạng vé "${formData.name}" thành công!`);
-    } else {
-      void apiClient(`/api/admin/events/${Number(formData.eventId)}/ticket-types`, {
-        method: "POST",
-        body: JSON.stringify({
-          name: formData.name,
-          price: Number(formData.price),
-          totalQuantity: Number(formData.totalQuantity),
-          maxPerOrder: Number(formData.maxPerOrder),
-          zone: formData.zone,
-          status: formData.status,
-        }),
-      });
-      // Create new
-      const targetEvent = MOCK_EVENTS.find((e) => e.id === Number(formData.eventId));
-      const newTier: FlattenedTier = {
-        eventId: Number(formData.eventId),
-        eventTitle: targetEvent?.title || "Sự kiện",
-        tierId: Math.floor(Math.random() * 100000),
-        name: formData.name,
-        price: Number(formData.price),
-        totalQuantity: Number(formData.totalQuantity),
-        soldQuantity: 0,
-        maxPerOrder: Number(formData.maxPerOrder),
-        status: formData.status,
-        zone: formData.zone,
-        color: formData.color,
-      };
-      setTiers([newTier, ...tiers]);
-      toast.success(`Đã thêm mới hạng vé "${formData.name}" thành công!`);
-    }
+    const requestBody = {
+      showingId: formData.showingId > 0 ? Number(formData.showingId) : undefined,
+      name: formData.name.trim(),
+      price: Number(formData.price),
+      totalQuantity: Number(formData.totalQuantity),
+      maxPerOrder: Number(formData.maxPerOrder),
+      zone: formData.zone,
+      status: formData.status,
+    };
 
-    setIsModalOpen(false);
+    setIsSavingTier(true);
+    try {
+      const targetEvent = eventOptions.find((evt) => evt.id === Number(formData.eventId));
+      const pickedShowing = targetEvent?.showings.find(
+        (s) => s.id === Number(formData.showingId)
+      );
+
+      if (editingTier) {
+        const res = await apiClient<unknown>(`/api/admin/ticket-types/${editingTier.tierId}`, {
+          method: "PUT",
+          body: JSON.stringify(requestBody),
+        });
+        if (!res.ok) {
+          toast.error(res.message || "Cập nhật hạng vé thất bại");
+          return;
+        }
+        const saved = unwrapEnvelope<{
+          id: number;
+          showingId?: number;
+          name: string;
+          price: number;
+          totalQuantity: number;
+          soldQuantity: number;
+          maxPerOrder: number;
+          zone?: string;
+          status: string;
+        }>(res.data);
+
+        setTiers((prev) =>
+          prev.map((t) =>
+            t.tierId === editingTier.tierId
+              ? {
+                  ...t,
+                  showingId: saved?.showingId ?? requestBody.showingId ?? t.showingId,
+                  showingLabel: pickedShowing?.startTime
+                    ? formatShowingShort(pickedShowing.startTime)
+                    : t.showingLabel,
+                  name: saved?.name ?? requestBody.name,
+                  price: saved ? Number(saved.price) : requestBody.price,
+                  totalQuantity: saved?.totalQuantity ?? requestBody.totalQuantity,
+                  soldQuantity: saved?.soldQuantity ?? t.soldQuantity,
+                  maxPerOrder: saved?.maxPerOrder ?? requestBody.maxPerOrder,
+                  zone: saved?.zone ?? requestBody.zone,
+                  status: (saved?.status && ["OPEN", "SOLD_OUT", "CLOSED"].includes(saved.status)
+                    ? saved.status
+                    : requestBody.status) as FlattenedTier["status"],
+                  color: formData.color,
+                }
+              : t
+          )
+        );
+        toast.success(`Đã cập nhật cấu hình hạng vé "${requestBody.name}" thành công!`);
+      } else {
+        const createEndpoint =
+          formData.showingId > 0
+            ? `/api/admin/showings/${Number(formData.showingId)}/ticket-types`
+            : `/api/admin/events/${Number(formData.eventId)}/ticket-types`;
+
+        const res = await apiClient<unknown>(createEndpoint, {
+          method: "POST",
+          body: JSON.stringify(requestBody),
+        });
+        if (!res.ok) {
+          toast.error(res.message || "Thêm mới hạng vé thất bại");
+          return;
+        }
+        const saved = unwrapEnvelope<{
+          id: number;
+          showingId?: number;
+          name: string;
+          price: number;
+          totalQuantity: number;
+          soldQuantity: number;
+          maxPerOrder: number;
+          zone?: string;
+          status: string;
+        }>(res.data);
+
+        const newTier: FlattenedTier = {
+          eventId: Number(formData.eventId),
+          eventTitle: targetEvent?.title || "Sự kiện",
+          showingId: saved?.showingId ?? (formData.showingId > 0 ? Number(formData.showingId) : undefined),
+          showingLabel: pickedShowing?.startTime
+            ? formatShowingShort(pickedShowing.startTime)
+            : undefined,
+          tierId: saved?.id ?? Date.now(),
+          name: saved?.name ?? requestBody.name,
+          price: saved ? Number(saved.price) : requestBody.price,
+          totalQuantity: saved?.totalQuantity ?? requestBody.totalQuantity,
+          soldQuantity: saved?.soldQuantity ?? 0,
+          maxPerOrder: saved?.maxPerOrder ?? requestBody.maxPerOrder,
+          status: (saved?.status && ["OPEN", "SOLD_OUT", "CLOSED"].includes(saved.status)
+            ? saved.status
+            : requestBody.status) as FlattenedTier["status"],
+          zone: saved?.zone ?? requestBody.zone,
+          color: formData.color,
+        };
+        setTiers((prev) => [newTier, ...prev]);
+        toast.success(`Đã thêm mới hạng vé "${newTier.name}" thành công!`);
+      }
+
+      setIsModalOpen(false);
+    } finally {
+      setIsSavingTier(false);
+    }
   };
 
   const handleDeleteTier = async (tierId: number, name: string) => {
     if (confirm(`Bạn có chắc chắn muốn xóa hạng vé "${name}"?`)) {
       const res = await apiClient(`/api/admin/ticket-types/${tierId}`, { method: "DELETE" });
-      if (!res.ok && res.status === 409) {
-        toast.error(res.message || "Không thể xóa hạng vé đã phát sinh giao dịch");
+      if (!res.ok) {
+        toast.error(res.message || "Không thể xóa hạng vé");
         return;
       }
       setTiers((prev) => prev.filter((t) => t.tierId !== tierId));
@@ -267,14 +368,14 @@ export default function AdminTicketsPage() {
         <div>
           <div className="flex items-center gap-2">
             <h2 className="text-xl font-bold text-foreground">
-              Cấu hình Hạng vé & Hạn mức Phát hành
+              Cấu hình Hạng vé &amp; Hạn mức Phát hành
             </h2>
             <Badge variant="outline" className="border-teal-500/30 text-[#0F766E] dark:text-teal-400 text-xs">
               Quản lý Kho vé
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Thiết lập tên hạng vé, đơn giá niêm yết (VNĐ), tổng quota vé phát hành tối đa và khu vực ghế
+            Thiết lập tên hạng vé theo từng suất diễn, đơn giá niêm yết (VNĐ) và hạn mức phát hành
           </p>
         </div>
 
@@ -293,7 +394,9 @@ export default function AdminTicketsPage() {
             </div>
           </div>
           <p className="text-xl font-bold text-foreground mt-1">{tiers.length} Hạng vé</p>
-          <p className="text-[11px] text-muted-foreground mt-1">Phân bổ trên {MOCK_EVENTS.length} sự kiện</p>
+          <p className="text-[11px] text-muted-foreground mt-1">
+            Phân bổ trên {eventOptions.length} sự kiện
+          </p>
         </Card>
 
         <Card className="p-4 bg-card/60 backdrop-blur-sm border-border">
@@ -345,8 +448,8 @@ export default function AdminTicketsPage() {
           onChange={(e) => setSelectedEventId(e.target.value)}
           className="h-9 w-full sm:w-64 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground"
         >
-          <option value="ALL">Tất cả sự kiện</option>
-          {MOCK_EVENTS.map((evt) => (
+          <option value="ALL">Tất cả sự kiện ({eventOptions.length})</option>
+          {eventOptions.map((evt) => (
             <option key={evt.id} value={evt.id.toString()}>
               {evt.title}
             </option>
@@ -360,8 +463,8 @@ export default function AdminTicketsPage() {
           <table className="w-full text-left text-xs">
             <thead className="bg-muted/50 border-b border-border text-muted-foreground font-semibold">
               <tr>
-                <th className="p-3.5">Hạng vé & Khu vực</th>
-                <th className="p-3.5">Sự kiện áp dụng</th>
+                <th className="p-3.5">Hạng vé &amp; Khu vực</th>
+                <th className="p-3.5">Sự kiện &amp; Suất diễn</th>
                 <th className="p-3.5">Giá bán (VNĐ)</th>
                 <th className="p-3.5">Số lượng phát hành</th>
                 <th className="p-3.5">Tỷ lệ bán</th>
@@ -402,14 +505,20 @@ export default function AdminTicketsPage() {
                         </div>
                       </td>
 
-                      {/* Event Title */}
-                      <td className="p-3.5">
+                      {/* Event Title & Showing */}
+                      <td className="p-3.5 space-y-0.5">
                         <p className="font-medium text-foreground text-xs truncate max-w-xs">
                           {tier.eventTitle}
                         </p>
-                        <p className="text-[10px] text-muted-foreground font-mono">
-                          Mã: #EVT-{tier.eventId}
-                        </p>
+                        <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                          <span className="font-mono">#EVT-{tier.eventId}</span>
+                          {tier.showingLabel && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-muted text-foreground font-medium">
+                              <Calendar className="h-2.5 w-2.5 text-[#0F766E]" />
+                              {tier.showingLabel}
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       {/* Price */}
@@ -503,7 +612,7 @@ export default function AdminTicketsPage() {
               {editingTier ? "Chỉnh sửa Cấu hình Hạng vé" : "Thêm Hạng vé Mới"}
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Thiết lập tên hạng vé, đơn giá bán, số lượng phát hành tối đa và khu vực sắp xếp
+              Chọn đúng sự kiện và suất diễn để cấu hình đơn giá và hạn mức vé phát hành
             </DialogDescription>
           </DialogHeader>
 
@@ -517,12 +626,44 @@ export default function AdminTicketsPage() {
                 <select
                   id="tier-event"
                   value={formData.eventId}
-                  onChange={(e) => setFormData({ ...formData, eventId: Number(e.target.value) })}
+                  onChange={(e) => {
+                    const nextEventId = Number(e.target.value);
+                    const nextEvt = eventOptions.find((ev) => ev.id === nextEventId);
+                    setFormData({
+                      ...formData,
+                      eventId: nextEventId,
+                      showingId: nextEvt?.showings[0]?.id ?? 0,
+                    });
+                  }}
                   className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs"
                 >
-                  {MOCK_EVENTS.map((e) => (
+                  {eventOptions.map((e) => (
                     <option key={e.id} value={e.id}>
                       {e.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {/* Showing selection */}
+            {activeEventShowings.length > 0 && (
+              <div className="space-y-1.5">
+                <Label htmlFor="tier-showing" className="text-xs font-semibold">
+                  Suất diễn áp dụng <span className="text-destructive">*</span>
+                </Label>
+                <select
+                  id="tier-showing"
+                  value={formData.showingId}
+                  disabled={Boolean(editingTier && editingTier.soldQuantity > 0)}
+                  onChange={(e) =>
+                    setFormData({ ...formData, showingId: Number(e.target.value) })
+                  }
+                  className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs disabled:opacity-60"
+                >
+                  {activeEventShowings.map((s, idx) => (
+                    <option key={s.id} value={s.id}>
+                      Suất #{idx + 1}: {formatShowingShort(s.startTime)} ({s.status || "OPEN"})
                     </option>
                   ))}
                 </select>
@@ -610,40 +751,26 @@ export default function AdminTicketsPage() {
               </div>
             </div>
 
-            {/* Status & Color */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="tier-status" className="text-xs font-semibold">
-                  Trạng thái bán
-                </Label>
-                <select
-                  id="tier-status"
-                  value={formData.status}
-                  onChange={(e) => setFormData({ ...formData, status: e.target.value as typeof formData.status })}
-                  className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs"
-                >
-                  <option value="OPEN">Đang mở bán (OPEN)</option>
-                  <option value="SOLD_OUT">Hết vé (SOLD OUT)</option>
-                  <option value="CLOSED">Đóng bán (CLOSED)</option>
-                </select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="tier-color" className="text-xs font-semibold">
-                  Màu sắc phân biệt
-                </Label>
-                <select
-                  id="tier-color"
-                  value={formData.color}
-                  onChange={(e) => setFormData({ ...formData, color: e.target.value })}
-                  className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs"
-                >
-                  <option value="amber">Vàng Amber (VIP)</option>
-                  <option value="blue">Xanh Blue (Standard)</option>
-                  <option value="emerald">Xanh Emerald (Economy)</option>
-                  <option value="purple">Tím Purple (Special)</option>
-                </select>
-              </div>
+            {/* Status */}
+            <div className="space-y-1.5">
+              <Label htmlFor="tier-status" className="text-xs font-semibold">
+                Trạng thái bán
+              </Label>
+              <select
+                id="tier-status"
+                value={formData.status}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    status: e.target.value as typeof formData.status,
+                  })
+                }
+                className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs"
+              >
+                <option value="OPEN">Đang mở bán (OPEN)</option>
+                <option value="SOLD_OUT">Hết vé (SOLD OUT)</option>
+                <option value="CLOSED">Đóng bán (CLOSED)</option>
+              </select>
             </div>
 
             <DialogFooter className="border-t border-border pt-4">
@@ -655,9 +782,14 @@ export default function AdminTicketsPage() {
               >
                 Hủy
               </Button>
-              <Button type="submit" size="sm" className="gap-1.5 shadow-sm shadow-primary/25">
+              <Button
+                type="submit"
+                size="sm"
+                disabled={isSavingTier}
+                className="gap-1.5 shadow-sm shadow-primary/25"
+              >
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                {editingTier ? "Lưu thay đổi" : "Tạo hạng vé"}
+                {isSavingTier ? "Đang lưu…" : editingTier ? "Lưu thay đổi" : "Tạo hạng vé"}
               </Button>
             </DialogFooter>
           </form>
