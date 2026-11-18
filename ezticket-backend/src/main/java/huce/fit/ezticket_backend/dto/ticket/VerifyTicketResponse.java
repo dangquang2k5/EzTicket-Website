@@ -6,7 +6,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** [GĐ2] POST /api/v1/tickets/verify response data. Does NOT change state. */
+/** [GĐ2] POST /api/tickets/verify response data. Does NOT change state. */
 @Getter
 @Setter
 @NoArgsConstructor

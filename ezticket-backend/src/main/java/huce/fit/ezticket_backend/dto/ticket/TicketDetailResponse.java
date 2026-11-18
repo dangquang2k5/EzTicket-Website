@@ -8,7 +8,7 @@ import lombok.Setter;
 
 import java.time.OffsetDateTime;
 
-/** GET /api/v1/tickets/{code} detail (US-KH-06 AC-02). No QR secret material is logged. */
+/** GET /api/tickets/{code} detail (US-KH-06 AC-02). No QR secret material is logged. */
 @Getter
 @Setter
 @NoArgsConstructor

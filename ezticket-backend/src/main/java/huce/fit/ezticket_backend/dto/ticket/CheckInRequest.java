@@ -9,7 +9,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** [GĐ2] POST /api/v1/tickets/{code}/check-in body. Gate is optional. */
+/** [GĐ2] POST /api/tickets/{code}/check-in body. Gate is optional. */
 @Getter
 @Setter
 @NoArgsConstructor

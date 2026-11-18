@@ -1,13 +1,21 @@
 package huce.fit.ezticket_backend.controller;
 
-import huce.fit.ezticket_backend.dto.auth.*;
+import huce.fit.ezticket_backend.dto.auth.AuthResponse;
+import huce.fit.ezticket_backend.dto.auth.ForgotPasswordRequest;
+import huce.fit.ezticket_backend.dto.auth.LoginRequest;
+import huce.fit.ezticket_backend.dto.auth.RegisterRequest;
+import huce.fit.ezticket_backend.dto.auth.ResetPasswordRequest;
+import huce.fit.ezticket_backend.dto.common.ApiResponse;
 import huce.fit.ezticket_backend.service.AuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -17,44 +25,36 @@ public class AuthController {
     private final AuthService authService;
 
     @PostMapping("/register")
-    public ResponseEntity<String> register(@Valid @RequestBody RegisterRequest request) {
-        authService.register(request);
+    public ResponseEntity<String> register(@Valid @RequestBody RegisterRequest req) {
+        authService.register(req);
         return ResponseEntity.status(HttpStatus.CREATED).body("Đăng ký tài khoản thành công");
     }
 
     @PostMapping("/login")
-    public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
-        return authService.login(request);
+    public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest req) {
+        return authService.login(req);
     }
 
     @PostMapping("/refresh")
     public ResponseEntity<AuthResponse> refreshToken(
-            @CookieValue(name = "refreshToken", required = false) String refreshToken) {
-        return authService.refreshToken(refreshToken);
+            @CookieValue(name = "refreshToken", required = false) String token) {
+        return authService.refreshToken(token);
     }
 
-    /** GET /api/auth/me — lấy thông tin người dùng đang đăng nhập. */
-    @GetMapping("/me")
-    public ResponseEntity<AuthResponse> getCurrentUser(Authentication authentication) {
-        AuthResponse body = authService.getCurrentUser(authentication.getName());
-        return ResponseEntity.ok(body);
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout() {
+        return authService.logout();
     }
 
-    /** PUT /api/auth/profile — cập nhật hồ sơ cá nhân (fullName, phone, address). */
-    @PutMapping("/profile")
-    public ResponseEntity<AuthResponse> updateProfile(
-            @Valid @RequestBody UpdateProfileRequest request,
-            Authentication authentication) {
-        AuthResponse body = authService.updateProfile(authentication.getName(), request);
-        return ResponseEntity.ok(body);
+    @PostMapping("/forgot-password")
+    public ResponseEntity<ApiResponse<Void>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest req) {
+        authService.forgotPassword(req);
+        return ResponseEntity.ok(ApiResponse.ok("Nếu email tồn tại trong hệ thống, liên kết đặt lại mật khẩu đã được gửi.", null));
     }
 
-    /** PUT /api/auth/change-password — đổi mật khẩu. */
-    @PutMapping("/change-password")
-    public ResponseEntity<String> changePassword(
-            @Valid @RequestBody ChangePasswordRequest request,
-            Authentication authentication) {
-        authService.changePassword(authentication.getName(), request);
-        return ResponseEntity.ok("Đổi mật khẩu thành công");
+    @PostMapping("/reset-password")
+    public ResponseEntity<ApiResponse<Void>> resetPassword(@Valid @RequestBody ResetPasswordRequest req) {
+        authService.resetPassword(req);
+        return ResponseEntity.ok(ApiResponse.ok("Đặt lại mật khẩu thành công.", null));
     }
 }

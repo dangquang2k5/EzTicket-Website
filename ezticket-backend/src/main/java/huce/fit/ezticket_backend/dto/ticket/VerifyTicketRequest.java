@@ -9,7 +9,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** [GĐ2] POST /api/v1/tickets/verify body (API Spec 9.4, group 6). */
+/** [GĐ2] POST /api/tickets/verify body (API Spec 9.4, group 6). */
 @Getter
 @Setter
 @NoArgsConstructor

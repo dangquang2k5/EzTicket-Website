@@ -7,6 +7,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Map;
 
 /**
@@ -29,12 +30,14 @@ public class ApiResponse<T> {
     private LocalDateTime timestamp;
     private String path;
 
+    private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+
     public static <T> ApiResponse<T> ok(String message, T data) {
         return ApiResponse.<T>builder()
                 .success(true)
                 .message(message)
                 .data(data)
-                .timestamp(LocalDateTime.now())
+                .timestamp(LocalDateTime.now(VN_ZONE))
                 .build();
     }
 
@@ -45,7 +48,7 @@ public class ApiResponse<T> {
                 .message(message)
                 .errorCode(errorCode)
                 .errors(errors)
-                .timestamp(LocalDateTime.now())
+                .timestamp(LocalDateTime.now(VN_ZONE))
                 .path(path)
                 .build();
     }

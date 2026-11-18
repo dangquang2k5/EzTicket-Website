@@ -13,6 +13,8 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -29,17 +31,21 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
     boolean existsByOrderId(Long orderId);
 
-    @EntityGraph(attributePaths = {"event", "ticketType", "ticketType.showing"})
+    @EntityGraph(attributePaths = {"event", "ticketType", "ticketType.showing", "order", "user"})
     List<Ticket> findAllByIdIn(List<Long> ids);
+
+    @EntityGraph(attributePaths = {"event", "ticketType", "ticketType.showing", "user"})
+    @Query("SELECT t FROM Ticket t WHERE t.id = :id")
+    Optional<Ticket> findDetailById(@Param("id") Long id);
 
     @Query("""
             SELECT t FROM Ticket t
-            JOIN FETCH t.event e JOIN FETCH t.ticketType tt JOIN FETCH tt.showing JOIN FETCH t.user u
+            JOIN FETCH t.event e LEFT JOIN FETCH e.category JOIN FETCH t.ticketType tt JOIN FETCH tt.showing JOIN FETCH t.user u
             WHERE t.ticketCode = :code
             """)
     Optional<Ticket> findDetailByTicketCode(@Param("code") String code);
 
-    @EntityGraph(attributePaths = {"event", "ticketType", "ticketType.showing"})
+    @EntityGraph(attributePaths = {"event", "event.category", "ticketType", "ticketType.showing", "user"})
     @Query("""
             SELECT t FROM Ticket t
             JOIN t.ticketType tt JOIN tt.showing s
@@ -49,7 +55,7 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
                   WHEN t.status <> huce.fit.ezticket_backend.entity.enums.TicketStatus.VALID THEN t.status
                   WHEN s.status = huce.fit.ezticket_backend.entity.enums.ShowingStatus.CANCELLED
                     THEN huce.fit.ezticket_backend.entity.enums.TicketStatus.CANCELLED
-                  WHEN s.endTime < :now THEN huce.fit.ezticket_backend.entity.enums.TicketStatus.EXPIRED
+                  WHEN COALESCE(s.endTime, s.startTime) < :now THEN huce.fit.ezticket_backend.entity.enums.TicketStatus.EXPIRED
                   ELSE huce.fit.ezticket_backend.entity.enums.TicketStatus.VALID
                 END = :status)
               AND (cast(:upcomingAfter as timestamp) IS NULL OR s.startTime > :upcomingAfter)
@@ -61,7 +67,7 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
                             Pageable pageable);
 
     default Page<Ticket> searchMine(String email, TicketStatus status, LocalDateTime upcomingAfter, Pageable pageable) {
-        return searchMine(email, status, LocalDateTime.now(), upcomingAfter, pageable);
+        return searchMine(email, status, LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")), upcomingAfter, pageable);
     }
 
     /**
@@ -78,7 +84,7 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
               AND t.status = huce.fit.ezticket_backend.entity.enums.TicketStatus.VALID
               AND t.ticketType IN (SELECT tt FROM TicketType tt JOIN tt.showing s
                   WHERE s.id = :showingId AND s.status <> huce.fit.ezticket_backend.entity.enums.ShowingStatus.CANCELLED
-                    AND (s.endTime IS NULL OR s.endTime >= :now))
+                    AND COALESCE(s.endTime, s.startTime) >= :now)
             """)
     int checkIn(@Param("code") String code,
                 @Param("showingId") Long showingId,
@@ -96,12 +102,21 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
             + "AND t.status = huce.fit.ezticket_backend.entity.enums.TicketStatus.VALID "
             + "AND t.ticketType IN (SELECT tt FROM TicketType tt JOIN tt.showing s "
             + "WHERE s.id = :showingId AND s.status <> huce.fit.ezticket_backend.entity.enums.ShowingStatus.CANCELLED "
-            + "AND (s.endTime IS NULL OR s.endTime >= :now))")
+            + "AND COALESCE(s.endTime, s.startTime) >= :now)")
     int checkInWithoutStaff(@Param("code") String code,
                             @Param("showingId") Long showingId,
                             @Param("now") LocalDateTime now,
                             @Param("gate") String gate);
 
-    @Query("SELECT t.id FROM Ticket t WHERE t.user.id = :userId")
+    @Query("""
+            SELECT tt.showing.id, COUNT(t) FROM Ticket t
+            JOIN t.ticketType tt
+            WHERE tt.showing.id IN :showingIds
+              AND t.status = huce.fit.ezticket_backend.entity.enums.TicketStatus.USED
+            GROUP BY tt.showing.id
+            """)
+    List<Object[]> countCheckedInByShowingIds(@Param("showingIds") Collection<Long> showingIds);
+
+    @Query("SELECT t FROM Ticket t WHERE t.user.id = :userId")
     List<Ticket> findByUserId(@Param("userId") Long userId, Pageable pageable);
 }

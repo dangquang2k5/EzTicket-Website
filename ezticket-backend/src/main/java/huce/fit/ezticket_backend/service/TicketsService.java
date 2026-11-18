@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.Clock;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -71,6 +72,11 @@ public class TicketsService {
      */
     @Transactional
     public List<Ticket> generateTickets(Long orderId) {
+        return generateTickets(orderId, null, null);
+    }
+
+    @Transactional
+    public List<Ticket> generateTickets(Long orderId, List<String> holderNames, String fallbackHolderName) {
         Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new EntityNotFoundException("Khong tim thay don hang " + orderId));
         if (order.getStatus() != OrderStatus.PAID) {
@@ -81,11 +87,24 @@ public class TicketsService {
             log.info("Don {} da co {} ve, bo qua sinh lan hai (BR-12)", orderId, existing.size());
             return existing;
         }
+        String defaultHolder = (fallbackHolderName != null && !fallbackHolderName.isBlank())
+                ? truncateHolderName(fallbackHolderName)
+                : order.getUser().getFullName();
+
         List<OrderItem> items = orderItemRepository.findByOrderId(orderId);
         List<Ticket> created = new ArrayList<>();
+        int slotIndex = 0;
         for (OrderItem item : items) {
             Long eventId = item.getTicketType().getEvent().getId();
             for (int i = 0; i < item.getQuantity(); i++) {
+                String customHolder = (holderNames != null && slotIndex < holderNames.size())
+                        ? holderNames.get(slotIndex)
+                        : null;
+                slotIndex++;
+                String resolvedHolder = (customHolder != null && !customHolder.isBlank())
+                        ? truncateHolderName(customHolder)
+                        : defaultHolder;
+
                 String ticketCode = UUID.randomUUID().toString();
                 QrPayloadCodec.SignedQr signed = qrPayloadCodec.sign(ticketCode, eventId);
                 Ticket ticket = Ticket.builder()
@@ -95,7 +114,7 @@ public class TicketsService {
                         .ticketType(item.getTicketType())
                         .user(order.getUser())
                         .event(item.getTicketType().getEvent())
-                        .holderName(order.getUser().getFullName())
+                        .holderName(resolvedHolder)
                         .qrPayload(signed.payload())
                         .qrSignature(signed.signature())
                         .status(TicketStatus.VALID)
@@ -105,6 +124,11 @@ public class TicketsService {
         }
         log.info("Da sinh {} ve cho don {}", created.size(), orderId);
         return created;
+    }
+
+    private static String truncateHolderName(String raw) {
+        String trimmed = raw.trim();
+        return trimmed.length() > 100 ? trimmed.substring(0, 100) : trimmed;
     }
 
     /**
@@ -118,8 +142,9 @@ public class TicketsService {
             throw TicketException.invalidSignature();
         }
 
-        // 2. Ticket must exist.
-        Ticket ticket = ticketRepository.findByTicketCode(decoded.ticketCode())
+        // 2. Ticket must exist (eagerly fetch associations in runtime, fallback for unit tests).
+        Ticket ticket = ticketRepository.findDetailByTicketCode(decoded.ticketCode())
+                .or(() -> ticketRepository.findByTicketCode(decoded.ticketCode()))
                 .orElseThrow(TicketException::invalidSignature);
 
         // 3. Event must match (both the QR-embedded event and the explicit filter).
@@ -135,10 +160,14 @@ public class TicketsService {
         // 4. Status / expiry.
         assertUsable(ticket);
 
+        String holder = (ticket.getHolderName() != null && !ticket.getHolderName().isBlank())
+                ? ticket.getHolderName()
+                : (ticket.getUser() != null ? ticket.getUser().getFullName() : "");
+
         return VerifyTicketResponse.builder()
                 .valid(true)
                 .code(ticket.getTicketCode())
-                .buyer(ticket.getUser().getFullName())
+                .buyer(holder)
                 .ticketType(ticket.getTicketType().getName())
                 .status(ticket.getStatus().name())
                 .message("HỢP LỆ")
@@ -188,14 +217,16 @@ public class TicketsService {
         // BUG-02 (SCRUM-35): khong truyen tham so LocalDateTime null vao JPQL vi PostgreSQL
         // bao "could not determine data type of parameter". Dung moc 1970 de giu nguyen
         // nghia "khong loc theo thoi gian" ma van co kieu du lieu hop le.
+        Clock clock = bookingClock != null ? bookingClock : Clock.system(ZoneId.of("Asia/Ho_Chi_Minh"));
+        LocalDateTime now = LocalDateTime.now(clock);
         LocalDateTime upcomingAfter = Boolean.TRUE.equals(upcoming)
-                ? LocalDateTime.now()
+                ? now
                 : LocalDateTime.of(1970, 1, 1, 0, 0);
-        return ticketRepository.searchMine(email, status, upcomingAfter, pageable)
+        return ticketRepository.searchMine(email, status, now, upcomingAfter, pageable)
                 .map(t -> TicketItemResponse.builder()
                         .code(t.getTicketCode())
                         .eventTitle(t.getEvent().getTitle())
-                        .eventTime(t.getTicketType().getShowing().getStartTime().atZone(bookingClock.getZone()).toOffsetDateTime())
+                        .eventTime(t.getTicketType().getShowing().getStartTime().atZone(clock.getZone()).toOffsetDateTime())
                         .showingId(t.getTicketType().getShowing().getId())
                         .venue(t.getEvent().getVenue())
                         .ticketType(t.getTicketType().getName())
@@ -232,15 +263,14 @@ public class TicketsService {
                 .build();
     }
 
-    /** GET /tickets/{code}/pdf (US-KH-06 AC-02, BR-17). */
-    @Transactional
+    /** GET /tickets/{code}/pdf (US-KH-06 AC-02, BR-17, H-NEW-03: không giữ DB transaction trong lúc sinh PDF). */
     public byte[] getPdfBytes(String code, String email, boolean isAdmin) {
-        Ticket ticket = ticketRepository.findByTicketCode(code)
+        Ticket ticket = ticketRepository.findDetailByTicketCode(code)
+                .or(() -> ticketRepository.findByTicketCode(code))
                 .orElseThrow(TicketException::notFound);
         if (!isAdmin && !ticket.getUser().getEmail().equals(email)) {
             throw TicketException.forbidden();
         }
-        // Contract use only: PDF rendering stays inside TicketPdfService.
         return ticketPdfService.getPdfBytes(ticket.getId());
     }
 
@@ -265,8 +295,8 @@ public class TicketsService {
 
     private boolean isPastEvent(Ticket ticket) {
         var showing = ticket.getTicketType().getShowing();
-        return showing.getEndTime() != null && LocalDateTime.now(bookingClock)
-                .isAfter(showing.getEndTime());
+        var effectiveEnd = showing.getEndTime() != null ? showing.getEndTime() : showing.getStartTime();
+        return effectiveEnd != null && LocalDateTime.now(bookingClock).isAfter(effectiveEnd);
     }
 
     private TicketStatus resolveStatus(Ticket ticket) {

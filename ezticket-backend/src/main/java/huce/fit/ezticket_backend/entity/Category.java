@@ -29,10 +29,6 @@ public class Category {
     @Column(columnDefinition = "TEXT")
     private String description;
 
-    @Transient
-    @Builder.Default
-    private long eventCount = 0;
-
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

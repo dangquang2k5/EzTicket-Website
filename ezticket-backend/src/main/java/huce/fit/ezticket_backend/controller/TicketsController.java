@@ -33,13 +33,13 @@ import org.springframework.web.bind.annotation.RestController;
  * Verify / check-in are [GĐ2] and ADMIN-only on Web Admin (C-06, C-13).
  */
 @RestController
-@RequestMapping({"/api/tickets", "/api/v1/tickets"})
+@RequestMapping("/api/tickets")
 @RequiredArgsConstructor
 public class TicketsController {
 
     private final TicketsService ticketsService;
 
-    /** [GĐ2] POST /api/v1/tickets/verify — ADMIN only, read-only (BR-25). */
+    /** [GĐ2] POST /api/tickets/verify — ADMIN only, read-only (BR-25). */
     @PostMapping("/verify")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<VerifyTicketResponse>> verify(
@@ -48,7 +48,7 @@ public class TicketsController {
         return ResponseEntity.ok(ApiResponse.ok("HỢP LỆ", data));
     }
 
-    /** [GĐ2] POST /api/v1/tickets/{code}/check-in — ADMIN only (BR-25). */
+    /** [GĐ2] POST /api/tickets/{code}/check-in — ADMIN only (BR-25). */
     @PostMapping("/{code}/check-in")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<CheckInResponse>> checkIn(
@@ -61,7 +61,7 @@ public class TicketsController {
         return ResponseEntity.ok(ApiResponse.ok("HỢP LỆ", data));
     }
 
-    /** GET /api/v1/tickets/my — owner only (US-KH-06 AC-01, BR-17). */
+    /** GET /api/tickets/my — owner only (US-KH-06 AC-01, BR-17). */
     @GetMapping("/my")
     public ResponseEntity<ApiResponse<Page<TicketItemResponse>>> listMine(
             @RequestParam(required = false) TicketStatus status,
@@ -73,7 +73,7 @@ public class TicketsController {
         return ResponseEntity.ok(ApiResponse.ok("Lấy danh sách vé thành công", data));
     }
 
-    /** GET /api/v1/tickets/{code} — owner or ADMIN (US-KH-06 AC-03, BR-17). */
+    /** GET /api/tickets/{code} — owner or ADMIN (US-KH-06 AC-03, BR-17). */
     @GetMapping("/{code}")
     public ResponseEntity<ApiResponse<TicketDetailResponse>> getDetail(
             @PathVariable String code, Authentication authentication) {
@@ -82,7 +82,7 @@ public class TicketsController {
         return ResponseEntity.ok(ApiResponse.ok("Lấy chi tiết vé thành công", data));
     }
 
-    /** GET /api/v1/tickets/{code}/pdf — owner or ADMIN (US-KH-06 AC-02). */
+    /** GET /api/tickets/{code}/pdf — owner or ADMIN (US-KH-06 AC-02). */
     @GetMapping("/{code}/pdf")
     public ResponseEntity<byte[]> downloadPdf(
             @PathVariable String code, Authentication authentication) {

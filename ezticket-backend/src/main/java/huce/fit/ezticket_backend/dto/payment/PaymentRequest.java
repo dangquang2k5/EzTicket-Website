@@ -6,7 +6,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** POST /api/v1/orders/{id}/payment request (API Spec 8.4). */
+/** POST /api/orders/{id}/payment request (API Spec 8.4). */
 @Getter
 @Setter
 @NoArgsConstructor

@@ -10,7 +10,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** POST /api/v1/orders/{id}/payment response (API Spec 8.4). */
+/** POST /api/orders/{id}/payment response (API Spec 8.4). */
 @Getter
 @Setter
 @NoArgsConstructor

@@ -8,7 +8,7 @@ import lombok.Setter;
 
 import java.time.OffsetDateTime;
 
-/** [GĐ2] POST /api/v1/tickets/{code}/check-in response data. */
+/** [GĐ2] POST /api/tickets/{code}/check-in response data. */
 @Getter
 @Setter
 @NoArgsConstructor

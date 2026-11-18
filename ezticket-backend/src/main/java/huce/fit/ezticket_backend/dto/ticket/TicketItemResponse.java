@@ -8,7 +8,7 @@ import lombok.Setter;
 
 import java.time.OffsetDateTime;
 
-/** GET /api/v1/tickets/my item (US-KH-06 AC-01). */
+/** GET /api/tickets/my item (US-KH-06 AC-01). */
 @Getter
 @Setter
 @NoArgsConstructor

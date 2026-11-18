@@ -6,9 +6,11 @@ import org.springframework.stereotype.Repository;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.domain.Pageable;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.time.LocalDateTime;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.repository.query.Param;
 
 @Repository
@@ -16,6 +18,11 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     boolean existsBySlug(String slug);
 
     long countByCategoryId(Long categoryId);
+
+    @Query("select e.category.id, count(e) from Event e where e.category.id is not null group by e.category.id")
+    List<Object[]> countEventsGroupedByCategoryId();
+
+    Optional<Event> findFirstByBannerUrlContaining(String fragment);
 
     @EntityGraph(attributePaths = {"category", "organizer"})
     List<Event> findAllByOrderByCreatedAtDescIdDesc();
@@ -32,4 +39,22 @@ public interface EventRepository extends JpaRepository<Event, Long> {
                 then 0 else 1 end, e.startTime, e.id
             """)
     List<Event> findPublicEvents(@Param("now") LocalDateTime now, Pageable pageable);
+
+    @Query("""
+            select e.id from Event e
+            where e.status = huce.fit.ezticket_backend.entity.enums.EventStatus.OPEN
+              and exists (select 1 from EventShowing s where s.event = e)
+              and not exists (select 1 from EventShowing s where s.event = e and coalesce(s.endTime, s.startTime) >= :now)
+            """)
+    List<Long> findOpenEventIdsWithAllShowingsEndedBefore(@Param("now") LocalDateTime now);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update Event e
+            set e.status = huce.fit.ezticket_backend.entity.enums.EventStatus.ENDED,
+                e.updatedAt = :now
+            where e.id in :ids
+              and e.status = huce.fit.ezticket_backend.entity.enums.EventStatus.OPEN
+            """)
+    int markEventsEnded(@Param("ids") Collection<Long> ids, @Param("now") LocalDateTime now);
 }

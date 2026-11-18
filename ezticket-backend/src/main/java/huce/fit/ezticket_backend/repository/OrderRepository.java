@@ -8,7 +8,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -28,21 +27,28 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("select o from Order o where o.id = :id")
     Optional<Order> findByIdForUpdate(@Param("id") Long id);
 
-    Optional<Order> findByPaymentRequestRef(String paymentRequestRef);
-
-    @Query("select o.id from Order o where o.paymentRequestRef = :reference")
-    Optional<Long> findIdByPaymentRequestRef(@Param("reference") String reference);
-
-    boolean existsByPaymentRef(String paymentRef);
-
     @EntityGraph(attributePaths = {"user", "orderItems", "orderItems.ticketType"})
     @Query("select o from Order o where o.id = :id")
     Optional<Order> findForMail(@Param("id") Long id);
 
-    /** GET /api/v1/orders/my (API Spec 8.3). */
+    @EntityGraph(attributePaths = {"user", "orderItems", "orderItems.ticketType", "orderItems.ticketType.event"})
+    @Query("select o from Order o where o.id = :id")
+    Optional<Order> findDetailById(@Param("id") Long id);
+
+    /** GET /api/orders/my (API Spec 8.3). */
+    @EntityGraph(attributePaths = {"user", "orderItems", "orderItems.ticketType", "orderItems.ticketType.event"})
     Page<Order> findByUserEmail(String email, Pageable pageable);
 
+    @EntityGraph(attributePaths = {"user", "orderItems", "orderItems.ticketType", "orderItems.ticketType.event"})
+    Page<Order> findByUserEmailAndStatus(String email, OrderStatus status, Pageable pageable);
+
     long countByUserId(Long userId);
+
+    @Query("select o.user.id, count(o) from Order o group by o.user.id")
+    List<Object[]> countOrdersGroupedByUserId();
+
+    @Query("select o.status, count(o), coalesce(sum(o.totalAmount), 0) from Order o group by o.status")
+    List<Object[]> summarizeByStatus();
 
     @EntityGraph(attributePaths = {"user", "orderItems", "orderItems.ticketType", "orderItems.ticketType.event"})
     List<Order> findAllByOrderByCreatedAtDescIdDesc();
@@ -51,20 +57,12 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     boolean existsByOrderItemsTicketTypeId(Long ticketTypeId);
 
-    /** Job quet don HOLDING qua han (BR-02). */
+    /** Job quet don HOLDING qua han (BR-02) - ORDER BY id ASC chong deadlock khi quet song song. */
     @Query("""
             SELECT o.id FROM Order o
             WHERE o.status = :status AND o.holdExpiresAt IS NOT NULL AND o.holdExpiresAt < :now
+            ORDER BY o.id ASC
             """)
     List<Long> findIdsByStatusAndHoldExpiresAtBefore(@Param("status") OrderStatus status,
                                                      @Param("now") LocalDateTime now);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("""
-            update Order o set o.status = huce.fit.ezticket_backend.entity.enums.OrderStatus.EXPIRED,
-                o.updatedAt = :now
-            where o.status = huce.fit.ezticket_backend.entity.enums.OrderStatus.HOLDING
-              and o.holdExpiresAt <= :now
-            """)
-    int expireHolds(@Param("now") LocalDateTime now);
 }
