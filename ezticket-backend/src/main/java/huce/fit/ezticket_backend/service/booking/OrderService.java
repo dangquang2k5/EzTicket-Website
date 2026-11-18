@@ -4,11 +4,14 @@ import huce.fit.ezticket_backend.dto.order.OrderResponse;
 import huce.fit.ezticket_backend.entity.Order;
 import huce.fit.ezticket_backend.entity.OrderItem;
 import huce.fit.ezticket_backend.entity.enums.OrderStatus;
+import huce.fit.ezticket_backend.event.InventoryChangedEvent;
 import huce.fit.ezticket_backend.exception.BookingException;
 import huce.fit.ezticket_backend.repository.OrderItemRepository;
 import huce.fit.ezticket_backend.repository.OrderRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.hibernate.Hibernate;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -16,11 +19,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Doc/huy don hang (API Spec 8.3, 8.5).
- * Huy don HOLDING se hoan ton kho sau khi transaction commit.
+ * Huy don HOLDING se xoa marker Redis (ReservationStore) va phat su kien InventoryChangedEvent sau khi commit.
  */
 @Slf4j
 @Service
@@ -29,11 +34,13 @@ public class OrderService {
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
-    private final ReservationService reservationService;
+    private final ReservationStore reservationStore;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional(readOnly = true)
     public OrderResponse getDetail(Long orderId, String email, boolean isAdmin) {
-        Order order = orderRepository.findById(orderId)
+        Order order = orderRepository.findDetailById(orderId)
+                .or(() -> orderRepository.findById(orderId))
                 .orElseThrow(BookingException::orderNotFound);
         assertOwner(order, email, isAdmin);
         return toResponse(order);
@@ -41,7 +48,15 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public Page<OrderResponse> listMine(String email, Pageable pageable) {
-        return orderRepository.findByUserEmail(email, pageable).map(this::toResponse);
+        return listMine(email, null, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<OrderResponse> listMine(String email, OrderStatus status, Pageable pageable) {
+        Page<Order> page = (status != null)
+                ? orderRepository.findByUserEmailAndStatus(email, status, pageable)
+                : orderRepository.findByUserEmail(email, pageable);
+        return page.map(this::toResponse);
     }
 
     @Transactional
@@ -54,16 +69,25 @@ public class OrderService {
                     "Không thể hủy đơn ở trạng thái " + order.getStatus());
         }
 
+        List<OrderItem> items = orderItemRepository.findByOrderId(orderId);
+        Set<Long> eventIds = new HashSet<>();
+        for (OrderItem item : items) {
+            if (item.getTicketType() != null && item.getTicketType().getEvent() != null) {
+                eventIds.add(item.getTicketType().getEvent().getId());
+            }
+        }
+
         order.setStatus(OrderStatus.CANCELLED);
         orderRepository.save(order);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
-            public void afterCompletion(int status) {
-                if (status == STATUS_COMMITTED) {
-                    reservationService.release(orderId);
-                }
+            public void afterCommit() {
+                reservationStore.remove(orderId);
             }
         });
+        if (!eventIds.isEmpty()) {
+            eventPublisher.publishEvent(new InventoryChangedEvent(eventIds, "RESERVATION_RELEASED"));
+        }
         log.info("Huy don {} boi {} lyDo={}", orderId, email, reason);
         return toResponse(order);
     }
@@ -75,7 +99,9 @@ public class OrderService {
     }
 
     public OrderResponse toResponse(Order order) {
-        List<OrderItem> items = orderItemRepository.findByOrderId(order.getId());
+        List<OrderItem> items = (order.getOrderItems() != null && Hibernate.isInitialized(order.getOrderItems()))
+                ? order.getOrderItems()
+                : orderItemRepository.findByOrderId(order.getId());
         var firstEvent = items.stream()
                 .filter(i -> i.getTicketType() != null && i.getTicketType().getEvent() != null)
                 .map(i -> i.getTicketType().getEvent())

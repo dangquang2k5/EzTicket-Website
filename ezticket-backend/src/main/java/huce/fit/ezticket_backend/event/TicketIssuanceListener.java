@@ -50,7 +50,8 @@ public class TicketIssuanceListener {
                 log.error("Khong sinh duoc PDF cho ve {} cua don {}", ticket.getId(), orderId, e);
             }
         }
-        eventPublisher.publishEvent(new TicketsReadyEvent(orderId, List.copyOf(readyIds)));
+        eventPublisher.publishEvent(new TicketsReadyEvent(
+                orderId, List.copyOf(readyIds), event.recipientEmail(), event.recipientName()));
         log.info("Hoan tat phat hanh ve don {}: {}/{} ve co PDF", orderId, readyIds.size(), tickets.size());
     }
 }

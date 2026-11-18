@@ -127,7 +127,7 @@ public class InventoryQueryService {
                 Integer max = rs.getObject("max_per_order", Integer.class);
                 showing.ticketTypes().add(new TicketInventoryItem(typeId, rs.getString("name"), rs.getBigDecimal("price"),
                         total, sold, held, available, max == null ? 4 : max, status, showingId,
-                        null, rs.getString("zone"), PublicHtml.clean(rs.getString("description"))));
+                        rs.getString("zone"), PublicHtml.clean(rs.getString("description"))));
             }
             return grouped.values().stream().map(s -> new ShowingInventory(s.id(), s.startTime(), s.endTime(),
                     s.salesOpen() && !s.ticketTypes().isEmpty() && s.ticketTypes().stream().allMatch(t -> t.availableQuantity() == 0)

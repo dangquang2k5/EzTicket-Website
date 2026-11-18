@@ -1,0 +1,118 @@
+package huce.fit.ezticket_backend.service.storage;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import huce.fit.ezticket_backend.dto.event.BannerUploadDto;
+import huce.fit.ezticket_backend.entity.Event;
+import huce.fit.ezticket_backend.entity.Organizer;
+import huce.fit.ezticket_backend.exception.AuthException;
+import huce.fit.ezticket_backend.repository.EventRepository;
+import huce.fit.ezticket_backend.repository.OrganizerRepository;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.mock.web.MockMultipartFile;
+
+class CloudinaryStorageServiceTest {
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void rejectsEmptyOrNonImageFiles() {
+        EventRepository events = mock(EventRepository.class);
+        OrganizerRepository organizers = mock(OrganizerRepository.class);
+        Path cacheFile = tempDir.resolve("cache.json");
+
+        CloudinaryStorageService service = new CloudinaryStorageService(
+                events, organizers, new ObjectMapper(), "", "", "", cacheFile.toString());
+
+        MockMultipartFile empty = new MockMultipartFile("file", "a.png", "image/png", new byte[0]);
+        assertThatThrownBy(() -> service.uploadBannerIfAbsent(empty))
+                .isInstanceOf(AuthException.class)
+                .hasMessageContaining("hợp lệ");
+
+        MockMultipartFile pdf = new MockMultipartFile("file", "doc.pdf", "application/pdf", "abc".getBytes(StandardCharsets.UTF_8));
+        assertThatThrownBy(() -> service.uploadBannerIfAbsent(pdf))
+                .isInstanceOf(AuthException.class)
+                .hasMessageContaining("JPG, PNG, WEBP");
+    }
+
+    @Test
+    void reusesExistingDatabaseBannerAndCachesForSubsequentUploads() throws Exception {
+        EventRepository events = mock(EventRepository.class);
+        OrganizerRepository organizers = mock(OrganizerRepository.class);
+        Path cacheFile = tempDir.resolve("banner-cache.json");
+
+        byte[] content = "fake-jpeg-bytes-for-concert-banner".getBytes(StandardCharsets.UTF_8);
+        String sha256 = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+        String expectedPublicId = "ticketbox_banners/img_" + sha256.substring(0, 32);
+        String existingUrl = "https://res.cloudinary.com/dnomlcn3p/image/upload/v1780365181/" + expectedPublicId + ".jpg";
+
+        when(events.findFirstByBannerUrlContaining(expectedPublicId))
+                .thenReturn(Optional.of(Event.builder().bannerUrl(existingUrl).build()));
+
+        CloudinaryStorageService service = new CloudinaryStorageService(
+                events, organizers, new ObjectMapper(), "", "", "", cacheFile.toString());
+
+        MockMultipartFile file = new MockMultipartFile("file", "concert.jpg", "image/jpeg", content);
+
+        // Lần 1: khớp từ DB -> trả về link Cloudinary sẵn có (reused = true) và ghi cache
+        BannerUploadDto first = service.uploadBannerIfAbsent(file);
+        assertThat(first.isReused()).isTrue();
+        assertThat(first.getUrl()).isEqualTo(existingUrl);
+        assertThat(first.getPublicId()).isEqualTo(expectedPublicId);
+        verify(events, times(1)).findFirstByBannerUrlContaining(expectedPublicId);
+
+        // Lần 2: khớp ngay từ cache cục bộ -> không cần truy vấn DB hay gọi Cloudinary nữa
+        BannerUploadDto second = service.uploadBannerIfAbsent(file);
+        assertThat(second.isReused()).isTrue();
+        assertThat(second.getUrl()).isEqualTo(existingUrl);
+        verify(events, times(1)).findFirstByBannerUrlContaining(anyString());
+        verify(organizers, never()).findFirstByLogoUrlContaining(anyString());
+    }
+
+    @Test
+    void reusesLegacyOrganizerLogoMatchedByMd5EtagInTicketboxOrganizersFolder() throws Exception {
+        EventRepository events = mock(EventRepository.class);
+        OrganizerRepository organizers = mock(OrganizerRepository.class);
+        ObjectMapper mapper = new ObjectMapper();
+        Path cacheFile = tempDir.resolve("org-cache.json");
+
+        byte[] logoBytes = "legacy-organizer-logo-png-bytes".getBytes(StandardCharsets.UTF_8);
+        String md5 = HexFormat.of().formatHex(MessageDigest.getInstance("MD5").digest(logoBytes));
+        String legacyCloudinaryUrl = "https://res.cloudinary.com/dnomlcn3p/image/upload/v1780365184/ticketbox_organizers/lxlpuye4akgwctrhtgpu.png";
+
+        Files.writeString(
+                cacheFile,
+                mapper.writeValueAsString(Map.of("ticketbox_organizers:md5:" + md5, legacyCloudinaryUrl)),
+                StandardCharsets.UTF_8
+        );
+
+        CloudinaryStorageService service = new CloudinaryStorageService(
+                events, organizers, mapper, "", "", "", cacheFile.toString());
+
+        MockMultipartFile file = new MockMultipartFile("file", "logo.png", "image/png", logoBytes);
+        BannerUploadDto dto = service.uploadImageIfAbsent(file, CloudinaryStorageService.ORGANIZERS_FOLDER);
+
+        assertThat(dto.isReused()).isTrue();
+        assertThat(dto.getUrl()).isEqualTo(legacyCloudinaryUrl);
+        assertThat(dto.getPublicId()).startsWith("ticketbox_organizers/img_");
+        verify(events, never()).findFirstByBannerUrlContaining(anyString());
+        verify(organizers, never()).findFirstByLogoUrlContaining(anyString());
+    }
+}

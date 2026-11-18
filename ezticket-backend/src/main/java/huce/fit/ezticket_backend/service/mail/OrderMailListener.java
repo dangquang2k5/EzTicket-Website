@@ -22,7 +22,13 @@ public class OrderMailListener {
     @EventListener
     public void onTicketsReady(TicketsReadyEvent event) {
         try {
-            orderMailService.sendOrderConfirmation(event.orderId(), event.ticketIds());
+            if ((event.recipientEmail() != null && !event.recipientEmail().isBlank())
+                    || (event.recipientName() != null && !event.recipientName().isBlank())) {
+                orderMailService.sendOrderConfirmation(
+                        event.orderId(), event.ticketIds(), event.recipientEmail(), event.recipientName());
+            } else {
+                orderMailService.sendOrderConfirmation(event.orderId(), event.ticketIds());
+            }
         } catch (Exception e) {
             // Service đã tự log; đây là lưới an toàn cuối cùng.
             log.warn("[SCRUM-28] Listener bat ngoai le orderId={} lyDo={}: {}",

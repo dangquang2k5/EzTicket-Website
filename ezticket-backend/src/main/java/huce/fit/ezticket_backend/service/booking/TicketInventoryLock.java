@@ -1,26 +1,42 @@
 package huce.fit.ezticket_backend.service.booking;
 
 import huce.fit.ezticket_backend.exception.BookingException;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.redisson.api.RLock;
-import org.redisson.api.RedissonClient;
-import org.redisson.client.RedisException;
-import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import lombok.extern.slf4j.Slf4j;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
+import org.redisson.client.RedisException;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Shared by hold/payment: acquire before starting a DB transaction; commit before unlock. */
+/** Shared by hold/payment/admin-tier-update: acquire before starting a DB transaction; commit before unlock. */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class TicketInventoryLock {
     public static final long LEASE_SECONDS = 600;
     private final RedissonClient redisson;
+    private final long waitSeconds;
+    private final long leaseSeconds;
+
+    public TicketInventoryLock(RedissonClient redisson) {
+        this(redisson, 0L, LEASE_SECONDS);
+    }
+
+    @Autowired
+    public TicketInventoryLock(
+            RedissonClient redisson,
+            @Value("${app.booking.lock-wait-seconds:0}") long waitSeconds,
+            @Value("${app.booking.lock-lease-seconds:600}") long leaseSeconds) {
+        this.redisson = redisson;
+        this.waitSeconds = Math.max(0L, waitSeconds);
+        this.leaseSeconds = leaseSeconds > 0 ? leaseSeconds : LEASE_SECONDS;
+    }
 
     public static String key(Long ticketTypeId) { return "lock:ticket_type:" + ticketTypeId; }
 
@@ -32,8 +48,7 @@ public class TicketInventoryLock {
         try {
             for (Long id : ids.stream().distinct().sorted().toList()) {
                 RLock lock = redisson.getLock(key(id));
-                // No waiting for another buyer; the lease also recovers abandoned locks after a crash.
-                if (!lock.tryLock(0, LEASE_SECONDS, TimeUnit.SECONDS)) throw BookingException.busy();
+                if (!lock.tryLock(waitSeconds, leaseSeconds, TimeUnit.SECONDS)) throw BookingException.busy();
                 acquired.add(lock);
             }
             return action.get();

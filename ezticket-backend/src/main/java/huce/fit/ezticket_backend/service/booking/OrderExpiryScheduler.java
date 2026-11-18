@@ -4,9 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.time.LocalDateTime;
-
-/** Chay job quet don het han dinh ky (BR-02). */
+/** Chạy job quét đơn hết hạn (BR-02) và đồng bộ trạng thái sự kiện quá khứ định kỳ theo bookingClock. */
 @Component
 @RequiredArgsConstructor
 public class OrderExpiryScheduler {
@@ -15,6 +13,7 @@ public class OrderExpiryScheduler {
 
     @Scheduled(fixedDelayString = "${app.booking.expiry-scan-ms:30000}")
     public void scan() {
-        orderExpiryService.expireOverdue(LocalDateTime.now());
+        orderExpiryService.expireOverdueHolds();
+        orderExpiryService.syncPastShowingsAndEvents();
     }
 }
