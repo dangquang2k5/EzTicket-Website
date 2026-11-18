@@ -1,25 +1,28 @@
 package huce.fit.ezticket_backend.service.payment;
 
+import huce.fit.ezticket_backend.dto.payment.CheckoutDetailsRequest;
+import huce.fit.ezticket_backend.dto.payment.PaymentResponse;
 import huce.fit.ezticket_backend.dto.payment.PaymentStatusResponse;
 import huce.fit.ezticket_backend.entity.*;
 import huce.fit.ezticket_backend.entity.enums.*;
-import huce.fit.ezticket_backend.event.OrderPaidEvent;
 import huce.fit.ezticket_backend.event.InventoryChangedEvent;
+import huce.fit.ezticket_backend.event.OrderPaidEvent;
+import huce.fit.ezticket_backend.exception.BookingException;
 import huce.fit.ezticket_backend.exception.PaymentException;
 import huce.fit.ezticket_backend.repository.*;
 import huce.fit.ezticket_backend.service.TicketsService;
 import huce.fit.ezticket_backend.service.booking.ReservationStore;
-import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.stereotype.Service;
-import org.springframework.http.HttpStatus;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Called through a separate Spring proxy, inside the inventory Redis locks. */
 @Service
@@ -36,6 +39,15 @@ public class PaymentTransactionService {
 
     @Transactional(rollbackFor = Exception.class, timeout = 15)
     public PaymentStatusResponse confirmFree(Long orderId, List<Long> expectedTypeIds, String email) {
+        return confirmFree(orderId, expectedTypeIds, email, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class, timeout = 15)
+    public PaymentStatusResponse confirmFree(
+            Long orderId,
+            List<Long> expectedTypeIds,
+            String email,
+            CheckoutDetailsRequest details) {
         var locked = lockTypes(expectedTypeIds);
         var order = orders.findByIdForUpdate(orderId).orElseThrow(() ->
                 new PaymentException(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "Không tìm thấy đơn hàng."));
@@ -55,9 +67,10 @@ public class PaymentTransactionService {
             if (!canFulfill(order, quantities, locked, now)) {
                 throw new PaymentException(HttpStatus.CONFLICT, "FREE_ORDER_UNAVAILABLE", "Đơn đã hết hạn giữ chỗ hoặc suất diễn không còn khả dụng.");
             }
+            backfillUserPhoneIfEmpty(order.getUser(), details);
             order.setPaymentMethod("FREE");
             order.setPaidAt(now);
-            completeOrder(order, quantities, locked, "FREE_ORDER_CONFIRMED");
+            completeOrder(order, quantities, locked, "FREE_ORDER_CONFIRMED", details);
         }
         return new PaymentStatusResponse(orderId, order.getOrderCode(), order.getStatus(), order.getPaymentStatus(),
                 order.getTotalAmount(), "Đặt vé miễn phí thành công, vé đã được phát hành.");
@@ -65,9 +78,51 @@ public class PaymentTransactionService {
 
     @Transactional(rollbackFor = Exception.class, timeout = 15)
     public PaymentStatusResponse confirmMock(Long orderId, List<Long> expectedTypeIds, String paymentMethod) {
+        return confirmMockInternal(orderId, expectedTypeIds, null, true, paymentMethod, false, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class, timeout = 15)
+    public PaymentStatusResponse confirmMock(
+            Long orderId,
+            List<Long> expectedTypeIds,
+            String actorEmail,
+            boolean isAdmin,
+            String paymentMethod) {
+        return confirmMockInternal(orderId, expectedTypeIds, actorEmail, isAdmin, paymentMethod, true, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class, timeout = 15)
+    public PaymentStatusResponse confirmMock(
+            Long orderId,
+            List<Long> expectedTypeIds,
+            String actorEmail,
+            boolean isAdmin,
+            String paymentMethod,
+            CheckoutDetailsRequest details) {
+        return confirmMockInternal(orderId, expectedTypeIds, actorEmail, isAdmin, paymentMethod, true, details);
+    }
+
+    private PaymentStatusResponse confirmMockInternal(
+            Long orderId,
+            List<Long> expectedTypeIds,
+            String actorEmail,
+            boolean isAdmin,
+            String paymentMethod,
+            boolean enforceActor,
+            CheckoutDetailsRequest details) {
         var locked = lockTypes(expectedTypeIds);
         var order = orders.findByIdForUpdate(orderId).orElseThrow(() ->
                 new PaymentException(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "Không tìm thấy đơn hàng."));
+        if (enforceActor) {
+            if (actorEmail == null || actorEmail.isBlank()) {
+                throw new PaymentException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Vui lòng đăng nhập.");
+            }
+            boolean isOwner = order.getUser().getEmail().equals(actorEmail)
+                    && order.getUser().getStatus() == UserStatus.ACTIVE;
+            if (!isAdmin && !isOwner) {
+                throw new PaymentException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Bạn không có quyền xác nhận thanh toán đơn hàng này.");
+            }
+        }
         if (order.getStatus() == OrderStatus.PAID && order.getPaymentStatus() == PaymentStatus.SUCCEEDED) {
             return new PaymentStatusResponse(orderId, order.getOrderCode(), order.getStatus(), order.getPaymentStatus(),
                     order.getTotalAmount(), "Đơn hàng đã được thanh toán trước đó.");
@@ -84,15 +139,87 @@ public class PaymentTransactionService {
             order.setStatus(OrderStatus.EXPIRED);
             order.setPaidAt(now);
             removeMarkerAfterCommit(orderId);
+            publishInventory(locked.values(), "HOLD_EXPIRED");
             return new PaymentStatusResponse(orderId, order.getOrderCode(), order.getStatus(), order.getPaymentStatus(),
                     order.getTotalAmount(), "Đơn đã hết hạn giữ chỗ hoặc suất diễn không còn khả dụng, chuyển sang chờ xử lý.");
         }
+        backfillUserPhoneIfEmpty(order.getUser(), details);
         order.setPaymentMethod(paymentMethod != null ? paymentMethod : "DEV_PAYMENT");
         order.setPaymentRef("PAY-" + System.currentTimeMillis() + "-" + order.getId());
         order.setPaidAt(now);
-        completeOrder(order, quantities, locked, "PAYMENT_CONFIRMED");
+        completeOrder(order, quantities, locked, "PAYMENT_SUCCEEDED", details);
         return new PaymentStatusResponse(orderId, order.getOrderCode(), order.getStatus(), order.getPaymentStatus(),
                 order.getTotalAmount(), "Thanh toán thành công, vé đã được phát hành.");
+    }
+
+    /**
+     * Đồng bộ luồng POST /api/orders/{id}/payment (C-04):
+     * Khóa vé theo đúng thứ tự, sinh vé đồng bộ trong cùng transaction, xóa marker Redis chuẩn ReservationStore,
+     * bắn OrderPaidEvent (sinh PDF + gửi Email) và phát InventoryChangedEvent.
+     */
+    @Transactional(rollbackFor = Exception.class, timeout = 15)
+    public PaymentResponse payOrder(Long orderId, List<Long> expectedTypeIds, String email, String paymentMethod) {
+        var locked = lockTypesForBooking(expectedTypeIds);
+        var order = orders.findByIdForUpdate(orderId).orElseThrow(BookingException::orderNotFound);
+        if (!order.getUser().getEmail().equals(email) || order.getUser().getStatus() != UserStatus.ACTIVE) {
+            throw BookingException.forbidden();
+        }
+        if (order.getStatus() != OrderStatus.HOLDING) {
+            throw BookingException.invalidOrderStatus(
+                    "Đơn hàng không ở trạng thái giữ chỗ (hiện tại: " + order.getStatus() + ")");
+        }
+        LocalDateTime now = LocalDateTime.now(bookingClock);
+        if (order.getHoldExpiresAt() == null || !order.getHoldExpiresAt().isAfter(now)) {
+            throw BookingException.holdExpired();
+        }
+
+        var quantities = validateLines(order, orderItems.findByOrderId(orderId), locked.keySet());
+        for (var entry : quantities.entrySet()) {
+            TicketType type = locked.get(entry.getKey());
+            if (type.getEvent().getStatus() != EventStatus.OPEN) {
+                throw BookingException.eventNotOpen();
+            }
+            if (type.getShowing().getStatus() != ShowingStatus.OPEN
+                    || type.getShowing().getStartTime() == null
+                    || !type.getShowing().getStartTime().isAfter(now)) {
+                throw BookingException.invalid("SHOWING_NOT_OPEN", "Suất diễn không còn mở bán.");
+            }
+            if (type.getStatus() == TicketTypeStatus.CLOSED) {
+                throw BookingException.invalid("TICKET_TYPE_CLOSED", "Hạng vé đã ngừng bán.");
+            }
+            if (type.getStatus() == TicketTypeStatus.SOLD_OUT) {
+                throw BookingException.soldOut();
+            }
+            long heldByOthers = Math.max(0L, orderItems.heldQuantity(type.getId(), now) - entry.getValue());
+            int sold = type.getSoldQuantity() == null ? 0 : type.getSoldQuantity();
+            long afterSale = (long) sold + entry.getValue();
+            if (afterSale + heldByOthers > type.getTotalQuantity()) {
+                throw BookingException.soldOut();
+            }
+        }
+
+        order.setPaidAt(now);
+        order.setPaymentMethod(paymentMethod);
+        order.setPaymentRef("PAY-" + order.getOrderCode());
+        List<Ticket> issued = completeOrderAndReturnTickets(order, quantities, locked, "PAYMENT_SUCCEEDED");
+
+        List<PaymentResponse.TicketSummary> summaries = issued.stream()
+                .map(t -> PaymentResponse.TicketSummary.builder()
+                        .code(t.getTicketCode())
+                        .qrContent(t.getQrPayload() + "." + t.getQrSignature())
+                        .status(t.getStatus().name())
+                        .build())
+                .toList();
+
+        return PaymentResponse.builder()
+                .orderId(orderId)
+                .orderCode(order.getOrderCode())
+                .status(OrderStatus.PAID.name())
+                .totalAmount(order.getTotalAmount())
+                .transactionId(order.getPaymentRef())
+                .paidAt(now)
+                .tickets(summaries)
+                .build();
     }
 
     private Map<Long, TicketType> lockTypes(List<Long> ids) {
@@ -100,6 +227,14 @@ public class PaymentTransactionService {
         for (Long id : ids.stream().distinct().sorted().toList()) {
             locked.put(id, ticketTypes.findByIdForUpdate(id).orElseThrow(() ->
                     new PaymentException(HttpStatus.NOT_FOUND, "TICKET_TYPE_NOT_FOUND", "Không tìm thấy loại vé.")));
+        }
+        return locked;
+    }
+
+    private Map<Long, TicketType> lockTypesForBooking(List<Long> ids) {
+        Map<Long, TicketType> locked = new TreeMap<>();
+        for (Long id : ids.stream().distinct().sorted().toList()) {
+            locked.put(id, ticketTypes.findByIdForUpdate(id).orElseThrow(BookingException::ticketTypeNotFound));
         }
         return locked;
     }
@@ -123,7 +258,18 @@ public class PaymentTransactionService {
     }
 
     private void completeOrder(Order order, SortedMap<Long, Long> quantities,
-                               Map<Long, TicketType> locked, String reason) {
+                               Map<Long, TicketType> locked, String reason, CheckoutDetailsRequest details) {
+        completeOrderAndReturnTickets(order, quantities, locked, reason, details);
+    }
+
+    private List<Ticket> completeOrderAndReturnTickets(Order order, SortedMap<Long, Long> quantities,
+                                                       Map<Long, TicketType> locked, String reason) {
+        return completeOrderAndReturnTickets(order, quantities, locked, reason, null);
+    }
+
+    private List<Ticket> completeOrderAndReturnTickets(Order order, SortedMap<Long, Long> quantities,
+                                                       Map<Long, TicketType> locked, String reason,
+                                                       CheckoutDetailsRequest details) {
         for (var entry : quantities.entrySet()) {
             TicketType type = locked.get(entry.getKey());
             int sold = Math.toIntExact(type.getSoldQuantity() + entry.getValue());
@@ -133,13 +279,33 @@ public class PaymentTransactionService {
         order.setStatus(OrderStatus.PAID);
         order.setPaymentStatus(PaymentStatus.SUCCEEDED);
         // REQUIRED joins this transaction: QR/signing/insert failures roll back order and stock too.
-        List<Ticket> issued = ticketsService.generateTickets(order.getId());
+        boolean hasCustomHolders = details != null
+                && ((details.holderNames() != null && details.holderNames().stream().anyMatch(s -> s != null && !s.isBlank()))
+                || (details.buyerName() != null && !details.buyerName().isBlank()));
+        List<Ticket> issued = hasCustomHolders
+                ? ticketsService.generateTickets(order.getId(), details.holderNames(), details.buyerName())
+                : ticketsService.generateTickets(order.getId());
         long expected = quantities.values().stream().mapToLong(Long::longValue).sum();
         if (issued.size() != expected) throw new IllegalStateException("Incomplete ticket issuance");
         tickets.flush();
         removeMarkerAfterCommit(order.getId());
-        events.publishEvent(new OrderPaidEvent(order.getId()));
+        String customEmail = details != null && details.buyerEmail() != null && details.buyerEmail().trim().contains("@")
+                ? details.buyerEmail().trim()
+                : null;
+        String customName = details != null && details.buyerName() != null && !details.buyerName().isBlank()
+                ? details.buyerName().trim()
+                : null;
+        events.publishEvent(new OrderPaidEvent(order.getId(), customEmail, customName));
         publishInventory(locked.values(), reason);
+        return issued;
+    }
+
+    private void backfillUserPhoneIfEmpty(User user, CheckoutDetailsRequest details) {
+        if (user == null || details == null || details.buyerPhone() == null) return;
+        String phone = details.buyerPhone().trim();
+        if (!phone.isBlank() && phone.length() <= 20 && (user.getPhone() == null || user.getPhone().isBlank())) {
+            user.setPhone(phone);
+        }
     }
 
     private void publishInventory(Collection<TicketType> types, String reason) {

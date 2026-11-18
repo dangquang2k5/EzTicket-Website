@@ -1,5 +1,6 @@
 package huce.fit.ezticket_backend.service.payment;
 
+import huce.fit.ezticket_backend.dto.payment.CheckoutDetailsRequest;
 import huce.fit.ezticket_backend.dto.payment.PaymentStatusResponse;
 import huce.fit.ezticket_backend.exception.PaymentException;
 import huce.fit.ezticket_backend.repository.OrderItemRepository;
@@ -17,10 +18,14 @@ public class FreeOrderService {
     private final PaymentTransactionService transactions;
 
     public PaymentStatusResponse confirm(Long orderId, String email) {
+        return confirm(orderId, email, null);
+    }
+
+    public PaymentStatusResponse confirm(Long orderId, String email, CheckoutDetailsRequest details) {
         var ids = items.findTicketTypeIdsByOrderId(orderId);
         if (ids.isEmpty()) {
             throw new PaymentException(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "Không tìm thấy đơn hàng.");
         }
-        return locks.withLocks(ids, () -> transactions.confirmFree(orderId, ids, email));
+        return locks.withLocks(ids, () -> transactions.confirmFree(orderId, ids, email, details));
     }
 }
