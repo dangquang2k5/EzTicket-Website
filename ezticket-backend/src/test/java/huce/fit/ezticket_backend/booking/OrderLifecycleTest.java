@@ -33,7 +33,7 @@ class OrderLifecycleTest extends IntegrationTestSupport {
     }
 
     private ResponseEntity<String> hold(String token, Long ticketTypeId, int quantity) {
-        return postJson("/api/v1/bookings/hold", holdBody(ticketTypeId, quantity), token);
+        return postJson("/api/bookings/hold", holdBody(ticketTypeId, quantity), token);
     }
 
     @Test
@@ -51,7 +51,7 @@ class OrderLifecycleTest extends IntegrationTestSupport {
         assertEquals(0L, availableQuantity(type.getId()), "Ve cuoi cung da bi giu");
 
         ResponseEntity<String> cancel = postJson(
-                "/api/v1/orders/" + orderId + "/cancel",
+                "/api/orders/" + orderId + "/cancel",
                 Map.of("reason", "Doi y"), tokenFor(first.getEmail()));
         assertEquals(200, cancel.getStatusCode().value());
         assertEquals("CANCELLED",
@@ -80,9 +80,9 @@ class OrderLifecycleTest extends IntegrationTestSupport {
 
         // Mo phong dong ho troi qua han giu cho (BR-02).
         jdbc.update("UPDATE orders SET hold_expires_at = ? WHERE id = ?",
-                LocalDateTime.now().minusMinutes(1), orderId);
+                LocalDateTime.now(bookingClock).minusMinutes(1), orderId);
 
-        int expired = orderExpiryService.expireOverdue(LocalDateTime.now());
+        int expired = orderExpiryService.expireOverdue(LocalDateTime.now(bookingClock));
         assertEquals(1, expired, "Job phai het han dung 1 don");
 
         String status = jdbc.queryForObject(
@@ -108,9 +108,9 @@ class OrderLifecycleTest extends IntegrationTestSupport {
         long orderId = readBody(hold).get("data").get("orderId").asLong();
 
         jdbc.update("UPDATE orders SET hold_expires_at = ? WHERE id = ?",
-                LocalDateTime.now().minusSeconds(1), orderId);
+                LocalDateTime.now(bookingClock).minusSeconds(1), orderId);
 
-        ResponseEntity<String> pay = postJson("/api/v1/orders/" + orderId + "/payment",
+        ResponseEntity<String> pay = postJson("/api/orders/" + orderId + "/payment",
                 Map.of("paymentMethod", "VN_PAY_SANDBOX"), token);
 
         assertEquals(400, pay.getStatusCode().value());
@@ -118,9 +118,11 @@ class OrderLifecycleTest extends IntegrationTestSupport {
         assertEquals(0L, soldQuantity(type.getId()), "Don het han khong duoc tru kho");
 
         // Giu cho chi duoc giai phong boi job het han (BR-02), khong phai boi request thanh toan.
-        assertEquals(1L, availableQuantity(type.getId()),
-                "Request thanh toan khong tu hoan kho; job het han moi hoan");
-        orderExpiryService.expireOverdue(LocalDateTime.now());
+        // Don qua han hold_expires_at <= now khong con chiem kho kha dung trong PostgreSQL,
+        // nhung trang thai van la HOLDING cho den khi job OrderExpiryService quet sang EXPIRED.
+        assertEquals("HOLDING", jdbc.queryForObject("SELECT status FROM orders WHERE id = ?", String.class, orderId));
+        orderExpiryService.expireOverdue(LocalDateTime.now(bookingClock));
+        assertEquals("EXPIRED", jdbc.queryForObject("SELECT status FROM orders WHERE id = ?", String.class, orderId));
         assertEquals(2L, availableQuantity(type.getId()),
                 "Sau khi job quet, ca ve dang giu phai duoc tra lai");
     }
@@ -136,12 +138,12 @@ class OrderLifecycleTest extends IntegrationTestSupport {
         ResponseEntity<String> hold = hold(token, type.getId(), 1);
         long orderId = readBody(hold).get("data").get("orderId").asLong();
 
-        ResponseEntity<String> pay = postJson("/api/v1/orders/" + orderId + "/payment",
+        ResponseEntity<String> pay = postJson("/api/orders/" + orderId + "/payment",
                 Map.of("paymentMethod", "VN_PAY_SANDBOX"), token);
         assertEquals(200, pay.getStatusCode().value());
 
         ResponseEntity<String> cancel = postJson(
-                "/api/v1/orders/" + orderId + "/cancel", Map.of("reason", "thu huy"), token);
+                "/api/orders/" + orderId + "/cancel", Map.of("reason", "thu huy"), token);
 
         assertEquals(400, cancel.getStatusCode().value());
         assertEquals("INVALID_ORDER_STATUS", errorCode(cancel));
@@ -162,12 +164,12 @@ class OrderLifecycleTest extends IntegrationTestSupport {
         ResponseEntity<String> hold = hold(tokenFor(owner.getEmail()), type.getId(), 1);
         long orderId = readBody(hold).get("data").get("orderId").asLong();
 
-        ResponseEntity<String> detail = getForString("/api/v1/orders/" + orderId,
+        ResponseEntity<String> detail = getForString("/api/orders/" + orderId,
                 tokenFor(stranger.getEmail()));
         assertEquals(403, detail.getStatusCode().value());
         assertEquals("FORBIDDEN", errorCode(detail));
 
-        ResponseEntity<String> cancel = postJson("/api/v1/orders/" + orderId + "/cancel",
+        ResponseEntity<String> cancel = postJson("/api/orders/" + orderId + "/cancel",
                 Map.of("reason", "khong phai cua toi"), tokenFor(stranger.getEmail()));
         assertEquals(403, cancel.getStatusCode().value());
 
@@ -188,7 +190,7 @@ class OrderLifecycleTest extends IntegrationTestSupport {
         ResponseEntity<String> hold = hold(tokenFor(owner.getEmail()), type.getId(), 1);
         long orderId = readBody(hold).get("data").get("orderId").asLong();
 
-        ResponseEntity<String> detail = getForString("/api/v1/orders/" + orderId,
+        ResponseEntity<String> detail = getForString("/api/orders/" + orderId,
                 adminTokenFor(admin.getEmail()));
         assertEquals(200, detail.getStatusCode().value());
         assertEquals(orderId, readBody(detail).get("data").get("id").asLong());

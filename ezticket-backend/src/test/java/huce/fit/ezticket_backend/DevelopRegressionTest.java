@@ -36,7 +36,7 @@ class DevelopRegressionTest extends DatabaseTestSupport {
     @Test
     void refreshTokensCannotActAsAccessTokensAndLockedUsersCannotRefresh() {
         String refresh = jwt.generateRefreshToken(buyer.getEmail());
-        assertThat(get("/api/v1/tickets/my", refresh).getStatusCode().value()).isEqualTo(401);
+        assertThat(get("/api/tickets/my", refresh).getStatusCode().value()).isEqualTo(401);
         HttpHeaders headers = new HttpHeaders();
         headers.add(HttpHeaders.COOKIE, "refreshToken=" + token);
         assertThat(rest.postForEntity("/api/auth/refresh", new HttpEntity<>(headers), String.class).getStatusCode().value()).isEqualTo(401);
@@ -62,10 +62,10 @@ class DevelopRegressionTest extends DatabaseTestSupport {
     void ticketListingAcceptsMissingDateAndMailDataIsLoadedOutsideTransaction() {
         Order order = paidOrder();
         List<Ticket> generated = ticketService.generateTickets(order.getId());
-        var response = get("/api/v1/tickets/my", token);
+        var response = get("/api/tickets/my", token);
         assertThat(response.getStatusCode().value()).isEqualTo(200);
         assertThat(response.getBody().path("data").path("content")).hasSize(1);
-        assertThat(get("/api/v1/tickets/my?upcoming=true", token).getStatusCode().value()).isEqualTo(200);
+        assertThat(get("/api/tickets/my?upcoming=true", token).getStatusCode().value()).isEqualTo(200);
         Order loaded = orders.findForMail(order.getId()).orElseThrow();
         assertThat(loaded.getUser().getEmail()).isEqualTo(buyer.getEmail());
         assertThat(loaded.getOrderItems().getFirst().getTicketType().getName()).isEqualTo("VIP");

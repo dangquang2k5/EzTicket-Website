@@ -14,6 +14,7 @@ import huce.fit.ezticket_backend.entity.enums.UserStatus;
 import huce.fit.ezticket_backend.repository.CategoryRepository;
 import huce.fit.ezticket_backend.repository.EventRepository;
 import huce.fit.ezticket_backend.repository.EventShowingRepository;
+import huce.fit.ezticket_backend.repository.OrderItemRepository;
 import huce.fit.ezticket_backend.repository.TicketTypeRepository;
 import huce.fit.ezticket_backend.repository.UserRepository;
 import huce.fit.ezticket_backend.security.JwtUtils;
@@ -41,6 +42,7 @@ import redis.embedded.RedisServer;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.ServerSocket;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -140,7 +142,13 @@ public abstract class IntegrationTestSupport {
     protected TicketTypeRepository ticketTypeRepository;
 
     @Autowired
+    protected OrderItemRepository orderItemRepository;
+
+    @Autowired
     protected CategoryRepository categoryRepository;
+
+    @Autowired
+    protected Clock bookingClock;
 
     @Autowired
     protected JdbcTemplate jdbc;
@@ -178,8 +186,8 @@ public abstract class IntegrationTestSupport {
     private void truncateWithRetry(int attempts) {
         for (int i = 1; ; i++) {
             try {
-                jdbc.execute("TRUNCATE TABLE tickets, order_items, orders, ticket_types, events, "
-                        + "categories, users RESTART IDENTITY CASCADE");
+                jdbc.execute("TRUNCATE TABLE tickets, order_items, orders, ticket_types, event_showings, "
+                        + "events, organizers, categories, users RESTART IDENTITY CASCADE");
                 return;
             } catch (DataAccessException e) {
                 if (i >= attempts) {
@@ -226,6 +234,7 @@ public abstract class IntegrationTestSupport {
                 .slug("danh-muc-" + slug)
                 .description("Danh muc cho " + slug)
                 .build());
+        LocalDateTime now = LocalDateTime.now(bookingClock);
         return eventRepository.save(Event.builder()
                 .category(category)
                 .title("Su kien " + slug)
@@ -234,8 +243,8 @@ public abstract class IntegrationTestSupport {
                 .bannerUrl(null)
                 .venue("Nha hat Lon Ha Noi")
                 .city("Ha Noi")
-                .startTime(LocalDateTime.now().plusDays(10))
-                .endTime(LocalDateTime.now().plusDays(10).plusHours(3))
+                .startTime(now.plusDays(10))
+                .endTime(now.plusDays(10).plusHours(3))
                 .status(EventStatus.OPEN)
                 .build());
     }
@@ -246,7 +255,7 @@ public abstract class IntegrationTestSupport {
                 .orElseGet(() -> {
                     LocalDateTime start = event.getStartTime() != null
                             ? event.getStartTime()
-                            : LocalDateTime.now().plusHours(1);
+                            : LocalDateTime.now(bookingClock).plusHours(1);
                     LocalDateTime end = event.getEndTime() != null
                             ? event.getEndTime()
                             : start.plusHours(2);
@@ -315,13 +324,13 @@ public abstract class IntegrationTestSupport {
         return code == null ? null : code.asText();
     }
 
-    /** So ve con lai theo cong thuc cua BookingService: total - sold - dang giu. */
+    /** So ve con lai theo cong thuc cua BookingService: total - sold - dang giu (trong PostgreSQL). */
     protected long availableQuantity(Long ticketTypeId) {
         Long total = jdbc.queryForObject(
                 "SELECT total_quantity FROM ticket_types WHERE id = ?", Long.class, ticketTypeId);
         Long sold = jdbc.queryForObject(
                 "SELECT sold_quantity FROM ticket_types WHERE id = ?", Long.class, ticketTypeId);
-        long held = redissonClient.getAtomicLong("holding:ticket_type:" + ticketTypeId + ":qty").get();
+        long held = orderItemRepository.heldQuantity(ticketTypeId, LocalDateTime.now(bookingClock));
         return total - sold - held;
     }
 

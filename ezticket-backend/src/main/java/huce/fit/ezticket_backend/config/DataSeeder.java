@@ -13,31 +13,27 @@ import huce.fit.ezticket_backend.repository.CategoryRepository;
 import huce.fit.ezticket_backend.repository.EventRepository;
 import huce.fit.ezticket_backend.repository.TicketTypeRepository;
 import huce.fit.ezticket_backend.repository.UserRepository;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
-
-import java.math.BigDecimal;
-import java.time.LocalDateTime;
-import java.time.Clock;
-import java.util.List;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * SCRUM-20: Nap du lieu mau khi ung dung khoi dong.
- *
- * <p>Pham vi: tai khoan Admin, danh muc, su kien + hang ve.
- * Idempotent: chay lai khong chen trung (kiem tra existsBy... truoc khi save).
- * Loi seed khong lam sap app (log roi tiep tuc), tru Admin thi log ERROR.
- *
- * <p>BR lien quan: BR-19 (su kien OPEN co hang ve, endTime &gt; startTime),
- * BR-20 (ten hang ve duy nhat trong event, totalQuantity &gt; 0),
- * BR-21 (ten danh muc duy nhat).
- * Phuong an C-01: status su kien dung bo DD (OPEN...), khong dung ON_SALE.
+ * Co lap transaction tung muc bang TransactionTemplate (M-09) de loi constraint o 1 ban ghi
+ * khong danh dau rollback-only cho toan bo qua trinh seed.
  */
 @Component
 @ConditionalOnProperty(name = "app.seed.enabled", havingValue = "true", matchIfMissing = true)
@@ -51,6 +47,7 @@ public class DataSeeder implements CommandLineRunner {
     private final TicketTypeRepository ticketTypeRepository;
     private final PasswordEncoder passwordEncoder;
     private final Clock bookingClock;
+    private final TransactionTemplate txTemplate;
 
     private final boolean enabled;
     private final String adminEmail;
@@ -64,6 +61,23 @@ public class DataSeeder implements CommandLineRunner {
             TicketTypeRepository ticketTypeRepository,
             PasswordEncoder passwordEncoder,
             Clock bookingClock,
+            boolean enabled,
+            String adminEmail,
+            String adminPassword,
+            String adminName) {
+        this(userRepository, categoryRepository, eventRepository, ticketTypeRepository,
+                passwordEncoder, bookingClock, null, enabled, adminEmail, adminPassword, adminName);
+    }
+
+    @Autowired
+    public DataSeeder(
+            UserRepository userRepository,
+            CategoryRepository categoryRepository,
+            EventRepository eventRepository,
+            TicketTypeRepository ticketTypeRepository,
+            PasswordEncoder passwordEncoder,
+            Clock bookingClock,
+            PlatformTransactionManager transactionManager,
             @Value("${app.seed.enabled:true}") boolean enabled,
             @Value("${app.seed.admin-email:}") String adminEmail,
             @Value("${app.seed.admin-password:}") String adminPassword,
@@ -74,6 +88,13 @@ public class DataSeeder implements CommandLineRunner {
         this.ticketTypeRepository = ticketTypeRepository;
         this.passwordEncoder = passwordEncoder;
         this.bookingClock = bookingClock;
+        if (transactionManager != null) {
+            TransactionTemplate tpl = new TransactionTemplate(transactionManager);
+            tpl.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            this.txTemplate = tpl;
+        } else {
+            this.txTemplate = null;
+        }
         this.enabled = enabled;
         this.adminEmail = adminEmail == null ? "" : adminEmail.trim();
         this.adminPassword = adminPassword == null ? "" : adminPassword;
@@ -81,7 +102,6 @@ public class DataSeeder implements CommandLineRunner {
     }
 
     @Override
-    @Transactional
     public void run(String... args) {
         if (!enabled) {
             log.info("DataSeeder: bo qua nap du lieu mau (app.seed.enabled=false)");
@@ -110,14 +130,14 @@ public class DataSeeder implements CommandLineRunner {
             return null;
         }
         try {
-            return userRepository.findByEmail(adminEmail)
+            return inIsolatedTx(() -> userRepository.findByEmail(adminEmail)
                     .orElseGet(() -> userRepository.save(User.builder()
                             .fullName(adminName)
                             .email(adminEmail)
                             .passwordHash(passwordEncoder.encode(adminPassword))
                             .role(UserRole.ADMIN)
                             .status(UserStatus.ACTIVE)
-                            .build()));
+                            .build())));
         } catch (Exception e) {
             log.error("DataSeeder: loi khi tao Admin seed: {}", e.getMessage(), e);
             return null;
@@ -126,22 +146,24 @@ public class DataSeeder implements CommandLineRunner {
 
     void seedCategories() {
         List<Category> defaults = List.of(
-                Category.builder().name("Am nhac").slug("am-nhac")
-                        .description("Cac su kien am nhac, liveshow, hoa nhac").build(),
-                Category.builder().name("The thao").slug("the-thao")
-                        .description("Giai dau, tran bong da, su kien the thao").build(),
-                Category.builder().name("Hoi thao & Workshop").slug("hoi-thao-workshop")
-                        .description("Hoi thao, workshop, khoa hoc ky nang").build());
+                Category.builder().name("Âm nhạc").slug("am-nhac")
+                        .description("Các sự kiện âm nhạc, liveshow, hòa nhạc").build(),
+                Category.builder().name("Thể thao").slug("the-thao")
+                        .description("Giải đấu, trận bóng đá, sự kiện thể thao").build(),
+                Category.builder().name("Hội thảo & Workshop").slug("hoi-thao-workshop")
+                        .description("Hội thảo, workshop, khóa học kỹ năng").build());
         for (Category category : defaults) {
             try {
-                if (categoryRepository.existsBySlug(category.getSlug())) {
-                    log.info("DataSeeder: category '{}' da ton tai, bo qua", category.getSlug());
-                    continue;
-                }
-                categoryRepository.save(category);
-                log.info("DataSeeder: da tao category '{}'", category.getSlug());
+                inIsolatedTx(() -> {
+                    if (categoryRepository.existsBySlug(category.getSlug())) {
+                        log.info("DataSeeder: category '{}' da ton tai, bo qua", category.getSlug());
+                        return null;
+                    }
+                    categoryRepository.save(category);
+                    log.info("DataSeeder: da tao category '{}'", category.getSlug());
+                    return null;
+                });
             } catch (Exception e) {
-                // Loi 1 category khong chan cac category khac (AC-7).
                 log.error("DataSeeder: loi khi tao category '{}': {}",
                         category.getSlug(), e.getMessage(), e);
             }
@@ -151,41 +173,43 @@ public class DataSeeder implements CommandLineRunner {
     void seedEvents(User admin) {
         LocalDateTime now = LocalDateTime.now(bookingClock);
         List<EventSeed> defaults = List.of(
-                new EventSeed("am-nhac", "Le hoi Am nhac Mua He",
+                new EventSeed("am-nhac", "Lễ hội Âm nhạc Mùa Hè",
                         "le-hoi-am-nhac-mua-he",
-                        "Le hoi am nhac mua he voi su tham gia cua nhieu nghe si noi tieng trong va ngoai nuoc.",
-                        "https://cdn.ezticket.vn/banners/le-hoi-mua-he.jpg",
-                        "San van dong My Dinh", "Ha Noi", now.plusDays(30), 8,
+                        "Lễ hội âm nhạc mùa hè với sự tham gia của nhiều nghệ sĩ nổi tiếng trong và ngoài nước.",
+                        "https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?auto=format&fit=crop&w=1200&q=80",
+                        "Sân vận động Mỹ Đình", "Hà Nội", now.plusDays(30), 8,
                         new BigDecimal("1500000"), new BigDecimal("500000"), 500, 2000),
-                new EventSeed("the-thao", "Giai Bong da Sinh vien Toan quoc",
+                new EventSeed("the-thao", "Giải Bóng đá Sinh viên Toàn quốc",
                         "giai-bong-da-sinh-vien-toan-quoc",
-                        "Giai bong da sinh vien toan quoc: vong chung ket giua 8 doi manh nhat ca nuoc.",
-                        "https://cdn.ezticket.vn/banners/bong-da-sinh-vien.jpg",
-                        "San Thong Nhat", "TP. Ho Chi Minh", now.plusDays(45), 4,
+                        "Giải bóng đá sinh viên toàn quốc: vòng chung kết giữa 8 đội mạnh nhất cả nước.",
+                        "https://images.unsplash.com/photo-1518604666860-9ed391f76460?auto=format&fit=crop&w=1200&q=80",
+                        "Sân Thống Nhất", "TP. Hồ Chí Minh", now.plusDays(45), 4,
                         new BigDecimal("300000"), new BigDecimal("100000"), 1000, 5000),
-                new EventSeed("hoi-thao-workshop", "Hoi thao Cong nghe & Doi moi Sang tao",
+                new EventSeed("hoi-thao-workshop", "Hội thảo Công nghệ & Đổi mới Sáng tạo",
                         "hoi-thao-cong-nghe-doi-moi-sang-tao",
-                        "Hoi thao cong nghe quy tu cac dien gia dau nganh ve AI, chuyen doi so va khoi nghiep.",
-                        "https://cdn.ezticket.vn/banners/cong-nghe-sang-tao.jpg",
-                        "Trung tam Hoi nghi Quoc gia", "Ha Noi", now.plusDays(60), 9,
+                        "Hội thảo công nghệ quy tụ các diễn giả đầu ngành về AI, chuyển đổi số và khởi nghiệp.",
+                        "https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=1200&q=80",
+                        "Trung tâm Hội nghị Quốc gia", "Hà Nội", now.plusDays(60), 9,
                         new BigDecimal("800000"), new BigDecimal("200000"), 300, 1000),
-                new EventSeed("am-nhac", "Dem nhac Acoustic Ben Ho",
+                new EventSeed("am-nhac", "Đêm nhạc Acoustic Bên Hồ",
                         "dem-nhac-acoustic-ben-ho",
-                        "Dem nhac acoustic lang man ben ho voi guitar, piano va giong ca tre day cam xuc.",
-                        "https://cdn.ezticket.vn/banners/acoustic-ben-ho.jpg",
-                        "Nha hat Lon Ha Noi", "Ha Noi", now.plusDays(35), 3,
+                        "Đêm nhạc acoustic lãng mạn bên hồ với guitar, piano và giọng ca trẻ đầy cảm xúc.",
+                        "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=1200&q=80",
+                        "Nhà hát Lớn Hà Nội", "Hà Nội", now.plusDays(35), 3,
                         new BigDecimal("600000"), new BigDecimal("250000"), 200, 800),
-                new EventSeed("hoi-thao-workshop", "Workshop Khoi nghiep & Marketing So",
+                new EventSeed("hoi-thao-workshop", "Workshop Khởi nghiệp & Marketing Số",
                         "workshop-khoi-nghiep-marketing-so",
-                        "Workshop thuc chien ve khoi nghiep, marketing so va ban hang da kenh cho nguoi moi.",
-                        "https://cdn.ezticket.vn/banners/khoi-nghiep-marketing.jpg",
-                        "SECC Saigon Exhibition", "TP. Ho Chi Minh", now.plusDays(50), 6,
+                        "Workshop thực chiến về khởi nghiệp, marketing số và bán hàng đa kênh cho người mới.",
+                        "https://images.unsplash.com/photo-1552664730-d307ca884978?auto=format&fit=crop&w=1200&q=80",
+                        "SECC Saigon Exhibition", "TP. Hồ Chí Minh", now.plusDays(50), 6,
                         new BigDecimal("500000"), new BigDecimal("150000"), 250, 700));
         for (EventSeed seed : defaults) {
             try {
-                seedEvent(admin, seed);
+                inIsolatedTx(() -> {
+                    seedEvent(admin, seed);
+                    return null;
+                });
             } catch (Exception e) {
-                // Loi 1 event khong chan cac event khac (AC-7).
                 log.error("DataSeeder: loi khi tao event '{}': {}", seed.slug, e.getMessage(), e);
             }
         }
@@ -218,7 +242,6 @@ public class DataSeeder implements CommandLineRunner {
         event.getShowings().add(EventShowing.builder().event(event)
                 .startTime(seed.startTime).endTime(endTime).build());
         event = eventRepository.save(event);
-        // Moi event du 2 hang ve VIP va Standard (AC-5). VIP > Standard (BR-20: price >= 0).
         seedTicketType(event, "VIP", seed.vipPrice, seed.vipQuantity, 2);
         seedTicketType(event, "Standard", seed.standardPrice, seed.standardQuantity, 4);
         log.info("DataSeeder: da tao event '{}' kem 2 hang ve", seed.slug);
@@ -239,6 +262,13 @@ public class DataSeeder implements CommandLineRunner {
                 .maxPerOrder(maxPerOrder)
                 .status(TicketTypeStatus.OPEN)
                 .build());
+    }
+
+    private <T> T inIsolatedTx(Supplier<T> work) {
+        if (txTemplate == null) {
+            return work.get();
+        }
+        return txTemplate.execute(status -> work.get());
     }
 
     private record EventSeed(

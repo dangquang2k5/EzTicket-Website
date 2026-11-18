@@ -52,21 +52,20 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
-                        // Các endpoint auth yêu cầu đăng nhập (profile, đổi mật khẩu, thông tin user)
-                        .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
-                        .requestMatchers(HttpMethod.PUT, "/api/auth/profile", "/api/auth/change-password").authenticated()
-                        // Các endpoint auth công khai (đăng ký, đăng nhập, refresh token)
+                        // Các endpoint hồ sơ yêu cầu đăng nhập (profile, đổi mật khẩu, thông tin user)
+                        .requestMatchers(HttpMethod.GET, "/api/users/me", "/api/auth/me").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/users/profile", "/api/users/change-password",
+                                "/api/auth/profile", "/api/auth/change-password").authenticated()
+                        // Các endpoint auth công khai (đăng ký, đăng nhập, refresh token, đăng xuất, quên mật khẩu)
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/ws-ezticket", "/ws-ezticket/**").permitAll()
-                        .requestMatchers("/api/payments/**", "/api/v1/payments/**").permitAll()
+                        .requestMatchers("/api/payments/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/events/**", "/api/categories/**").permitAll()
                         // Tiêu chuẩn 4: Guards ngăn tài khoản thường truy cập endpoint quản trị viên
-                        .requestMatchers("/api/admin/**", "/api/v1/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         // <!-- SCRUM-29: [GĐ2] soát vé chỉ trên Web Admin (C-06) -->
-                        .requestMatchers(
-                                "/api/tickets/verify", "/api/tickets/*/check-in",
-                                "/api/v1/tickets/verify", "/api/v1/tickets/*/check-in").hasRole("ADMIN")
-                        .requestMatchers("/api/tickets/**", "/api/v1/tickets/**").authenticated()
+                        .requestMatchers("/api/tickets/verify", "/api/tickets/*/check-in").hasRole("ADMIN")
+                        .requestMatchers("/api/tickets/**").authenticated()
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
@@ -78,9 +77,12 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource(
             @Value("${app.cors.allowed-origins:http://localhost:3000}") List<String> origins) {
         CorsConfiguration cors = new CorsConfiguration();
-        cors.setAllowedOriginPatterns(List.of("*"));
+        List<String> sanitizedOrigins = origins == null
+                ? List.of("http://localhost:3000")
+                : origins.stream().map(String::trim).filter(s -> !s.isEmpty()).toList();
+        cors.setAllowedOrigins(sanitizedOrigins.isEmpty() ? List.of("http://localhost:3000") : sanitizedOrigins);
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-Requested-With"));
         cors.setAllowCredentials(true);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", cors);

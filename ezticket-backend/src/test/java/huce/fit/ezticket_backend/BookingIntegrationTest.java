@@ -35,7 +35,7 @@ class BookingIntegrationTest extends DatabaseTestSupport {
         return Map.of("items", List.of(Map.of("ticketTypeId", id, "quantity", quantity)));
     }
     private ResponseEntity<JsonNode> hold(Long id, int quantity) {
-        return post("/api/v1/bookings/hold", request(id, quantity), token);
+        return post("/api/bookings/hold", request(id, quantity), token);
     }
     private Long orderId(ResponseEntity<JsonNode> response) {
         assertThat(response.getStatusCode().value()).isEqualTo(201);
@@ -92,7 +92,7 @@ class BookingIntegrationTest extends DatabaseTestSupport {
             var foreignLock = other.getLock(TicketInventoryLock.key(second.getId()));
             foreignLock.lock(600, TimeUnit.SECONDS);
             long start = System.nanoTime();
-            var result = post("/api/v1/bookings/hold", new HoldTicketRequest(List.of(
+            var result = post("/api/bookings/hold", new HoldTicketRequest(List.of(
                     new HoldTicketRequest.Item(second.getId(), 1), new HoldTicketRequest.Item(first.getId(), 1))), token);
             assertThat(result.getStatusCode().value()).isEqualTo(409);
             assertThat(result.getBody().path("errorCode").asText()).isEqualTo("TICKET_BUSY");
@@ -129,7 +129,7 @@ class BookingIntegrationTest extends DatabaseTestSupport {
         types.save(first);
         TicketType second = ticketType("Standard", 1);
         Long existing = orderId(hold(second.getId(), 1));
-        var result = post("/api/v1/bookings/hold", new HoldTicketRequest(List.of(
+        var result = post("/api/bookings/hold", new HoldTicketRequest(List.of(
                 new HoldTicketRequest.Item(first.getId(), 1), new HoldTicketRequest.Item(second.getId(), 1))), token);
         assertThat(result.getStatusCode().value()).isEqualTo(409);
         assertThat(result.getBody().path("errorCode").asText()).isEqualTo("TICKET_SOLD_OUT");
@@ -143,7 +143,7 @@ class BookingIntegrationTest extends DatabaseTestSupport {
     void successfulMultiTierOrderSnapshotsEveryLine() {
         TicketType first = ticketType("VIP", 5);
         TicketType second = ticketType("Standard", 5);
-        var response = post("/api/v1/bookings/hold", new HoldTicketRequest(List.of(
+        var response = post("/api/bookings/hold", new HoldTicketRequest(List.of(
                 new HoldTicketRequest.Item(first.getId(), 2), new HoldTicketRequest.Item(second.getId(), 3))), token);
         Long id = orderId(response);
         Order order = orders.findForMail(id).orElseThrow();
@@ -207,7 +207,7 @@ class BookingIntegrationTest extends DatabaseTestSupport {
         second.setShowing(showings.save(huce.fit.ezticket_backend.entity.EventShowing.builder().event(otherEvent)
                 .startTime(otherEvent.getStartTime()).endTime(otherEvent.getEndTime()).build()));
         types.save(second);
-        var response = post("/api/v1/bookings/hold", new HoldTicketRequest(List.of(
+        var response = post("/api/bookings/hold", new HoldTicketRequest(List.of(
                 new HoldTicketRequest.Item(first.getId(), 1), new HoldTicketRequest.Item(second.getId(), 1))), token);
         assertThat(response.getStatusCode().value()).isEqualTo(400);
         assertThat(response.getBody().path("errorCode").asText()).isEqualTo("MIXED_EVENTS");
@@ -247,13 +247,13 @@ class BookingIntegrationTest extends DatabaseTestSupport {
     @Test
     void invalidRequestsAndMissingAuthenticationDoNotCreateHolds() {
         TicketType type = ticketType("VIP", 10);
-        assertThat(post("/api/v1/bookings/hold", request(type.getId(), 1), null).getStatusCode().value()).isEqualTo(401);
+        assertThat(post("/api/bookings/hold", request(type.getId(), 1), null).getStatusCode().value()).isEqualTo(401);
         assertThat(hold(type.getId(), 0).getStatusCode().value()).isEqualTo(400);
         assertThat(hold(type.getId(), -1).getStatusCode().value()).isEqualTo(400);
         assertThat(hold(type.getId(), 5).getStatusCode().value()).isEqualTo(400);
         assertThat(hold(999999L, 1).getStatusCode().value()).isEqualTo(404);
-        assertThat(post("/api/v1/bookings/hold", Map.of("items", List.of()), token).getStatusCode().value()).isEqualTo(400);
-        assertThat(post("/api/v1/bookings/hold", new HoldTicketRequest(List.of(
+        assertThat(post("/api/bookings/hold", Map.of("items", List.of()), token).getStatusCode().value()).isEqualTo(400);
+        assertThat(post("/api/bookings/hold", new HoldTicketRequest(List.of(
                 new HoldTicketRequest.Item(type.getId(), 1), new HoldTicketRequest.Item(type.getId(), 1))), token).getStatusCode().value()).isEqualTo(400);
         assertThat(orders.count()).isZero();
     }

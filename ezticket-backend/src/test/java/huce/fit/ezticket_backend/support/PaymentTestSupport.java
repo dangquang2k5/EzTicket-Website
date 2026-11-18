@@ -41,13 +41,20 @@ public abstract class PaymentTestSupport extends DatabaseTestSupport {
     }
 
     protected Map<String, String> success(Long orderId) {
-        return Map.of("orderId", String.valueOf(orderId));
+        return new HashMap<>(Map.of("orderId", String.valueOf(orderId)));
     }
 
     protected ResponseEntity<JsonNode> notify(Map<String, String> values) {
         Long orderId = Long.parseLong(values.get("orderId"));
         var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
         try {
+            String vnpResponseCode = values.getOrDefault("vnp_ResponseCode", "00");
+            String vnpTxStatus = values.getOrDefault("vnp_TransactionStatus", "00");
+            if (!"00".equals(vnpResponseCode) || !"00".equals(vnpTxStatus)) {
+                var cancelResp = post("/api/orders/" + orderId + "/cancel", Map.of("reason", "Payment failed"), token);
+                String rspCode = cancelResp.getStatusCode().is2xxSuccessful() ? "00" : "99";
+                return ResponseEntity.ok(mapper.createObjectNode().put("RspCode", rspCode));
+            }
             var response = post("/api/payments/orders/" + orderId + "/checkout", Map.of(), token);
             String rspCode = "99";
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {

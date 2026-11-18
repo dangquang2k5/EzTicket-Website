@@ -28,7 +28,7 @@ class JwtAuthenticationFilterTest {
 
     @BeforeEach void setup() {
         SecurityContextHolder.clearContext();
-        request = new MockHttpServletRequest("GET", "/api/v1/tickets/my");
+        request = new MockHttpServletRequest("GET", "/api/tickets/my");
         response = new MockHttpServletResponse();
     }
     @AfterEach void clearSecurityContext() { SecurityContextHolder.clearContext(); }

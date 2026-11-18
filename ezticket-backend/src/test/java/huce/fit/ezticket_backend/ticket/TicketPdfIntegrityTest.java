@@ -54,12 +54,12 @@ class TicketPdfIntegrityTest extends IntegrationTestSupport {
         User user = newUser(prefix + "-" + uniqueSuffix() + "@ezticket.test");
         String token = tokenFor(user.getEmail());
 
-        ResponseEntity<String> hold = postJson("/api/v1/bookings/hold",
+        ResponseEntity<String> hold = postJson("/api/bookings/hold",
                 Map.of("items", List.of(Map.of("ticketTypeId", type.getId(), "quantity", 2))), token);
         assertEquals(201, hold.getStatusCode().value());
         long orderId = readBody(hold).get("data").get("orderId").asLong();
 
-        ResponseEntity<String> pay = postJson("/api/v1/orders/" + orderId + "/payment",
+        ResponseEntity<String> pay = postJson("/api/orders/" + orderId + "/payment",
                 Map.of("paymentMethod", "VN_PAY_SANDBOX"), token);
         assertEquals(200, pay.getStatusCode().value());
 

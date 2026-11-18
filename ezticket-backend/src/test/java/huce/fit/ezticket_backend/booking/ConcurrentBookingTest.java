@@ -48,7 +48,7 @@ class ConcurrentBookingTest extends IntegrationTestSupport {
 
         List<Callable<ResponseEntity<String>>> tasks = tokens.stream()
                 .map(token -> (Callable<ResponseEntity<String>>) () ->
-                        postJson("/api/v1/bookings/hold", holdBody(type.getId(), 1), token))
+                        postJson("/api/bookings/hold", holdBody(type.getId(), 1), token))
                 .toList();
 
         List<ResponseEntity<String>> responses = runConcurrently(tasks);
@@ -84,7 +84,7 @@ class ConcurrentBookingTest extends IntegrationTestSupport {
 
         List<Callable<ResponseEntity<String>>> tasks = tokens.stream()
                 .map(token -> (Callable<ResponseEntity<String>>) () ->
-                        postJson("/api/v1/bookings/hold", holdBody(type.getId(), 1), token))
+                        postJson("/api/bookings/hold", holdBody(type.getId(), 1), token))
                 .toList();
 
         List<ResponseEntity<String>> responses = runConcurrently(tasks);
@@ -110,8 +110,8 @@ class ConcurrentBookingTest extends IntegrationTestSupport {
         String token = tokenFor(user.getEmail());
 
         List<Callable<ResponseEntity<String>>> tasks = List.of(
-                () -> postJson("/api/v1/bookings/hold", holdBody(type.getId(), 1), token),
-                () -> postJson("/api/v1/bookings/hold", holdBody(type.getId(), 1), token));
+                () -> postJson("/api/bookings/hold", holdBody(type.getId(), 1), token),
+                () -> postJson("/api/bookings/hold", holdBody(type.getId(), 1), token));
 
         List<ResponseEntity<String>> responses = runConcurrently(tasks);
 
@@ -136,7 +136,7 @@ class ConcurrentBookingTest extends IntegrationTestSupport {
             User user = newUser("payer" + i + "-" + uniqueSuffix() + "@ezticket.test");
             String token = tokenFor(user.getEmail());
             ResponseEntity<String> hold = postJson(
-                    "/api/v1/bookings/hold", holdBody(type.getId(), 1), token);
+                    "/api/bookings/hold", holdBody(type.getId(), 1), token);
             assertEquals(201, hold.getStatusCode().value(), "Giu cho phai thanh cong");
             tokens.add(token);
             orderIds.add(readBody(hold).get("data").get("orderId").asLong());
@@ -146,7 +146,7 @@ class ConcurrentBookingTest extends IntegrationTestSupport {
         for (int i = 0; i < orderIds.size(); i++) {
             String token = tokens.get(i);
             Long orderId = orderIds.get(i);
-            tasks.add(() -> postJson("/api/v1/orders/" + orderId + "/payment",
+            tasks.add(() -> postJson("/api/orders/" + orderId + "/payment",
                     Map.of("paymentMethod", "VN_PAY_SANDBOX"), token));
         }
 
@@ -167,13 +167,13 @@ class ConcurrentBookingTest extends IntegrationTestSupport {
         String token = tokenFor(user.getEmail());
 
         ResponseEntity<String> hold = postJson(
-                "/api/v1/bookings/hold", holdBody(type.getId(), 1), token);
+                "/api/bookings/hold", holdBody(type.getId(), 1), token);
         assertEquals(201, hold.getStatusCode().value());
         long orderId = readBody(hold).get("data").get("orderId").asLong();
 
         List<Callable<ResponseEntity<String>>> tasks = new ArrayList<>();
         for (int i = 0; i < 10; i++) {
-            tasks.add(() -> postJson("/api/v1/orders/" + orderId + "/payment",
+            tasks.add(() -> postJson("/api/orders/" + orderId + "/payment",
                     Map.of("paymentMethod", "VN_PAY_SANDBOX"), token));
         }
         List<ResponseEntity<String>> responses = runConcurrently(tasks);

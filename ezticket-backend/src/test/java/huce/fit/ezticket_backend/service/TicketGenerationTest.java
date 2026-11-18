@@ -127,4 +127,23 @@ class TicketGenerationTest {
         assertThrows(IllegalStateException.class, () -> ticketsService.generateTickets(1L));
         verify(ticketRepository, never()).save(any(Ticket.class));
     }
+
+    @Test
+    void luuDungTenNguoiSoHuuTungVeTheoDanhSachHolderNames() {
+        Order order = paidOrder();
+        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
+        when(ticketRepository.findByOrderId(1L)).thenReturn(List.of());
+        when(orderItemRepository.findByOrderId(1L)).thenReturn(twoItems(order));
+        when(qrPayloadCodec.sign(anyString(), anyLong()))
+                .thenAnswer(inv -> new QrPayloadCodec.SignedQr("p", "s", "p.s"));
+        when(ticketRepository.save(any(Ticket.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        List<Ticket> tickets = ticketsService.generateTickets(
+                1L, List.of("Tran Thi B", "Le Van C", ""), "Nguoi Mua Mac Dinh");
+
+        assertEquals(3, tickets.size());
+        assertEquals("Tran Thi B", tickets.get(0).getHolderName());
+        assertEquals("Le Van C", tickets.get(1).getHolderName());
+        assertEquals("Nguoi Mua Mac Dinh", tickets.get(2).getHolderName());
+    }
 }

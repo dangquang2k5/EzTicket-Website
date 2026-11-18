@@ -135,7 +135,7 @@ class WebSocketInventoryIntegrationTest extends PaymentTestSupport {
         Long id = hold(type, 2);
         next(watcher, p -> "HOLD_CREATED".equals(p.path("reason").asText()));
         checkout(id);
-        var callback = success(id);
+        var callback = new HashMap<>(success(id));
         callback.put("vnp_ResponseCode", "24");
         callback.put("vnp_TransactionStatus", "02");
         assertThat(responseCode(notify(callback))).isEqualTo("00");

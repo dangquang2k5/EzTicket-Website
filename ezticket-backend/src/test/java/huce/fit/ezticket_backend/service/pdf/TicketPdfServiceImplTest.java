@@ -76,4 +76,29 @@ class TicketPdfServiceImplTest {
         String header = new String(pdf, 0, 4, StandardCharsets.US_ASCII);
         assertEquals("%PDF", header);
     }
+
+    @Test
+    void pdfHoTroTiengVietCoDauVaBoQuaDomainMauKhongTonTaiNgayLapTuc() {
+        Ticket ticket = ticket(null, "https://cdn.ezticket.vn/banners/khong-ton-tai.jpg");
+        ticket.getEvent().setTitle("Đêm nhạc Mùa Thu Hà Nội — Những Bản Tình Ca");
+        ticket.setHolderName("Nguyễn Đặng Phương Thảo");
+        when(ticketRepository.findById(3L)).thenReturn(Optional.of(ticket));
+        when(ticketRepository.save(any(Ticket.class))).thenAnswer(inv -> inv.getArgument(0));
+        TicketPdfServiceImpl pdfService =
+                new TicketPdfServiceImpl(ticketRepository, new QrImageService(), tempDir.toString());
+
+        byte[] pdf = pdfService.generatePdf(3L);
+
+        assertEquals("%PDF", new String(pdf, 0, 4, StandardCharsets.US_ASCII));
+        assertTrue(pdf.length > 1000);
+    }
+
+    @Test
+    void ssrfGuardBlocksLoopbackMetadataAndLocalSchemes() throws Exception {
+        assertTrue(!TicketPdfServiceImpl.isSafePublicUri(java.net.URI.create("http://127.0.0.1:8080/actuator")));
+        assertTrue(!TicketPdfServiceImpl.isSafePublicUri(java.net.URI.create("http://localhost:6379")));
+        assertTrue(!TicketPdfServiceImpl.isSafePublicUri(java.net.URI.create("http://169.254.169.254/latest/meta-data/")));
+        assertTrue(!TicketPdfServiceImpl.isSafePublicUri(java.net.URI.create("http://192.168.1.10/banner.png")));
+        assertTrue(!TicketPdfServiceImpl.isSafePublicUri(java.net.URI.create("file:///etc/passwd")));
+    }
 }

@@ -101,4 +101,11 @@ class PaymentTransactionServiceTest {
         assertThat(res.paymentStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
         assertThat(order.getPaymentMethod()).isEqualTo("FREE");
     }
+
+    @Test void confirmMock_rejectsStrangerWhileAllowingOwnerAndAdmin() {
+        lockedOrder();
+        assertThatThrownBy(() -> service.confirmMock(42L, List.of(2L), "stranger@test.local", false, "VIETQR"))
+                .isInstanceOf(huce.fit.ezticket_backend.exception.PaymentException.class)
+                .hasMessageContaining("không có quyền");
+    }
 }

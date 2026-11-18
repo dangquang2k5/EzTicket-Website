@@ -51,17 +51,17 @@ class ShowingsIntegrationTest extends PaymentTestSupport {
         checkout(order);
         assertThat(responseCode(notify(success(order)))).isEqualTo("00");
         var issued = tickets.findByOrderId(order).getFirst();
-        var ticket = get("/api/v1/tickets/" + issued.getTicketCode(), token).getBody().path("data");
+        var ticket = get("/api/tickets/" + issued.getTicketCode(), token).getBody().path("data");
         assertThat(ticket.path("showingId").asLong()).isEqualTo(future.getId());
         assertThat(java.time.OffsetDateTime.parse(ticket.path("eventTime").asText()).toLocalDateTime()).isEqualTo(future.getStartTime());
-        assertThat(get("/api/v1/tickets/my?upcoming=true", token).getBody().path("data").path("totalElements").asLong()).isEqualTo(2);
+        assertThat(get("/api/tickets/my?upcoming=true", token).getBody().path("data").path("totalElements").asLong()).isEqualTo(2);
         assertThat(types.findById(next.getId()).orElseThrow().getSoldQuantity()).isEqualTo(2);
     }
 
     @Test void mixedShowingsAreRejectedWithoutCreatingHolds() {
         var a = tier(showing(LocalDateTime.now().plusDays(1), ShowingStatus.OPEN), "VIP", 5);
         var b = tier(showing(LocalDateTime.now().plusDays(2), ShowingStatus.OPEN), "VIP", 5);
-        var result = post("/api/v1/bookings/hold", Map.of("items", List.of(
+        var result = post("/api/bookings/hold", Map.of("items", List.of(
                 Map.of("ticketTypeId", a.getId(), "quantity", 1), Map.of("ticketTypeId", b.getId(), "quantity", 1))), token);
         assertThat(result.getStatusCode().value()).isEqualTo(400);
         assertThat(result.getBody().path("errorCode").asText()).isEqualTo("MIXED_SHOWINGS");
@@ -91,11 +91,11 @@ class ShowingsIntegrationTest extends PaymentTestSupport {
     @Test void closedCancelledPastAndSoldOutShowingsCannotBeHeld() {
         for (var status : List.of(ShowingStatus.CLOSED, ShowingStatus.CANCELLED, ShowingStatus.SOLD_OUT)) {
             var t = tier(showing(LocalDateTime.now().plusDays(2), status), "VIP", 5);
-            var result = post("/api/v1/bookings/hold", Map.of("items", List.of(Map.of("ticketTypeId", t.getId(), "quantity", 1))), token);
+            var result = post("/api/bookings/hold", Map.of("items", List.of(Map.of("ticketTypeId", t.getId(), "quantity", 1))), token);
             assertThat(result.getStatusCode().is4xxClientError()).isTrue();
         }
         var past = tier(showing(LocalDateTime.now().minusMinutes(1), ShowingStatus.OPEN), "VIP", 5);
-        assertThat(post("/api/v1/bookings/hold", Map.of("items", List.of(Map.of("ticketTypeId", past.getId(), "quantity", 1))), token)
+        assertThat(post("/api/bookings/hold", Map.of("items", List.of(Map.of("ticketTypeId", past.getId(), "quantity", 1))), token)
                 .getBody().path("errorCode").asText()).isEqualTo("SHOWING_NOT_OPEN");
         assertThat(orders.count()).isZero();
     }

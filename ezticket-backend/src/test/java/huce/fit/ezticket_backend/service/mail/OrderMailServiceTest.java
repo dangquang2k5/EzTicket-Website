@@ -156,6 +156,23 @@ class OrderMailServiceTest {
     }
 
     @Test
+    void sendStrictThrowsBookingExceptionWhenSmtpFails() {
+        Order order = orderFixture();
+        Ticket t1 = ticketFixture(1L, "CODE-1", order);
+        when(orderRepository.findForMail(501L)).thenReturn(Optional.of(order));
+        when(ticketRepository.findAllByIdIn(List.of(1L))).thenReturn(List.of(t1));
+        when(ticketPdfService.getPdfBytes(1L)).thenReturn(new byte[]{9});
+        MimeMessage mime = new MimeMessage(session);
+        when(mailSender.createMimeMessage()).thenReturn(mime);
+        doThrow(new MailSendException("smtp down")).when(mailSender).send(any(MimeMessage.class));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> service.sendOrderConfirmationStrict(501L, List.of(1L), null, null))
+                .isInstanceOf(huce.fit.ezticket_backend.exception.BookingException.class)
+                .hasMessageContaining("SMTP");
+    }
+
+    @Test
     void listener_swallowExceptionFromService() {
         OrderMailService failing = (o, t) -> {
             throw new RuntimeException("boom");

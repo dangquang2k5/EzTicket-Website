@@ -48,8 +48,8 @@ public abstract class DatabaseTestSupport extends IntegrationTestSupport {
                 .passwordHash(passwords.encode("Password123!")).role(UserRole.USER).status(UserStatus.ACTIVE).build());
         Category category = categories.save(Category.builder().name("Music").slug("music").build());
         event = events.save(Event.builder().category(category).title("Test Event").slug("test-event")
-                .venue("Ha Noi").status(EventStatus.OPEN).startTime(LocalDateTime.now().plusDays(1))
-                .endTime(LocalDateTime.now().plusDays(2)).build());
+                .venue("Ha Noi").status(EventStatus.OPEN).startTime(LocalDateTime.now(bookingClock).plusDays(1))
+                .endTime(LocalDateTime.now(bookingClock).plusDays(2)).build());
         token = jwt.generateAccessToken(buyer.getEmail(), buyer.getRole().name());
     }
 

@@ -78,7 +78,7 @@ class PaymentConcurrencyIntegrationTest extends PaymentTestSupport {
             var payment = pool.submit(() -> { start.await(); return responseCode(notify(success(id))); });
             var reservation = pool.submit(() -> {
                 start.await();
-                return post("/api/v1/bookings/hold", Map.of("items", List.of(Map.of("ticketTypeId", type.getId(), "quantity", 2))), token);
+                return post("/api/bookings/hold", Map.of("items", List.of(Map.of("ticketTypeId", type.getId(), "quantity", 2))), token);
             });
             start.countDown();
             assertThat(payment.get(20, TimeUnit.SECONDS)).isIn("00", "99");

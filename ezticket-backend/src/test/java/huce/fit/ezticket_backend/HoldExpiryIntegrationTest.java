@@ -22,12 +22,12 @@ class HoldExpiryIntegrationTest extends DatabaseTestSupport {
     void realTtlReleasesStockEvenBeforeCleanupJobThenCleanupIsIdempotent() {
         var type = ticketType("Last", 1);
         var body = Map.of("items", List.of(Map.of("ticketTypeId", type.getId(), "quantity", 1)));
-        var first = post("/api/v1/bookings/hold", body, token);
+        var first = post("/api/bookings/hold", body, token);
         assertThat(first.getStatusCode().value()).isEqualTo(201);
         Long firstId = first.getBody().path("data").path("orderId").asLong();
         await().atMost(Duration.ofSeconds(6)).until(() -> !redisson.getBucket(ReservationStore.key(firstId)).isExists());
         assertThat(orders.findById(firstId).orElseThrow().getStatus()).isEqualTo(OrderStatus.HOLDING);
-        var second = post("/api/v1/bookings/hold", body, token);
+        var second = post("/api/bookings/hold", body, token);
         assertThat(second.getStatusCode().value()).isEqualTo(201);
         assertThat(expiry.expireOverdueHolds()).isEqualTo(1);
         assertThat(expiry.expireOverdueHolds()).isZero();
@@ -39,8 +39,8 @@ class HoldExpiryIntegrationTest extends DatabaseTestSupport {
     void cleanupNeverExpiresPaidOrCancelledOrdersOrDecrementsSoldQuantity() {
         var type = ticketType("VIP", 4);
         var body = Map.of("items", List.of(Map.of("ticketTypeId", type.getId(), "quantity", 1)));
-        Long paidId = post("/api/v1/bookings/hold", body, token).getBody().path("data").path("orderId").asLong();
-        Long cancelledId = post("/api/v1/bookings/hold", body, token).getBody().path("data").path("orderId").asLong();
+        Long paidId = post("/api/bookings/hold", body, token).getBody().path("data").path("orderId").asLong();
+        Long cancelledId = post("/api/bookings/hold", body, token).getBody().path("data").path("orderId").asLong();
         jdbc.update("update orders set status = 'PAID', hold_expires_at = CURRENT_TIMESTAMP - interval '1 hour' where id = ?", paidId);
         jdbc.update("update orders set status = 'CANCELLED', hold_expires_at = CURRENT_TIMESTAMP - interval '1 hour' where id = ?", cancelledId);
         jdbc.update("update ticket_types set sold_quantity = 1 where id = ?", type.getId());

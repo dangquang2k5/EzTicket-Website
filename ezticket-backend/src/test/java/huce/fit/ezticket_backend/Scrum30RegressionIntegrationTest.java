@@ -60,13 +60,13 @@ class Scrum30RegressionIntegrationTest extends DatabaseTestSupport {
     }
 
     private long hold(TicketType type, int quantity) {
-        var response = post("/api/v1/bookings/hold", Map.of("items", List.of(Map.of(
+        var response = post("/api/bookings/hold", Map.of("items", List.of(Map.of(
                 "ticketTypeId", type.getId(), "quantity", quantity))), token);
         assertThat(response.getStatusCode().value()).isEqualTo(201);
         return response.getBody().path("data").path("orderId").asLong();
     }
 
-    private String freePath(long id) { return "/api/v1/payments/orders/" + id + "/confirm-free"; }
+    private String freePath(long id) { return "/api/payments/orders/" + id + "/confirm-free"; }
 
     @Test void lockedDeletedAndDemotedAccountsCannotUseOldPrivileges() {
         buyer.setRole(UserRole.ADMIN);
@@ -76,13 +76,13 @@ class Scrum30RegressionIntegrationTest extends DatabaseTestSupport {
         buyer.setStatus(UserStatus.LOCKED);
         users.save(buyer);
         assertThat(get("/api/admin/dashboard", privileged).getStatusCode().value()).isEqualTo(401);
-        assertThat(get("/api/v1/tickets/my", privileged).getStatusCode().value()).isEqualTo(401);
+        assertThat(get("/api/tickets/my", privileged).getStatusCode().value()).isEqualTo(401);
         buyer.setStatus(UserStatus.ACTIVE);
         buyer.setRole(UserRole.USER);
         users.save(buyer);
         assertThat(get("/api/admin/dashboard", privileged).getStatusCode().value()).isEqualTo(403);
         users.deleteById(buyer.getId());
-        assertThat(get("/api/v1/tickets/my", privileged).getStatusCode().value()).isEqualTo(401);
+        assertThat(get("/api/tickets/my", privileged).getStatusCode().value()).isEqualTo(401);
     }
 
     @Test void scannerRequiresShowingAndRejectsAnotherShowingOfTheSameEvent() {
@@ -91,10 +91,10 @@ class Scrum30RegressionIntegrationTest extends DatabaseTestSupport {
         var other = showings.save(EventShowing.builder().event(event).startTime(event.getStartTime().plusDays(1)).build());
         String staff = admin();
         String content = ticket.getQrPayload() + "." + ticket.getQrSignature();
-        assertThat(post("/api/v1/tickets/verify", Map.of("qrContent", content), staff).getStatusCode().value()).isEqualTo(400);
-        var rejected = post("/api/v1/tickets/verify", Map.of("qrContent", content, "eventId", event.getId(), "showingId", other.getId()), staff);
+        assertThat(post("/api/tickets/verify", Map.of("qrContent", content), staff).getStatusCode().value()).isEqualTo(400);
+        var rejected = post("/api/tickets/verify", Map.of("qrContent", content, "eventId", event.getId(), "showingId", other.getId()), staff);
         assertThat(rejected.getBody().path("errorCode").asText()).isEqualTo("WRONG_SHOWING");
-        String checkIn = "/api/v1/tickets/" + ticket.getTicketCode() + "/check-in";
+        String checkIn = "/api/tickets/" + ticket.getTicketCode() + "/check-in";
         assertThat(post(checkIn, Map.of(), staff).getStatusCode().value()).isEqualTo(400);
         assertThat(post(checkIn, Map.of("showingId", other.getId()), staff).getBody().path("errorCode").asText()).isEqualTo("WRONG_SHOWING");
         assertThat(tickets.findById(ticket.getId()).orElseThrow().getStatus()).isEqualTo(TicketStatus.VALID);
@@ -106,16 +106,16 @@ class Scrum30RegressionIntegrationTest extends DatabaseTestSupport {
         var type = ticketType("VIP", 30);
         issued(type, 12);
         jdbc.update("update event_showings set status='CANCELLED' where id=?", type.getShowing().getId());
-        var first = get("/api/v1/tickets/my?status=CANCELLED&size=10&page=0", token).getBody().path("data");
+        var first = get("/api/tickets/my?status=CANCELLED&size=10&page=0", token).getBody().path("data");
         assertThat(first.path("content")).hasSize(10);
         assertThat(first.path("totalElements").asInt()).isEqualTo(12);
         assertThat(first.path("totalPages").asInt()).isEqualTo(2);
         first.path("content").forEach(ticket -> assertThat(ticket.path("status").asText()).isEqualTo("CANCELLED"));
-        assertThat(get("/api/v1/tickets/my?status=CANCELLED&size=10&page=1", token).getBody().path("data").path("content")).hasSize(2);
-        assertThat(get("/api/v1/tickets/my?status=VALID", token).getBody().path("data").path("totalElements").asInt()).isZero();
+        assertThat(get("/api/tickets/my?status=CANCELLED&size=10&page=1", token).getBody().path("data").path("content")).hasSize(2);
+        assertThat(get("/api/tickets/my?status=VALID", token).getBody().path("data").path("totalElements").asInt()).isZero();
         var now = LocalDateTime.now(bookingClock);
         jdbc.update("update event_showings set status='OPEN',start_time=?,end_time=? where id=?", now.minusHours(2), now.minusHours(1), type.getShowing().getId());
-        var expired = get("/api/v1/tickets/my?status=EXPIRED", token).getBody().path("data");
+        var expired = get("/api/tickets/my?status=EXPIRED", token).getBody().path("data");
         assertThat(expired.path("totalElements").asInt()).isEqualTo(12);
         expired.path("content").forEach(ticket -> assertThat(ticket.path("status").asText()).isEqualTo("EXPIRED"));
     }
@@ -129,13 +129,13 @@ class Scrum30RegressionIntegrationTest extends DatabaseTestSupport {
             TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
             var now = LocalDateTime.now(bookingClock);
             jdbc.update("update event_showings set start_time=?,end_time=? where id=?", now.minusHours(1), now.plusHours(1), type.getShowing().getId());
-            assertThat(get("/api/v1/tickets/my?upcoming=true", token).getBody().path("data").path("content")).isEmpty();
-            var response = post("/api/v1/tickets/" + ticket.getTicketCode() + "/check-in", Map.of("showingId", type.getShowing().getId()), staff);
+            assertThat(get("/api/tickets/my?upcoming=true", token).getBody().path("data").path("content")).isEmpty();
+            var response = post("/api/tickets/" + ticket.getTicketCode() + "/check-in", Map.of("showingId", type.getShowing().getId()), staff);
             assertThat(response.getStatusCode().value()).isEqualTo(200);
             var checkedAt = OffsetDateTime.parse(response.getBody().path("data").path("checkInAt").asText());
             assertThat(checkedAt.getOffset()).isEqualTo(ZoneOffset.ofHours(7));
             assertThat(Duration.between(checkedAt.toInstant(), Instant.now()).abs()).isLessThan(Duration.ofSeconds(10));
-            assertThat(get("/api/v1/tickets/" + ticket.getTicketCode(), token).getBody().path("data").path("eventTime").asText()).endsWith("+07:00");
+            assertThat(get("/api/tickets/" + ticket.getTicketCode(), token).getBody().path("data").path("eventTime").asText()).endsWith("+07:00");
         } finally { TimeZone.setDefault(previous); }
     }
 

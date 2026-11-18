@@ -68,9 +68,10 @@ class SchemaUpgradeV6Test {
     @Test void flywayV1UpgradesThroughV6WithoutLosingExistingHoldsAndTickets() {
         flyway("1").migrate();
         legacyRows();
-        assertThat(flyway(null).migrate().migrationsExecuted).isEqualTo(5);
+        assertThat(flyway(null).migrate().migrationsExecuted).isEqualTo(9);
         assertLegacyRowsPreserved();
         assertThat(jdbc.queryForObject("select count(*) from flyway_schema_history where version='6' and success", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from flyway_schema_history where version='10' and success", Integer.class)).isEqualTo(1);
         assertThatThrownBy(() -> jdbc.update("update order_items set unit_price=-1 where id=1"))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update("update order_items set subtotal=-1 where id=1"))
@@ -84,7 +85,7 @@ class SchemaUpgradeV6Test {
         legacyRows();
         var flyway = Flyway.configure().dataSource(postgres.getPostgresDatabase()).schemas(schema).defaultSchema(schema)
                 .baselineOnMigrate(true).baselineVersion("1").load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(5);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(9);
         assertThat(jdbc.queryForObject("select version from flyway_schema_history where type='BASELINE' and success", String.class)).isEqualTo("1");
         assertLegacyRowsPreserved();
         flyway.validate();
@@ -96,7 +97,7 @@ class SchemaUpgradeV6Test {
         jdbc.update("insert into event_showings(event_id,start_time,end_time) values (1,'2099-01-02 19:00','2099-01-02 22:00')");
         jdbc.update("delete from event_showings where event_id=1");
         assertThat(jdbc.queryForObject("select status from events where id=1", String.class)).isEqualTo("OPEN");
-        assertThat(flyway(null).migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(flyway(null).migrate().migrationsExecuted).isEqualTo(5);
         var result = jdbc.queryForMap("select status,start_time,end_time from events where id=1");
         assertThat(result.get("status")).isEqualTo("DRAFT");
         assertThat(result.get("start_time")).isNull();

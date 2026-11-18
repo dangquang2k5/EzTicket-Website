@@ -13,12 +13,7 @@ public class PaymentException extends RuntimeException {
         httpStatus = status;
         errorCode = code;
     }
-    public static PaymentException invalidNotification() {
-        return new PaymentException(HttpStatus.BAD_REQUEST, "INVALID_PAYMENT_NOTIFICATION", "Thông báo thanh toán không hợp lệ.");
-    }
-    public static PaymentException invalidSignature() {
-        return new PaymentException(HttpStatus.BAD_REQUEST, "INVALID_PAYMENT_SIGNATURE", "Chữ ký hoặc merchant thanh toán không hợp lệ.");
-    }
+
     public static PaymentException unavailable() {
         return new PaymentException(HttpStatus.SERVICE_UNAVAILABLE, "PAYMENT_UNAVAILABLE", "Cổng thanh toán chưa được cấu hình hoặc tạm thời không khả dụng.");
     }
