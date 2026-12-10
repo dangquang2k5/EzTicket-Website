@@ -11,6 +11,7 @@ import huce.fit.ezticket_backend.repository.CategoryRepository;
 import huce.fit.ezticket_backend.repository.EventRepository;
 import huce.fit.ezticket_backend.repository.OrderRepository;
 import huce.fit.ezticket_backend.repository.UserRepository;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,6 +38,12 @@ public class UsersService {
 
     @Value("${cloudinary.api-key:}")
     private String cloudinaryApiKey = "";
+
+    @Value("${app.payment.vnpay.enabled:false}")
+    private boolean vnpayEnabled = false;
+
+    @Value("${app.payment.payos.enabled:false}")
+    private boolean payosEnabled = false;
 
     @Transactional(readOnly = true)
     public AuthResponse getCurrentUser(String email) {
@@ -67,9 +74,17 @@ public class UsersService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new AuthException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "Người dùng không tồn tại"));
 
-        user.setFullName(request.getFullName());
-        if (request.getPhone() != null) user.setPhone(request.getPhone());
-        if (request.getAddress() != null) user.setAddress(request.getAddress());
+        if (request.getFullName() != null && !request.getFullName().isBlank()) {
+            user.setFullName(request.getFullName().trim());
+        }
+        if (request.getPhone() != null) {
+            String cleanPhone = request.getPhone().trim();
+            user.setPhone(cleanPhone.isEmpty() ? null : cleanPhone);
+        }
+        if (request.getAddress() != null) {
+            String cleanAddress = request.getAddress().trim();
+            user.setAddress(cleanAddress.isEmpty() ? null : cleanAddress);
+        }
         userRepository.save(user);
         return toAuthResponse(user);
     }
@@ -141,11 +156,17 @@ public class UsersService {
         info.put("timezone", "Asia/Ho_Chi_Minh (UTC+07:00)");
         info.put("qrAlgorithm", "HMAC-SHA256");
         info.put("cloudinaryConfigured", cloudinaryApiKey != null && !cloudinaryApiKey.isBlank());
-        info.put("activePaymentGateways", List.of(
-                "VietQR Napas 247",
-                "Ví điện tử MoMo",
-                "Thẻ Quốc tế (Visa / MasterCard)"
-        ));
+        List<String> gateways = new ArrayList<>();
+        if (payosEnabled) {
+            gateways.add("PayOS VietQR (Ngân hàng 24/7)");
+        } else {
+            gateways.add("VietQR Ngân hàng");
+        }
+        if (vnpayEnabled) {
+            gateways.add("Cổng thanh toán VNPay");
+        }
+        gateways.add("Xác nhận vé miễn phí (0₫)");
+        info.put("activePaymentGateways", gateways);
         info.put("totalCategories", categoryRepository.count());
         info.put("totalUsers", userRepository.count());
         info.put("totalOrders", orderRepository.count());

@@ -3,6 +3,7 @@ package huce.fit.ezticket_backend.service.payment;
 import huce.fit.ezticket_backend.dto.payment.CheckoutDetailsRequest;
 import huce.fit.ezticket_backend.dto.payment.PaymentResponse;
 import huce.fit.ezticket_backend.dto.payment.PaymentStatusResponse;
+import huce.fit.ezticket_backend.dto.payment.VnpayIpnResponse;
 import huce.fit.ezticket_backend.entity.*;
 import huce.fit.ezticket_backend.entity.enums.*;
 import huce.fit.ezticket_backend.event.InventoryChangedEvent;
@@ -36,6 +37,177 @@ public class PaymentTransactionService {
     private final ReservationStore reservations;
     private final ApplicationEventPublisher events;
     private final Clock bookingClock;
+
+    @Transactional(rollbackFor = Exception.class, timeout = 15)
+    public VnpayIpnResponse apply(Long orderId, List<Long> expectedTypeIds, VerifiedVnpayNotification notification) {
+        return apply(orderId, expectedTypeIds, notification, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class, timeout = 15)
+    public VnpayIpnResponse apply(
+            Long orderId,
+            List<Long> expectedTypeIds,
+            VerifiedVnpayNotification notification,
+            CheckoutDetailsRequest details) {
+        // Same sorted order as SCRUM-21. The database guard survives lost Redis locks/restarts.
+        Map<Long, TicketType> locked = lockTypes(expectedTypeIds);
+        Order order = orders.findByIdForUpdate(orderId).orElseThrow(PaymentException::invalidNotification);
+        if (!notification.requestReference().equals(order.getPaymentRequestRef())
+                || !"VNPAY".equals(order.getPaymentMethod())) {
+            throw PaymentException.invalidNotification();
+        }
+        if (notification.amount() != VnpayGateway.amountInMinorUnits(order.getTotalAmount())) {
+            return VnpayIpnResponse.wrongAmount();
+        }
+        // Allow up to 5 minutes of clock skew between host and VNPay servers (symmetric with VnpayGateway).
+        if (notification.payDate() != null && (order.getPaymentRequestedAt() == null
+                || notification.payDate().isBefore(order.getPaymentRequestedAt().minusMinutes(5)))) {
+            throw PaymentException.invalidNotification();
+        }
+
+        if (order.getPaymentStatus() == PaymentStatus.SUCCEEDED
+                || order.getPaymentStatus() == PaymentStatus.REVIEW_REQUIRED) {
+            if (order.getPaymentStatus() == PaymentStatus.REVIEW_REQUIRED
+                    && order.getPaymentRef() == null
+                    && notification.successful()) {
+                recordPaymentReference(order, notification);
+                order.setPaymentResponseCode(notification.responseCode());
+                order.setPaymentTransactionStatus(notification.transactionStatus());
+                return VnpayIpnResponse.accepted();
+            }
+            // A different successful bank transaction must never overwrite the first payment reference.
+            if (notification.successful() && !notification.paymentReference().equals(order.getPaymentRef())) {
+                throw PaymentException.invalidNotification();
+            }
+            return VnpayIpnResponse.duplicate();
+        }
+        if (order.getPaymentStatus() == PaymentStatus.FAILED && !notification.successful()) {
+            return VnpayIpnResponse.duplicate();
+        }
+        if (order.getPaymentStatus() != PaymentStatus.PENDING && order.getPaymentStatus() != PaymentStatus.FAILED) {
+            throw PaymentException.invalidNotification();
+        }
+
+        List<OrderItem> lines = orderItems.findByOrderId(orderId);
+        SortedMap<Long, Long> quantities = validateLines(order, lines, locked.keySet());
+        // Read time after *all* DB locks: a request may have waited while the hold expired.
+        LocalDateTime now = LocalDateTime.now(bookingClock);
+        order.setPaymentResponseCode(notification.responseCode());
+        order.setPaymentTransactionStatus(notification.transactionStatus());
+        if (!notification.successful()) {
+            order.setPaymentStatus(notification.needsReview() ? PaymentStatus.REVIEW_REQUIRED : PaymentStatus.FAILED);
+            if (notification.needsReview() && notification.hasTransactionNumber()) {
+                recordPaymentReference(order, notification);
+            }
+            if (order.getStatus() == OrderStatus.HOLDING) {
+                order.setStatus(order.getHoldExpiresAt() != null && !order.getHoldExpiresAt().isAfter(now)
+                        ? OrderStatus.EXPIRED
+                        : OrderStatus.CANCELLED);
+            }
+            removeMarkerAfterCommit(orderId);
+            publishInventory(locked.values(), "RESERVATION_RELEASED");
+            return VnpayIpnResponse.accepted();
+        }
+
+        recordPaymentReference(order, notification);
+        if (!canFulfill(order, quantities, locked, now)) {
+            // A real payment after hold expiry cannot consume another buyer's reservation.
+            // Persist the financial fact so it can be reconciled/refunded instead of losing it.
+            order.setPaymentStatus(PaymentStatus.REVIEW_REQUIRED);
+            if (order.getStatus() == OrderStatus.HOLDING) {
+                order.setStatus(order.getHoldExpiresAt() != null && !order.getHoldExpiresAt().isAfter(now)
+                        ? OrderStatus.EXPIRED
+                        : OrderStatus.CANCELLED);
+            }
+            removeMarkerAfterCommit(orderId);
+            publishInventory(locked.values(), "RESERVATION_RELEASED");
+            return VnpayIpnResponse.accepted();
+        }
+
+        backfillUserPhoneIfEmpty(order.getUser(), details);
+        completeOrder(order, quantities, locked, "PAYMENT_SUCCEEDED", details);
+        return VnpayIpnResponse.accepted();
+    }
+
+    @Transactional(rollbackFor = Exception.class, timeout = 15)
+    public boolean applyPayos(
+            Long orderId,
+            List<Long> expectedTypeIds,
+            long payosOrderCode,
+            long paidAmountVnd,
+            String paymentReference,
+            LocalDateTime paidAt,
+            boolean successful,
+            CheckoutDetailsRequest details) {
+        Map<Long, TicketType> locked = lockTypes(expectedTypeIds);
+        Order order = orders.findByIdForUpdate(orderId).orElseThrow(PaymentException::invalidNotification);
+        String expectedRequestRef = PayosCheckoutService.toRequestRef(payosOrderCode);
+        if (!expectedRequestRef.equals(order.getPaymentRequestRef())
+                || !PayosCheckoutService.METHOD_PAYOS.equals(order.getPaymentMethod())) {
+            throw PaymentException.invalidNotification();
+        }
+        long expectedAmount = PayosGateway.amountInVnd(order.getTotalAmount());
+        if (successful && paidAmountVnd < expectedAmount) {
+            throw new PaymentException(HttpStatus.BAD_REQUEST, "PAYMENT_AMOUNT_MISMATCH",
+                    "Số tiền thanh toán PayOS không đủ so với đơn hàng.");
+        }
+        if (paidAt != null && (order.getPaymentRequestedAt() == null
+                || paidAt.isBefore(order.getPaymentRequestedAt().minusMinutes(5)))) {
+            throw PaymentException.invalidNotification();
+        }
+
+        String normalizedRef = normalizePayosReference(payosOrderCode, paymentReference);
+        if (order.getPaymentStatus() == PaymentStatus.SUCCEEDED
+                || order.getPaymentStatus() == PaymentStatus.REVIEW_REQUIRED) {
+            if (order.getPaymentStatus() == PaymentStatus.REVIEW_REQUIRED
+                    && order.getPaymentRef() == null
+                    && successful) {
+                recordPayosReference(order, normalizedRef, paidAt);
+                order.setPaymentResponseCode("00");
+                order.setPaymentTransactionStatus("PAID");
+                return true;
+            }
+            return false;
+        }
+        if (order.getPaymentStatus() != PaymentStatus.PENDING && order.getPaymentStatus() != PaymentStatus.FAILED) {
+            throw PaymentException.invalidNotification();
+        }
+
+        List<OrderItem> lines = orderItems.findByOrderId(orderId);
+        SortedMap<Long, Long> quantities = validateLines(order, lines, locked.keySet());
+        LocalDateTime now = LocalDateTime.now(bookingClock);
+        order.setPaymentResponseCode(successful ? "00" : "01");
+        order.setPaymentTransactionStatus(successful ? "PAID" : "FAILED");
+
+        if (!successful) {
+            order.setPaymentStatus(PaymentStatus.FAILED);
+            if (order.getStatus() == OrderStatus.HOLDING) {
+                order.setStatus(order.getHoldExpiresAt() != null && !order.getHoldExpiresAt().isAfter(now)
+                        ? OrderStatus.EXPIRED
+                        : OrderStatus.CANCELLED);
+            }
+            removeMarkerAfterCommit(orderId);
+            publishInventory(locked.values(), "RESERVATION_RELEASED");
+            return true;
+        }
+
+        recordPayosReference(order, normalizedRef, paidAt != null ? paidAt : now);
+        if (!canFulfill(order, quantities, locked, now)) {
+            order.setPaymentStatus(PaymentStatus.REVIEW_REQUIRED);
+            if (order.getStatus() == OrderStatus.HOLDING) {
+                order.setStatus(order.getHoldExpiresAt() != null && !order.getHoldExpiresAt().isAfter(now)
+                        ? OrderStatus.EXPIRED
+                        : OrderStatus.CANCELLED);
+            }
+            removeMarkerAfterCommit(orderId);
+            publishInventory(locked.values(), "RESERVATION_RELEASED");
+            return true;
+        }
+
+        backfillUserPhoneIfEmpty(order.getUser(), details);
+        completeOrder(order, quantities, locked, "PAYMENT_SUCCEEDED", details);
+        return true;
+    }
 
     @Transactional(rollbackFor = Exception.class, timeout = 15)
     public PaymentStatusResponse confirmFree(Long orderId, List<Long> expectedTypeIds, String email) {
@@ -110,6 +282,7 @@ public class PaymentTransactionService {
             String paymentMethod,
             boolean enforceActor,
             CheckoutDetailsRequest details) {
+        String normalizedMethod = normalizePaymentMethod(paymentMethod);
         var locked = lockTypes(expectedTypeIds);
         var order = orders.findByIdForUpdate(orderId).orElseThrow(() ->
                 new PaymentException(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "Không tìm thấy đơn hàng."));
@@ -133,7 +306,7 @@ public class PaymentTransactionService {
         var quantities = validateLines(order, orderItems.findByOrderId(orderId), locked.keySet());
         var now = LocalDateTime.now(bookingClock);
         if (!canFulfill(order, quantities, locked, now)) {
-            order.setPaymentMethod(paymentMethod != null ? paymentMethod : "DEV_PAYMENT");
+            order.setPaymentMethod(normalizedMethod);
             order.setPaymentRef("PAY-" + System.currentTimeMillis() + "-" + order.getId());
             order.setPaymentStatus(PaymentStatus.REVIEW_REQUIRED);
             order.setStatus(OrderStatus.EXPIRED);
@@ -144,7 +317,7 @@ public class PaymentTransactionService {
                     order.getTotalAmount(), "Đơn đã hết hạn giữ chỗ hoặc suất diễn không còn khả dụng, chuyển sang chờ xử lý.");
         }
         backfillUserPhoneIfEmpty(order.getUser(), details);
-        order.setPaymentMethod(paymentMethod != null ? paymentMethod : "DEV_PAYMENT");
+        order.setPaymentMethod(normalizedMethod);
         order.setPaymentRef("PAY-" + System.currentTimeMillis() + "-" + order.getId());
         order.setPaidAt(now);
         completeOrder(order, quantities, locked, "PAYMENT_SUCCEEDED", details);
@@ -337,9 +510,45 @@ public class PaymentTransactionService {
         return quantities;
     }
 
+    private static String normalizePaymentMethod(String paymentMethod) {
+        if (paymentMethod == null || paymentMethod.isBlank()) {
+            return "DEV_PAYMENT";
+        }
+        String trimmed = paymentMethod.trim();
+        if (trimmed.length() > 30) {
+            throw new PaymentException(HttpStatus.BAD_REQUEST, "INVALID_PAYMENT_METHOD",
+                    "Phương thức thanh toán tối đa 30 ký tự.");
+        }
+        return trimmed;
+    }
+
     private void removeMarkerAfterCommit(Long orderId) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override public void afterCommit() { reservations.remove(orderId); }
         });
+    }
+
+    private void recordPaymentReference(Order order, VerifiedVnpayNotification notification) {
+        if (orders.existsByPaymentRef(notification.paymentReference())) {
+            throw PaymentException.invalidNotification();
+        }
+        order.setPaymentRef(notification.paymentReference());
+        order.setPaidAt(notification.payDate());
+    }
+
+    private static String normalizePayosReference(long payosOrderCode, String paymentReference) {
+        if (paymentReference == null || paymentReference.isBlank()) {
+            return PayosCheckoutService.toRequestRef(payosOrderCode);
+        }
+        String raw = "PAYOS:" + paymentReference.trim();
+        return raw.length() <= 100 ? raw : raw.substring(0, 100);
+    }
+
+    private void recordPayosReference(Order order, String normalizedRef, LocalDateTime paidAt) {
+        if (orders.existsByPaymentRef(normalizedRef)) {
+            throw PaymentException.invalidNotification();
+        }
+        order.setPaymentRef(normalizedRef);
+        order.setPaidAt(paidAt);
     }
 }

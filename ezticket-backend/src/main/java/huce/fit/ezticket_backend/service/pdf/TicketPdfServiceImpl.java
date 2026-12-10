@@ -22,9 +22,11 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.text.Normalizer;
 import java.time.Duration;
 import java.time.format.DateTimeFormatter;
@@ -114,7 +116,7 @@ public class TicketPdfServiceImpl implements TicketPdfService {
             Path dir = Paths.get(storageDir);
             Files.createDirectories(dir);
             Path file = dir.resolve(ticket.getTicketCode() + ".pdf");
-            Files.write(file, pdf);
+            writeAtomic(dir, file, pdf);
             String savedPath = file.toAbsolutePath().toString();
             ticket.setPdfUrl(savedPath);
             inWriteTx(() -> {
@@ -127,6 +129,20 @@ public class TicketPdfServiceImpl implements TicketPdfService {
             throw new IllegalStateException("Khong luu duoc file PDF ve", e);
         }
         return pdf;
+    }
+
+    static void writeAtomic(Path dir, Path target, byte[] bytes) throws IOException {
+        Path tmp = Files.createTempFile(dir, "pdf-", ".tmp");
+        try {
+            Files.write(tmp, bytes);
+            try {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
     }
 
     @Override

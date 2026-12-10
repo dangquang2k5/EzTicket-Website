@@ -11,7 +11,7 @@ export interface AdminOrder {
     price: number;
   }[];
   totalAmount: number;
-  paymentMethod: "DIRECT" | "MOMO" | "VIETQR" | "CREDIT_CARD";
+  paymentMethod: "DIRECT" | "MOMO" | "VIETQR" | "CREDIT_CARD" | "VNPAY" | "PAYOS";
   paymentStatus?: string;
   paymentRef?: string;
   status: "PAID" | "HOLDING" | "EXPIRED" | "CANCELLED";

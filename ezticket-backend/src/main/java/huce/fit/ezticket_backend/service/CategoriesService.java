@@ -23,7 +23,7 @@ public class CategoriesService {
 
     @Transactional(readOnly = true)
     public List<CategoryDto> listCategories() {
-        List<Category> categories = categoryRepository.findAll();
+        List<Category> categories = categoryRepository.findAllByOrderByCreatedAtDescIdDesc();
         if (categories.isEmpty()) {
             return List.of();
         }

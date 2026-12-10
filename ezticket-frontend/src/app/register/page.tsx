@@ -50,6 +50,10 @@ function RegisterForm() {
       setErrorMessage("Mật khẩu phải từ 8 đến 72 ký tự.");
       return;
     }
+    if (!(/[a-zA-Z]/.test(password) && /\d/.test(password))) {
+      setErrorMessage("Mật khẩu cần bao gồm cả chữ cái và chữ số.");
+      return;
+    }
     if (password !== confirmPassword) {
       setErrorMessage("Mật khẩu xác nhận không khớp.");
       return;
@@ -58,11 +62,11 @@ function RegisterForm() {
     setIsSubmitting(true);
     try {
       const result = await register({
-        fullName,
-        email,
+        fullName: fullName.trim(),
+        email: email.trim(),
         password,
-        phone,
-        address,
+        phone: phone.trim() || undefined,
+        address: address.trim() || undefined,
       });
 
       if (result.success) {
@@ -122,7 +126,7 @@ function RegisterForm() {
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="Nhập họ tên đầy đủ có dấu"
-                    className="w-full h-10 pl-10 pr-3.5 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                    className="w-full h-11 sm:h-10 pl-10 pr-3.5 text-base sm:text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
                   />
                 </div>
               </div>
@@ -140,7 +144,7 @@ function RegisterForm() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="email@domain.com"
-                    className="w-full h-10 pl-10 pr-3.5 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                    className="w-full h-11 sm:h-10 pl-10 pr-3.5 text-base sm:text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
                   />
                 </div>
               </div>
@@ -149,17 +153,16 @@ function RegisterForm() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
-                    Số điện thoại <span className="text-red-500">*</span>
+                    Số điện thoại (Tùy chọn)
                   </label>
                   <div className="relative">
                     <Phone className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="tel"
-                      required
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="0901 234 567"
-                      className="w-full h-10 pl-10 pr-3.5 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                      className="w-full h-11 sm:h-10 pl-10 pr-3.5 text-base sm:text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
                     />
                   </div>
                 </div>
@@ -175,7 +178,7 @@ function RegisterForm() {
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
                       placeholder="Hà Nội, TP.HCM..."
-                      className="w-full h-10 pl-10 pr-3.5 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                      className="w-full h-11 sm:h-10 pl-10 pr-3.5 text-base sm:text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
                     />
                   </div>
                 </div>
@@ -195,12 +198,12 @@ function RegisterForm() {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full h-10 pl-10 pr-12 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                      className="w-full h-11 sm:h-10 pl-10 pr-14 text-base sm:text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#0F766E] dark:text-teal-400 hover:underline cursor-pointer"
+                      className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] px-2.5 flex items-center justify-center rounded-lg text-xs font-semibold text-[#0F766E] dark:text-teal-400 hover:underline cursor-pointer"
                     >
                       {showPassword ? "Ẩn" : "Hiện"}
                     </button>
@@ -219,12 +222,12 @@ function RegisterForm() {
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full h-10 pl-10 pr-12 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                      className="w-full h-11 sm:h-10 pl-10 pr-14 text-base sm:text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
                     />
                     <button
                       type="button"
                       onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#0F766E] dark:text-teal-400 hover:underline cursor-pointer"
+                      className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] px-2.5 flex items-center justify-center rounded-lg text-xs font-semibold text-[#0F766E] dark:text-teal-400 hover:underline cursor-pointer"
                     >
                       {showConfirmPassword ? "Ẩn" : "Hiện"}
                     </button>
@@ -233,7 +236,7 @@ function RegisterForm() {
               </div>
 
               <p className="text-[11px] text-slate-400">
-                Mật khẩu tối thiểu 8 ký tự, nên kết hợp chữ cái và chữ số.
+                Mật khẩu từ 8–72 ký tự, bao gồm cả chữ cái và chữ số.
               </p>
 
               {/* Terms checkbox */}

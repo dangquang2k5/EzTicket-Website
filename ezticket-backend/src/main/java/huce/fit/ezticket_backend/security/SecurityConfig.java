@@ -59,6 +59,8 @@ public class SecurityConfig {
                         // Các endpoint auth công khai (đăng ký, đăng nhập, refresh token, đăng xuất, quên mật khẩu)
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/ws-ezticket", "/ws-ezticket/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/payments/config", "/api/payments/vnpay/return", "/api/payments/vnpay/ipn", "/api/payments/payos/return").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/payments/payos/webhook").permitAll()
                         .requestMatchers("/api/payments/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/events/**", "/api/categories/**").permitAll()
                         // Tiêu chuẩn 4: Guards ngăn tài khoản thường truy cập endpoint quản trị viên

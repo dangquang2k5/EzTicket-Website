@@ -24,6 +24,8 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { apiClient, unwrapEnvelope } from "@/lib/api";
+import { AdminPagination } from "@/components/admin/admin-pagination";
+import { useClientPagination } from "@/hooks/use-client-pagination";
 
 interface Category {
   id: number;
@@ -103,6 +105,17 @@ export default function AdminCategoriesPage() {
       c.description.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
+  const {
+    currentPage,
+    pageSize,
+    totalItems,
+    totalPages,
+    paginatedItems: paginatedCategories,
+    setPage,
+    setPageSize,
+    resetPage,
+  } = useClientPagination(filtered);
+
   const handleNew = () => {
     setEditingId(-1); // -1 means "create new"
     setForm({ name: "", slug: "", description: "", icon: "music" });
@@ -158,7 +171,15 @@ export default function AdminCategoriesPage() {
       setFormErrors(errs);
       return;
     }
-    const now = new Date().toLocaleString("vi-VN").replace(",", "").slice(0, 16).replace("T", " ");
+    const now = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(new Date());
     if (editingId === -1) {
       const res = await apiClient<unknown>("/api/admin/categories", {
         method: "POST",
@@ -168,7 +189,14 @@ export default function AdminCategoriesPage() {
           description: form.description.trim(),
         }),
       });
-      const created = unwrapEnvelope<{ id: number; name: string; slug: string; description?: string }>(res.data);
+      const created = unwrapEnvelope<{
+        id: number;
+        name: string;
+        slug: string;
+        description?: string;
+        createdAt?: string;
+        updatedAt?: string;
+      }>(res.data);
       if (!res.ok || !created?.id) {
         toast.error(res.message || "Không thể tạo danh mục mới. Vui lòng kiểm tra lại tên/slug.");
         return;
@@ -179,10 +207,11 @@ export default function AdminCategoriesPage() {
         slug: created.slug || form.slug.trim(),
         description: created.description ?? form.description.trim(),
         icon: form.icon,
-        createdAt: now,
-        updatedAt: now,
+        createdAt: created.createdAt ? created.createdAt.replace("T", " ").slice(0, 16) : now,
+        updatedAt: created.updatedAt ? created.updatedAt.replace("T", " ").slice(0, 16) : now,
       };
       setCategories([newCat, ...categories]);
+      resetPage();
       toast.success(`Đã tạo danh mục "${newCat.name}" thành công!`);
     } else {
       const res = await apiClient<unknown>(`/api/admin/categories/${editingId}`, {
@@ -197,7 +226,12 @@ export default function AdminCategoriesPage() {
         toast.error(res.message || "Không thể cập nhật danh mục. Vui lòng kiểm tra lại dữ liệu.");
         return;
       }
-      const updated = unwrapEnvelope<{ name?: string; slug?: string; description?: string }>(res.data);
+      const updated = unwrapEnvelope<{
+        name?: string;
+        slug?: string;
+        description?: string;
+        updatedAt?: string;
+      }>(res.data);
       setCategories((prev) =>
         prev.map((c) =>
           c.id === editingId
@@ -207,7 +241,7 @@ export default function AdminCategoriesPage() {
                 slug: updated?.slug || form.slug.trim(),
                 description: updated?.description ?? form.description.trim(),
                 icon: form.icon,
-                updatedAt: now,
+                updatedAt: updated?.updatedAt ? updated.updatedAt.replace("T", " ").slice(0, 16) : now,
               }
             : c
         )
@@ -291,7 +325,7 @@ export default function AdminCategoriesPage() {
                 <form onSubmit={handleSave} className="space-y-4">
                   <div className="space-y-1.5">
                     <Label htmlFor="cat-name" className="text-xs font-semibold">
-                      Tên danh mục *
+                      Tên danh mục <span className="text-destructive">*</span>
                     </Label>
                     <Input
                       id="cat-name"
@@ -305,7 +339,7 @@ export default function AdminCategoriesPage() {
 
                   <div className="space-y-1.5">
                     <Label htmlFor="cat-slug" className="text-xs font-semibold">
-                      Slug (URL) *
+                      Slug (URL) <span className="text-destructive">*</span>
                     </Label>
                     <div className="relative">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground select-none">
@@ -372,7 +406,10 @@ export default function AdminCategoriesPage() {
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                resetPage();
+              }}
               placeholder="Tìm danh mục theo tên, slug, mô tả..."
               className="w-full pl-9 pr-4 py-2 text-xs sm:text-sm border border-border rounded-xl bg-card focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
             />
@@ -398,7 +435,7 @@ export default function AdminCategoriesPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {filtered.map((cat) => {
+                  {paginatedCategories.map((cat) => {
                     const Icon = ICON_MAP[cat.icon] || Tag;
                     const isRowEditing = editingId === cat.id;
                     return (
@@ -465,7 +502,7 @@ export default function AdminCategoriesPage() {
                       </tr>
                     );
                   })}
-                  {filtered.length === 0 && (
+                  {paginatedCategories.length === 0 && (
                     <tr>
                       <td colSpan={4} className="text-center py-12 text-muted-foreground">
                         <Layers className="h-10 w-10 mx-auto mb-2 opacity-30" />
@@ -476,6 +513,15 @@ export default function AdminCategoriesPage() {
                 </tbody>
               </table>
             </div>
+            <AdminPagination
+              currentPage={currentPage}
+              pageSize={pageSize}
+              totalItems={totalItems}
+              totalPages={totalPages}
+              itemLabel="danh mục"
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+            />
           </Card>
         </div>
       </div>

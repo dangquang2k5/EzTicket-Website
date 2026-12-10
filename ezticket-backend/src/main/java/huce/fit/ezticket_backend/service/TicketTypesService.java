@@ -252,8 +252,10 @@ public class TicketTypesService {
                 .orElseThrow(() -> new AuthException(HttpStatus.NOT_FOUND, "TICKET_TYPE_NOT_FOUND", "Hạng vé không tồn tại"));
         LocalDateTime now = LocalDateTime.now(bookingClock);
 
-        EventShowing targetShowing = tier.getShowing();
-        if (req.getShowingId() != null && !req.getShowingId().equals(tier.getShowing().getId())) {
+        EventShowing originalShowing = tier.getShowing();
+        EventShowing targetShowing = originalShowing;
+        boolean changedShowing = req.getShowingId() != null && !req.getShowingId().equals(originalShowing.getId());
+        if (changedShowing) {
             if (tier.getSoldQuantity() > 0 || orderRepository.existsByOrderItemsTicketTypeId(id)) {
                 throw new AuthException(HttpStatus.CONFLICT, "TICKET_TYPE_HAS_SALES",
                         "Không thể chuyển suất diễn cho hạng vé đã phát sinh đơn hàng hoặc vé bán");
@@ -261,16 +263,20 @@ public class TicketTypesService {
             targetShowing = showingRepository.findById(req.getShowingId())
                     .filter(s -> s.getEvent().getId().equals(tier.getEvent().getId()))
                     .orElseThrow(() -> new AuthException(HttpStatus.NOT_FOUND, "SHOWING_NOT_FOUND", "Suất diễn không thuộc sự kiện này"));
-            tier.setShowing(targetShowing);
         }
 
+        String nextName = (req.getName() != null && !req.getName().isBlank())
+                ? req.getName().trim()
+                : tier.getName();
+        boolean changedName = !nextName.equals(tier.getName());
+        if ((changedShowing || changedName)
+                && ticketTypeRepository.existsByShowingIdAndName(targetShowing.getId(), nextName)) {
+            throw new AuthException(HttpStatus.CONFLICT, "TIER_NAME_EXISTS", "Tên hạng vé đã tồn tại trong suất diễn này");
+        }
+        if (changedShowing) {
+            tier.setShowing(targetShowing);
+        }
         if (req.getName() != null && !req.getName().isBlank()) {
-            String nextName = req.getName().trim();
-            boolean changedShowing = !targetShowing.getId().equals(tier.getShowing().getId());
-            if ((!nextName.equalsIgnoreCase(tier.getName()) || changedShowing)
-                    && ticketTypeRepository.existsByShowingIdAndName(targetShowing.getId(), nextName)) {
-                throw new AuthException(HttpStatus.CONFLICT, "TIER_NAME_EXISTS", "Tên hạng vé đã tồn tại trong suất diễn này");
-            }
             tier.setName(nextName);
         }
         if (req.getPrice() != null) {
@@ -288,9 +294,6 @@ public class TicketTypesService {
                                 + ") và đang giữ chỗ (" + held + ")");
             }
             tier.setTotalQuantity(req.getTotalQuantity());
-            if (tier.getStatus() == TicketTypeStatus.SOLD_OUT && tier.getTotalQuantity() > tier.getSoldQuantity() + held) {
-                tier.setStatus(TicketTypeStatus.OPEN);
-            }
         }
         if (req.getMaxPerOrder() != null) {
             if (req.getMaxPerOrder() <= 0) {
@@ -306,6 +309,9 @@ public class TicketTypesService {
         }
         if (req.getStatus() != null && !req.getStatus().isBlank()) {
             tier.setStatus(parseTicketTypeStatusStrict(req.getStatus()));
+        }
+        if (tier.getStatus() == TicketTypeStatus.SOLD_OUT && tier.getTotalQuantity() > tier.getSoldQuantity() + held) {
+            tier.setStatus(TicketTypeStatus.OPEN);
         }
         TicketType saved = ticketTypeRepository.save(tier);
         eventPublisher.publishEvent(new InventoryChangedEvent(tier.getEvent().getId(), "TIER_UPDATED"));

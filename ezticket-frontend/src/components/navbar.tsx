@@ -193,7 +193,7 @@ function NavbarInner() {
               {isAdmin && (
                 <Link
                   href="/admin"
-                  className="hidden xl:inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 transition-colors"
+                  className="hidden lg:inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 transition-colors"
                 >
                   <Shield className="h-3.5 w-3.5" />
                   <span>Quản trị</span>
@@ -319,11 +319,12 @@ function NavbarInner() {
             </div>
           )}
 
-          {/* Mobile hamburger */}
+          {/* Mobile & Tablet Portrait hamburger (matches hidden lg:flex desktop nav) */}
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors"
+            aria-expanded={mobileMenuOpen}
+            className="lg:hidden p-2.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
             aria-label="Toggle menu"
           >
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -331,18 +332,18 @@ function NavbarInner() {
         </div>
       </div>
 
-      {/* Mobile Menu Drawer */}
+      {/* Mobile & Tablet Menu Drawer */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-t border-border bg-white dark:bg-[#132220] px-4 py-4 space-y-4 shadow-lg">
-          <form onSubmit={handleSearchSubmit} className="space-y-2">
+        <div className="lg:hidden border-t border-border bg-white dark:bg-[#132220] px-4 py-4 space-y-4 shadow-lg max-h-[calc(100dvh-4rem)] overflow-y-auto">
+          <form onSubmit={handleSearchSubmit} className="space-y-2 md:hidden">
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
               <input
                 type="text"
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
                 placeholder="Tìm sự kiện, nghệ sĩ, địa điểm..."
-                className="w-full h-9 pl-9 pr-3 text-xs bg-[#F7F5F0] dark:bg-[#0B1615] border border-border rounded-xl focus:outline-none focus:border-[#0F766E]"
+                className="w-full h-11 pl-9 pr-3 text-base sm:text-xs bg-[#F7F5F0] dark:bg-[#0B1615] border border-border rounded-xl focus:outline-none focus:border-[#0F766E]"
               />
             </div>
             <div className="flex gap-2">
@@ -350,7 +351,7 @@ function NavbarInner() {
                 value={selectedCity}
                 onChange={(e) => setSelectedCity(e.target.value)}
                 aria-label="Chọn thành phố trên di động"
-                className="flex-1 h-9 px-3 text-xs bg-[#F7F5F0] dark:bg-[#0B1615] border border-border rounded-xl"
+                className="flex-1 h-11 px-3 text-base sm:text-xs bg-[#F7F5F0] dark:bg-[#0B1615] border border-border rounded-xl"
               >
                 <option value="ALL">Toàn quốc</option>
                 <option value="Hà Nội">Hà Nội</option>
@@ -358,17 +359,17 @@ function NavbarInner() {
                 <option value="Đà Nẵng">Đà Nẵng</option>
                 <option value="Cần Thơ">Cần Thơ</option>
               </select>
-              <Button type="submit" size="sm" className="h-9 px-4 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold">
+              <Button type="submit" size="sm" className="h-11 px-5 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold">
                 Tìm kiếm
               </Button>
             </div>
           </form>
 
-          <div className="pt-2 border-t border-border flex flex-col space-y-1 text-xs">
+          <div className="pt-2 md:pt-0 md:border-t-0 border-t border-border flex flex-col space-y-1 text-sm sm:text-xs">
             <Link
               href="/"
               onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center gap-2.5 px-3 py-2 rounded-lg font-semibold text-slate-800 dark:text-slate-200 hover:bg-[#F7F5F0] dark:hover:bg-slate-800/60"
+              className="flex items-center gap-2.5 px-3 py-2.5 min-h-11 rounded-xl font-semibold text-slate-800 dark:text-slate-200 hover:bg-[#F7F5F0] dark:hover:bg-slate-800/60"
             >
               <Home className="h-4 w-4 text-[#0F766E]" />
               <span>Trang chủ</span>
@@ -376,7 +377,7 @@ function NavbarInner() {
             <Link
               href="/events"
               onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center gap-2.5 px-3 py-2 rounded-lg font-semibold text-slate-800 dark:text-slate-200 hover:bg-[#F7F5F0] dark:hover:bg-slate-800/60"
+              className="flex items-center gap-2.5 px-3 py-2.5 min-h-11 rounded-xl font-semibold text-slate-800 dark:text-slate-200 hover:bg-[#F7F5F0] dark:hover:bg-slate-800/60"
             >
               <Compass className="h-4 w-4 text-[#0F766E]" />
               <span>Khám phá sự kiện</span>
@@ -387,7 +388,7 @@ function NavbarInner() {
                 <Link
                   href="/my-tickets"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-2.5 px-3 py-2 rounded-lg font-semibold text-slate-800 dark:text-slate-200 hover:bg-[#F7F5F0] dark:hover:bg-slate-800/60"
+                  className="flex items-center gap-2.5 px-3 py-2.5 min-h-11 rounded-xl font-semibold text-slate-800 dark:text-slate-200 hover:bg-[#F7F5F0] dark:hover:bg-slate-800/60"
                 >
                   <Ticket className="h-4 w-4 text-[#0F766E]" />
                   <span>Vé của tôi</span>
@@ -395,7 +396,7 @@ function NavbarInner() {
                 <Link
                   href="/orders"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-2.5 px-3 py-2 rounded-lg font-semibold text-slate-800 dark:text-slate-200 hover:bg-[#F7F5F0] dark:hover:bg-slate-800/60"
+                  className="flex items-center gap-2.5 px-3 py-2.5 min-h-11 rounded-xl font-semibold text-slate-800 dark:text-slate-200 hover:bg-[#F7F5F0] dark:hover:bg-slate-800/60"
                 >
                   <ShoppingBag className="h-4 w-4 text-[#0F766E]" />
                   <span>Đơn hàng của tôi</span>
@@ -403,7 +404,7 @@ function NavbarInner() {
                 <Link
                   href="/profile"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-2.5 px-3 py-2 rounded-lg font-semibold text-slate-800 dark:text-slate-200 hover:bg-[#F7F5F0] dark:hover:bg-slate-800/60"
+                  className="flex items-center gap-2.5 px-3 py-2.5 min-h-11 rounded-xl font-semibold text-slate-800 dark:text-slate-200 hover:bg-[#F7F5F0] dark:hover:bg-slate-800/60"
                 >
                   <User className="h-4 w-4 text-[#0F766E]" />
                   <span>Hồ sơ cá nhân</span>
@@ -412,7 +413,7 @@ function NavbarInner() {
                   <Link
                     href="/admin"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-lg font-semibold text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30"
+                    className="flex items-center gap-2.5 px-3 py-2.5 min-h-11 rounded-xl font-semibold text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30"
                   >
                     <Shield className="h-4 w-4" />
                     <span>Quản trị hệ thống</span>
@@ -421,7 +422,7 @@ function NavbarInner() {
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="flex items-center gap-2.5 px-3 py-2 rounded-lg font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-left"
+                  className="flex items-center gap-2.5 px-3 py-2.5 min-h-11 rounded-xl font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-left"
                 >
                   <LogOut className="h-4 w-4" />
                   <span>Đăng xuất</span>
@@ -432,14 +433,14 @@ function NavbarInner() {
                 <Link
                   href="/login"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="h-9 inline-flex items-center justify-center rounded-xl border border-border font-semibold text-slate-800 dark:text-slate-200"
+                  className="h-11 inline-flex items-center justify-center rounded-xl border border-border font-semibold text-slate-800 dark:text-slate-200"
                 >
                   Đăng nhập
                 </Link>
                 <Link
                   href="/register"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="h-9 inline-flex items-center justify-center rounded-xl bg-[#0F766E] text-white font-semibold"
+                  className="h-11 inline-flex items-center justify-center rounded-xl bg-[#0F766E] text-white font-semibold"
                 >
                   Đăng ký
                 </Link>

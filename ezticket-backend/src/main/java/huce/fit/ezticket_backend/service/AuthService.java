@@ -67,12 +67,19 @@ public class AuthService {
             throw new AuthException(HttpStatus.CONFLICT, "EMAIL_EXISTS", "Email đã được sử dụng");
         }
 
+        String normalizedPhone = (request.getPhone() != null && !request.getPhone().isBlank())
+                ? request.getPhone().trim()
+                : null;
+        String normalizedAddress = (request.getAddress() != null && !request.getAddress().isBlank())
+                ? request.getAddress().trim()
+                : null;
+
         User user = User.builder()
                 .fullName(request.getFullName() != null ? request.getFullName().trim() : "")
                 .email(normalizedEmail)
                 .passwordHash(passwordEncoder.encode(request.getPassword()))
-                .phone(request.getPhone())
-                .address(request.getAddress())
+                .phone(normalizedPhone)
+                .address(normalizedAddress)
                 .role(UserRole.USER)
                 .status(UserStatus.ACTIVE)
                 .build();

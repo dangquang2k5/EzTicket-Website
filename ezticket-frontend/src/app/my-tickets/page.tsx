@@ -7,6 +7,8 @@ import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { UserProfileSidebar } from "@/components/user-profile-sidebar";
 import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/ui/native-select";
+import { PaginationBar } from "@/components/ui/pagination-bar";
 import { useAuth } from "@/context/auth-context";
 import {
   ApiError,
@@ -27,6 +29,7 @@ import {
   User,
 } from "lucide-react";
 import { toast } from "sonner";
+import { normalizeVietnamIso } from "@/lib/utils";
 
 interface TicketPage {
   content: TicketItem[];
@@ -169,6 +172,9 @@ function TicketsList({ defaultHolderName }: { defaultHolderName?: string }) {
     setPage(next);
     setDetail(null);
     setActionError(null);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   };
 
   const copyCode = (code: string) => {
@@ -178,7 +184,8 @@ function TicketsList({ defaultHolderName }: { defaultHolderName?: string }) {
 
   const formatDateTime = (isoString: string) => {
     try {
-      const date = new Date(isoString);
+      const date = new Date(normalizeVietnamIso(isoString));
+      if (Number.isNaN(date.getTime())) return isoString;
       return date.toLocaleString("vi-VN", {
         timeZone: "Asia/Ho_Chi_Minh",
         hour: "2-digit",
@@ -289,10 +296,10 @@ function TicketsList({ defaultHolderName }: { defaultHolderName?: string }) {
           <label htmlFor="ticket-status-filter" className="text-slate-500 sr-only">
             Lọc trạng thái vé
           </label>
-          <select
+          <NativeSelect
             id="ticket-status-filter"
             aria-label="Lọc trạng thái vé"
-            className="h-8 px-3 text-xs font-medium rounded-xl border border-border bg-white dark:bg-[#132220] text-slate-700 dark:text-slate-200"
+            className="h-9 sm:h-8 bg-white dark:bg-[#132220] text-slate-700 dark:text-slate-200"
             value={status}
             onChange={(event) => {
               setStatus(event.target.value);
@@ -304,7 +311,7 @@ function TicketsList({ defaultHolderName }: { defaultHolderName?: string }) {
             <option value="USED">Đã sử dụng</option>
             <option value="EXPIRED">Đã hết hạn</option>
             <option value="CANCELLED">Đã hủy</option>
-          </select>
+          </NativeSelect>
         </div>
       </div>
 
@@ -437,7 +444,7 @@ function TicketsList({ defaultHolderName }: { defaultHolderName?: string }) {
               <div className="flex items-center gap-2 pt-0.5">
                 <Button
                   size="sm"
-                  className="bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold h-8.5 px-3.5 rounded-xl flex-1 gap-1.5 cursor-pointer"
+                  className="bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold h-10 sm:h-8.5 px-3.5 rounded-xl flex-1 gap-1.5 cursor-pointer"
                   onClick={() => void openDetail(ticket.code)}
                 >
                   <QrCode aria-hidden="true" className="h-3.5 w-3.5 text-amber-300" />
@@ -447,7 +454,7 @@ function TicketsList({ defaultHolderName }: { defaultHolderName?: string }) {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="text-xs font-semibold h-8.5 px-3.5 rounded-xl gap-1.5 cursor-pointer"
+                  className="text-xs font-semibold h-10 sm:h-8.5 px-3.5 rounded-xl gap-1.5 cursor-pointer"
                   onClick={() => void download(ticket.code)}
                   disabled={downloading === ticket.code}
                 >
@@ -462,37 +469,19 @@ function TicketsList({ defaultHolderName }: { defaultHolderName?: string }) {
 
       {/* Pagination Bar */}
       {data && data.totalPages > 0 && (
-        <nav
-          aria-label="Phân trang vé"
-          className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-border text-xs"
-        >
-          <span className="text-slate-500">
-            Hiển thị <strong>{data.content.length}</strong> / {data.totalElements} vé
-          </span>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className="rounded-xl text-xs"
-              disabled={page === 0 || loading}
-              onClick={() => selectPage(page - 1)}
-            >
-              Trang trước
-            </Button>
-            <span className="font-semibold text-slate-700 dark:text-slate-300 px-2">
-              Trang {page + 1} / {data.totalPages}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              className="rounded-xl text-xs"
-              disabled={page + 1 >= data.totalPages || loading}
-              onClick={() => selectPage(page + 1)}
-            >
-              Trang sau
-            </Button>
-          </div>
-        </nav>
+        <PaginationBar
+          currentPage={page + 1}
+          totalPages={data.totalPages}
+          totalItems={data.totalElements}
+          pageSize={10}
+          displayedCount={data.content.length}
+          itemLabel="vé"
+          ariaLabel="Phân trang vé"
+          disabled={loading}
+          showRangeSummary={false}
+          onPageChange={(nextOneBased) => selectPage(nextOneBased - 1)}
+          className="pt-4 mt-0"
+        />
       )}
 
       {/* Accessible Region for Regression Test */}
@@ -509,11 +498,11 @@ function TicketsList({ defaultHolderName }: { defaultHolderName?: string }) {
       {/* BOARDING PASS E-TICKET MODAL */}
       {popupOpen && detail && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs animate-in fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-xs animate-in fade-in"
           onClick={() => setPopupOpen(false)}
         >
           <div
-            className="bg-white dark:bg-[#132220] rounded-3xl max-w-sm w-full overflow-hidden shadow-2xl border border-border"
+            className="bg-white dark:bg-[#132220] rounded-3xl max-w-sm w-full max-h-[90dvh] overflow-y-auto overflow-x-hidden shadow-2xl border border-border"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Pass Header */}

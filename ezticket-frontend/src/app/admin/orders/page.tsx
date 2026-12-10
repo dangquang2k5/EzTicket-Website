@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { type AdminOrder } from "@/data/mock-admin-data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -31,6 +32,49 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { apiClient, unwrapEnvelope } from "@/lib/api";
+import { normalizePaymentMethod } from "@/lib/payment-labels";
+import { AdminPagination } from "@/components/admin/admin-pagination";
+import { useClientPagination } from "@/hooks/use-client-pagination";
+
+interface AdminOrderApiDto {
+  id: number;
+  orderCode: string;
+  eventTitle?: string;
+  userName?: string;
+  userEmail?: string;
+  userPhone?: string;
+  totalAmount: number;
+  paymentMethod?: string;
+  paymentStatus?: string;
+  paymentRef?: string;
+  status: string;
+  createdAt?: string;
+  items?: Array<{ ticketTypeName?: string; quantity: number; unitPrice: number }>;
+}
+
+function mapAdminOrderDto(o: AdminOrderApiDto): AdminOrder {
+  return {
+    id: String(o.id),
+    orderCode: o.orderCode,
+    eventTitle: o.eventTitle || o.items?.[0]?.ticketTypeName || "Sự kiện EzTicket",
+    customerName: o.userName || (o.userEmail ? o.userEmail.split("@")[0] : "Khách hàng"),
+    customerEmail: o.userEmail || "customer@ezticket.vn",
+    customerPhone: o.userPhone || "—",
+    ticketDetails: (o.items || []).map((i) => ({
+      tierName: i.ticketTypeName || "Vé sự kiện",
+      quantity: i.quantity,
+      price: i.unitPrice,
+    })),
+    totalAmount: Number(o.totalAmount || 0),
+    paymentMethod: normalizePaymentMethod(o.paymentMethod),
+    paymentStatus: o.paymentStatus,
+    paymentRef: o.paymentRef,
+    status: (["PAID", "HOLDING", "EXPIRED", "CANCELLED"].includes(o.status)
+      ? o.status
+      : "HOLDING") as AdminOrder["status"],
+    createdAt: (o.createdAt || "").replace("T", " ").slice(0, 19),
+  };
+}
 
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<AdminOrder[]>([]);
@@ -39,57 +83,14 @@ export default function AdminOrdersPage() {
   const [selectedOrder, setSelectedOrder] = useState<AdminOrder | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isResendingEmail, setIsResendingEmail] = useState(false);
+  const [isMutatingOrder, setIsMutatingOrder] = useState(false);
 
   const loadAdminOrders = useCallback(async (notify = false) => {
     try {
       const res = await apiClient<unknown>("/api/admin/orders");
-      const list = unwrapEnvelope<
-        Array<{
-          id: number;
-          orderCode: string;
-          eventTitle?: string;
-          userName?: string;
-          userEmail?: string;
-          userPhone?: string;
-          totalAmount: number;
-          paymentMethod?: string;
-          paymentStatus?: string;
-          paymentRef?: string;
-          status: string;
-          createdAt?: string;
-          items?: Array<{ ticketTypeName?: string; quantity: number; unitPrice: number }>;
-        }>
-      >(res.data);
+      const list = unwrapEnvelope<AdminOrderApiDto[]>(res.data);
       if (res.ok && Array.isArray(list)) {
-        setOrders(
-          list.map((o) => ({
-            id: String(o.id),
-            orderCode: o.orderCode,
-            eventTitle: o.eventTitle || o.items?.[0]?.ticketTypeName || "Sự kiện EzTicket",
-            customerName: o.userName || (o.userEmail ? o.userEmail.split("@")[0] : "Khách hàng"),
-            customerEmail: o.userEmail || "customer@ezticket.vn",
-            customerPhone: o.userPhone || "—",
-            ticketDetails: (o.items || []).map((i) => ({
-              tierName: i.ticketTypeName || "Vé sự kiện",
-              quantity: i.quantity,
-              price: i.unitPrice,
-            })),
-            totalAmount: Number(o.totalAmount || 0),
-            paymentMethod: o.paymentMethod?.includes("MOMO")
-              ? "MOMO"
-              : o.paymentMethod?.includes("CARD")
-                ? "CREDIT_CARD"
-                : o.paymentMethod?.includes("QR")
-                  ? "VIETQR"
-                  : "DIRECT",
-            paymentStatus: o.paymentStatus,
-            paymentRef: o.paymentRef,
-            status: (["PAID", "HOLDING", "EXPIRED", "CANCELLED"].includes(o.status)
-              ? o.status
-              : "HOLDING") as AdminOrder["status"],
-            createdAt: (o.createdAt || "").replace("T", " ").slice(0, 19),
-          }))
-        );
+        setOrders(list.map(mapAdminOrderDto));
         if (notify) toast.success("Đã đồng bộ danh sách đơn hàng mới nhất");
         return;
       }
@@ -122,6 +123,17 @@ export default function AdminOrdersPage() {
     return matchSearch && matchStatus;
   });
 
+  const {
+    currentPage,
+    pageSize,
+    totalItems,
+    totalPages,
+    paginatedItems: paginatedOrders,
+    setPage,
+    setPageSize,
+    resetPage,
+  } = useClientPagination(filteredOrders);
+
   // Calculate metrics
   const totalRevenue = orders
     .filter((o) => o.status === "PAID")
@@ -136,10 +148,35 @@ export default function AdminOrdersPage() {
     setIsDetailOpen(true);
   };
 
-  const handleUpdateStatus = async (orderId: string, newStatus: AdminOrder["status"]) => {
+  const applyOrderPatch = (orderId: string, updated: AdminOrder) => {
+    setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
+    setSelectedOrder((prev) => (prev && prev.id === orderId ? updated : prev));
+  };
+
+  const syncSingleOrderFromServer = async (numId: number, fallbackPatch: Partial<AdminOrder>) => {
+    const detailRes = await apiClient<unknown>(`/api/orders/${numId}`);
+    const detailDto = unwrapEnvelope<AdminOrderApiDto>(detailRes.data);
+    if (detailRes.ok && detailDto?.id) {
+      applyOrderPatch(String(numId), mapAdminOrderDto(detailDto));
+      return;
+    }
+    const orderId = String(numId);
+    setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, ...fallbackPatch } : o)));
+    setSelectedOrder((prev) =>
+      prev && prev.id === orderId ? { ...prev, ...fallbackPatch } : prev
+    );
+  };
+
+  const handleCancelOrder = async (orderId: string) => {
+    if (isMutatingOrder) return;
     const numId = Number(orderId);
-    if (!Number.isNaN(numId) && newStatus === "CANCELLED") {
-      const res = await apiClient(`/api/admin/orders/${numId}/cancel`, {
+    if (!Number.isSafeInteger(numId) || numId <= 0) {
+      toast.error("Mã đơn hàng không hợp lệ.");
+      return;
+    }
+    setIsMutatingOrder(true);
+    try {
+      const res = await apiClient<unknown>(`/api/admin/orders/${numId}/cancel`, {
         method: "POST",
         body: JSON.stringify({ reason: "Admin hủy đơn giữ chỗ" }),
       });
@@ -147,14 +184,19 @@ export default function AdminOrdersPage() {
         toast.error(res.message || "Không thể hủy đơn giữ chỗ này.");
         return;
       }
+      const canceledDto = unwrapEnvelope<AdminOrderApiDto>(res.data);
+      if (canceledDto?.id) {
+        applyOrderPatch(orderId, mapAdminOrderDto(canceledDto));
+      } else {
+        await syncSingleOrderFromServer(numId, {
+          status: "CANCELLED",
+          paymentStatus: "FAILED",
+        });
+      }
+      toast.success(`Đã cập nhật trạng thái đơn sang: ${getStatusLabel("CANCELLED")}`);
+    } finally {
+      setIsMutatingOrder(false);
     }
-    setOrders((prev) =>
-      prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
-    );
-    if (selectedOrder && selectedOrder.id === orderId) {
-      setSelectedOrder((prev) => (prev ? { ...prev, status: newStatus } : null));
-    }
-    toast.success(`Đã cập nhật trạng thái đơn sang: ${getStatusLabel(newStatus)}`);
   };
 
   const getStatusBadge = (status: AdminOrder["status"], paymentStatus?: string) => {
@@ -234,6 +276,18 @@ export default function AdminOrdersPage() {
         return (
           <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-500/10 text-indigo-600 border border-indigo-500/20">
             Thẻ Visa/Master
+          </span>
+        );
+      case "VNPAY":
+        return (
+          <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-sky-500/10 text-sky-600 border border-sky-500/20">
+            VNPay
+          </span>
+        );
+      case "PAYOS":
+        return (
+          <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-500/10 text-emerald-700 border border-emerald-500/20">
+            PayOS VietQR
           </span>
         );
     }
@@ -414,18 +468,25 @@ export default function AdminOrdersPage() {
           <Input
             placeholder="Tìm theo mã đơn (EZ-ORD-...), tên người mua, email, sự kiện..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              resetPage();
+            }}
             className="pl-9 h-9 text-xs"
           />
         </div>
 
         <div className="flex items-center gap-2 w-full sm:w-auto">
           <Filter className="h-4 w-4 text-muted-foreground hidden sm:block" />
-          <select
+          <NativeSelect
             aria-label="Lọc theo trạng thái thanh toán"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-9 w-full sm:w-56 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground"
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              resetPage();
+            }}
+            wrapperClassName="w-full sm:w-56"
+            className="rounded-lg"
           >
             <option value="ALL">Tất cả trạng thái ({orders.length})</option>
             <option value="PAID">Đã thanh toán (PAID)</option>
@@ -435,13 +496,74 @@ export default function AdminOrdersPage() {
             </option>
             <option value="EXPIRED">Hết hạn giữ vé (EXPIRED)</option>
             <option value="CANCELLED">Đã hủy đơn (CANCELLED)</option>
-          </select>
+          </NativeSelect>
         </div>
       </div>
 
-      {/* Orders Table */}
+      {/* Orders List (Mobile cards) + Table (Desktop) */}
       <div className="rounded-xl border border-border bg-card overflow-hidden shadow-sm">
-        <div className="overflow-x-auto">
+        <div className="md:hidden divide-y divide-border">
+          {paginatedOrders.length === 0 ? (
+            <div className="p-8 text-center text-xs text-muted-foreground">
+              Không tìm thấy đơn hàng nào phù hợp với bộ lọc tìm kiếm.
+            </div>
+          ) : (
+            paginatedOrders.map((order) => {
+              const totalTickets = order.ticketDetails.reduce((s, t) => s + t.quantity, 0);
+              return (
+                <div key={`m-${order.id}`} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-mono font-bold text-foreground text-xs">{order.orderCode}</p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">{order.createdAt}</p>
+                    </div>
+                    {getStatusBadge(order.status, order.paymentStatus)}
+                  </div>
+
+                  <div>
+                    <p className="font-semibold text-foreground text-xs line-clamp-2">{order.eventTitle}</p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
+                      {order.customerName} · {order.customerEmail}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {getPaymentMethodBadge(order.paymentMethod)}
+                    {order.ticketDetails.map((t, idx) => (
+                      <span
+                        key={idx}
+                        className="px-1.5 py-0.5 rounded bg-muted text-[10px] text-muted-foreground font-medium"
+                      >
+                        {t.tierName} x{t.quantity}
+                      </span>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-border/60">
+                    <div>
+                      <span className="font-mono font-bold text-foreground text-sm">
+                        {order.totalAmount.toLocaleString("vi-VN")} ₫
+                      </span>
+                      <span className="text-[11px] text-muted-foreground ml-1.5">
+                        ({totalTickets} vé)
+                      </span>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleOpenDetail(order)}
+                      className="h-8 gap-1.5 text-xs text-primary border-primary/25 rounded-lg"
+                    >
+                      <Eye className="h-3.5 w-3.5" /> Chi tiết
+                    </Button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-muted/50 border-b border-border text-muted-foreground font-semibold">
               <tr>
@@ -455,14 +577,14 @@ export default function AdminOrdersPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {filteredOrders.length === 0 ? (
+              {paginatedOrders.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="p-8 text-center text-muted-foreground">
                     Không tìm thấy đơn hàng nào phù hợp với bộ lọc tìm kiếm.
                   </td>
                 </tr>
               ) : (
-                filteredOrders.map((order) => {
+                paginatedOrders.map((order) => {
                   const totalTickets = order.ticketDetails.reduce(
                     (s, t) => s + t.quantity,
                     0
@@ -548,6 +670,15 @@ export default function AdminOrdersPage() {
             </tbody>
           </table>
         </div>
+        <AdminPagination
+          currentPage={currentPage}
+          pageSize={pageSize}
+          totalItems={totalItems}
+          totalPages={totalPages}
+          itemLabel="đơn hàng"
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
       </div>
 
       {/* ORDER DETAIL DIALOG */}
@@ -665,9 +796,16 @@ export default function AdminOrdersPage() {
                     <Button
                       size="sm"
                       variant="default"
+                      disabled={isMutatingOrder}
                       onClick={async () => {
+                        if (isMutatingOrder) return;
                         const numId = Number(selectedOrder.id);
-                        if (!Number.isNaN(numId)) {
+                        if (!Number.isSafeInteger(numId) || numId <= 0) {
+                          toast.error("Mã đơn hàng không hợp lệ.");
+                          return;
+                        }
+                        setIsMutatingOrder(true);
+                        try {
                           const res = await apiClient<unknown>(
                             `/api/payments/orders/${numId}/checkout?method=ADMIN_CONFIRM`,
                             { method: "POST" }
@@ -685,36 +823,29 @@ export default function AdminOrdersPage() {
                             statusDto?.orderStatus === "EXPIRED" ||
                             statusDto?.paymentStatus === "REVIEW_REQUIRED"
                           ) {
-                            setOrders((prev) =>
-                              prev.map((o) =>
-                                o.id === selectedOrder.id
-                                  ? {
-                                      ...o,
-                                      status: "EXPIRED",
-                                      paymentStatus:
-                                        statusDto?.paymentStatus || "REVIEW_REQUIRED",
-                                    }
-                                  : o
-                              )
-                            );
-                            setSelectedOrder((prev) =>
-                              prev
-                                ? {
-                                    ...prev,
-                                    status: "EXPIRED",
-                                    paymentStatus:
-                                      statusDto?.paymentStatus || "REVIEW_REQUIRED",
-                                  }
-                                : null
-                            );
+                            await syncSingleOrderFromServer(numId, {
+                              status: "EXPIRED",
+                              paymentStatus: statusDto?.paymentStatus || "REVIEW_REQUIRED",
+                              paymentMethod: "DIRECT",
+                            });
                             toast.warning(
                               statusDto?.message ||
                                 "Đơn đã hết hạn giữ chỗ, chuyển sang chờ đối soát hoàn tiền (không phát hành vé)."
                             );
                             return;
                           }
+                          await syncSingleOrderFromServer(numId, {
+                            status: "PAID",
+                            paymentStatus: statusDto?.paymentStatus || "SUCCEEDED",
+                            paymentMethod: "DIRECT",
+                          });
+                          toast.success(
+                            statusDto?.message ||
+                              `Đã đối soát thanh toán đơn sang: ${getStatusLabel("PAID")}`
+                          );
+                        } finally {
+                          setIsMutatingOrder(false);
                         }
-                        await handleUpdateStatus(selectedOrder.id, "PAID");
                       }}
                       className="h-8 text-xs gap-1 bg-[#0F766E] hover:bg-[#115E59] text-white cursor-pointer"
                     >
@@ -723,7 +854,8 @@ export default function AdminOrdersPage() {
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => void handleUpdateStatus(selectedOrder.id, "CANCELLED")}
+                      disabled={isMutatingOrder}
+                      onClick={() => void handleCancelOrder(selectedOrder.id)}
                       className="h-8 text-xs gap-1 text-destructive hover:text-destructive cursor-pointer"
                     >
                       <XCircle className="h-3.5 w-3.5" /> Hủy giữ chỗ &amp; hoàn kho

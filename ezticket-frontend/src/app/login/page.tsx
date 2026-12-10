@@ -105,7 +105,7 @@ function LoginForm() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="email@domain.com"
-                    className="w-full h-10 pl-10 pr-3.5 text-xs rounded-xl border border-border bg-background text-foreground placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                    className="w-full h-11 sm:h-10 pl-10 pr-3.5 text-base sm:text-xs rounded-xl border border-border bg-background text-foreground placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
                   />
                 </div>
               </div>
@@ -123,12 +123,12 @@ function LoginForm() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full h-10 pl-10 pr-14 text-xs rounded-xl border border-border bg-background text-foreground placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                    className="w-full h-11 sm:h-10 pl-10 pr-14 text-base sm:text-xs rounded-xl border border-border bg-background text-foreground placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#0F766E] dark:text-teal-400 hover:underline cursor-pointer"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] px-2.5 flex items-center justify-center rounded-lg text-xs font-semibold text-[#0F766E] dark:text-teal-400 hover:underline cursor-pointer"
                   >
                     {showPassword ? "Ẩn" : "Hiện"}
                   </button>

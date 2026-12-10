@@ -9,6 +9,9 @@
 .event-html a { text-decoration: underline; }
 .event-html table { display: block; max-width: 100%; overflow-x: auto; }
 
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {

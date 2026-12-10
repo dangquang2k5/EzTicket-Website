@@ -32,6 +32,9 @@ public class EventDto {
     private Long organizerId;
     private String organizerName;
     private String organizerLogoUrl;
+    private String organizerDescription;
+    private String organizerContactEmail;
+    private String organizerContactPhone;
     private List<ShowingDto> showings;
     private List<TierDto> ticketTypes;
 }

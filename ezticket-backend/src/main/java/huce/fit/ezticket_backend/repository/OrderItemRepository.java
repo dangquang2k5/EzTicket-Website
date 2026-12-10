@@ -13,7 +13,8 @@ import org.springframework.data.repository.query.Param;
 @Repository
 public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
 
-    List<OrderItem> findByOrderId(Long orderId);
+    @Query("select i from OrderItem i where i.order.id = :orderId order by i.ticketType.id asc, i.id asc")
+    List<OrderItem> findByOrderId(@Param("orderId") Long orderId);
 
     @Query("select distinct i.ticketType.id from OrderItem i where i.order.id = :orderId order by i.ticketType.id")
     List<Long> findTicketTypeIdsByOrderId(@Param("orderId") Long orderId);

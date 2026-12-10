@@ -198,4 +198,47 @@ class OrderMailServiceTest {
         assertThat(html).doesNotContain("<script>alert(1)</script>");
         assertThat(html).contains("&lt;script&gt;");
     }
+
+    @Test
+    void sendStrict_validatesEmptyMismatchMissingPdfAndUsesRecipientOverride() throws Exception {
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> service.sendOrderConfirmationStrict(null, List.of(1L), null, null))
+                .isInstanceOf(huce.fit.ezticket_backend.exception.BookingException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "INVALID_MAIL_DATA");
+
+        Order order = orderFixture();
+        Order otherOrder = Order.builder().id(999L).build();
+        Ticket mismatched = Ticket.builder().id(3L).order(otherOrder).build();
+        when(orderRepository.findForMail(501L)).thenReturn(Optional.of(order));
+        when(ticketRepository.findAllByIdIn(List.of(3L))).thenReturn(List.of(mismatched));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> service.sendOrderConfirmationStrict(501L, List.of(3L), null, null))
+                .isInstanceOf(huce.fit.ezticket_backend.exception.BookingException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "INVALID_MAIL_DATA");
+
+        Ticket t1 = ticketFixture(1L, "CODE-1", order);
+        when(ticketRepository.findAllByIdIn(List.of(1L))).thenReturn(List.of(t1));
+        when(ticketPdfService.getPdfBytes(1L)).thenReturn(new byte[0]);
+        MimeMessage mime = new MimeMessage(session);
+        when(mailSender.createMimeMessage()).thenReturn(mime);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> service.sendOrderConfirmationStrict(501L, List.of(1L), null, null))
+                .isInstanceOf(huce.fit.ezticket_backend.exception.BookingException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "MAIL_SEND_FAILED");
+
+        when(ticketPdfService.getPdfBytes(1L)).thenReturn(new byte[]{1, 2});
+        service.sendOrderConfirmationStrict(501L, List.of(1L), "override@ezticket.vn", "Tran Thi B");
+        verify(mailSender).send(mime);
+        assertThat(mime.getAllRecipients()[0].toString()).contains("override@ezticket.vn");
+    }
+
+    @Test
+    void maskEmail_masksShortLongAndInvalidValues() {
+        assertThat(OrderMailServiceImpl.maskEmail(null)).isEqualTo("***");
+        assertThat(OrderMailServiceImpl.maskEmail("invalid")).isEqualTo("***");
+        assertThat(OrderMailServiceImpl.maskEmail("ab@ezticket.vn")).isEqualTo("***@ezticket.vn");
+        assertThat(OrderMailServiceImpl.maskEmail("buyer@ezticket.vn")).isEqualTo("bu***@ezticket.vn");
+    }
 }

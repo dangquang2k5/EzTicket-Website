@@ -13,6 +13,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -27,6 +28,17 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("select o from Order o where o.id = :id")
     Optional<Order> findByIdForUpdate(@Param("id") Long id);
 
+    @EntityGraph(attributePaths = {"user"})
+    @Query("select o from Order o where o.id = :id")
+    Optional<Order> findByIdWithUser(@Param("id") Long id);
+
+    Optional<Order> findByPaymentRequestRef(String paymentRequestRef);
+
+    @Query("select o.id from Order o where o.paymentRequestRef = :reference")
+    Optional<Long> findIdByPaymentRequestRef(@Param("reference") String reference);
+
+    boolean existsByPaymentRef(String paymentRef);
+
     @EntityGraph(attributePaths = {"user", "orderItems", "orderItems.ticketType"})
     @Query("select o from Order o where o.id = :id")
     Optional<Order> findForMail(@Param("id") Long id);
@@ -35,12 +47,15 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("select o from Order o where o.id = :id")
     Optional<Order> findDetailById(@Param("id") Long id);
 
-    /** GET /api/orders/my (API Spec 8.3). */
-    @EntityGraph(attributePaths = {"user", "orderItems", "orderItems.ticketType", "orderItems.ticketType.event"})
+    /** GET /api/orders/my (API Spec 8.3). Paginates at DB level before batch-fetching items to avoid Hibernate in-memory pagination. */
+    @EntityGraph(attributePaths = {"user"})
     Page<Order> findByUserEmail(String email, Pageable pageable);
 
-    @EntityGraph(attributePaths = {"user", "orderItems", "orderItems.ticketType", "orderItems.ticketType.event"})
+    @EntityGraph(attributePaths = {"user"})
     Page<Order> findByUserEmailAndStatus(String email, OrderStatus status, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"user", "orderItems", "orderItems.ticketType", "orderItems.ticketType.event"})
+    List<Order> findWithDetailsByIdIn(Collection<Long> ids);
 
     long countByUserId(Long userId);
 

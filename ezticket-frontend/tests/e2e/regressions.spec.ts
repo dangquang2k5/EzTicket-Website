@@ -13,11 +13,11 @@ function eventFixture(id = 1, free = false) {
     ticketTypes: [tier], showings: [showing] };
 }
 
-async function backend(context: BrowserContext, options: { admin?: boolean; free?: boolean; paged?: boolean } = {}) {
+async function backend(context: BrowserContext, options: { admin?: boolean; free?: boolean; paged?: boolean; vnpayEnabled?: boolean; payosEnabled?: boolean } = {}) {
   const event = eventFixture(1, options.free);
   const state = { paid: false, held: false, refreshes: 0, denyRefresh: false, blockRefresh: false,
     releaseRefresh: () => {}, checkInFails: false, verifies: [] as unknown[], checkIns: [] as unknown[], checkoutCalls: 0,
-    blockFirstStatus: false, statusRequests: 0, releaseStatus: () => {} };
+    vnpayCheckouts: [] as unknown[], payosCheckouts: [] as unknown[], blockFirstStatus: false, statusRequests: 0, releaseStatus: () => {} };
   await context.addInitScript(({ admin }) => {
     localStorage.setItem("ezticket_token", "browser-token");
     localStorage.setItem("ezticket_user", JSON.stringify({ email: "buyer@example.test", fullName: "Test Buyer", role: admin ? "ADMIN" : "USER" }));
@@ -59,6 +59,33 @@ async function backend(context: BrowserContext, options: { admin?: boolean; free
       state.held = true;
       await success({ orderId: 17, orderCode: "ORD-REGRESSION", totalAmount: options.free ? 0 : 100000,
         serverTime: new Date().toISOString(), expiresAt: new Date(Date.now() + 600000).toISOString() });
+    } else if (path === "/api/payments/config") {
+      await success({ vnpayEnabled: !!options.vnpayEnabled, payosEnabled: !!options.payosEnabled });
+    } else if (path === "/api/payments/vnpay/orders/17/checkout") {
+      state.vnpayCheckouts.push(request.postDataJSON());
+      await success({
+        orderId: 17,
+        orderCode: "ORD-REGRESSION",
+        paymentRequestRef: "EZ1234567890abcdef1234567890abcdef",
+        paymentUrl: "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_TxnRef=EZ123",
+        expiresAt: new Date(Date.now() + 600000).toISOString(),
+      });
+    } else if (path === "/api/payments/payos/orders/17/checkout") {
+      state.payosCheckouts.push(request.postDataJSON());
+      await success({
+        orderId: 17,
+        orderCode: "ORD-REGRESSION",
+        payosOrderCode: 17123456,
+        paymentLinkId: "payos-link-17",
+        bin: "970422",
+        accountNumber: "000123456789",
+        accountName: "NGUYEN QUANG TEST",
+        amount: 100000,
+        description: "EZORDREGRESSION",
+        checkoutUrl: "https://pay.payos.vn/web/payos-link-17",
+        qrCode: "00020101021238570010A0000007270127000697042201120001234567890208QRIBFTTA530370454061000005802VN62190815EZORDREGRESSION6304ABCD",
+        expiresAt: new Date(Date.now() + 600000).toISOString(),
+      });
     } else if (path === "/api/payments/orders/17/confirm-free") {
       state.paid = true;
       await success({ orderStatus: "PAID", paymentStatus: "SUCCEEDED", totalAmount: 0, message: "Vé đã được phát hành" });
@@ -215,4 +242,65 @@ test("catalog search includes events after the first hundred", async ({ page, co
   await page.goto("/events");
   await page.getByPlaceholder(/Tìm theo tên sự kiện/).fill("Su kien trang hai");
   await expect(page.getByText("Su kien trang hai", { exact: true })).toBeVisible();
+});
+
+test("vnpay checkout sends details and redirects to gateway paymentUrl when enabled", async ({ page, context }) => {
+  const state = await backend(context, { vnpayEnabled: true });
+  await context.route("https://sandbox.vnpayment.vn/**", async route => {
+    await route.fulfill({ status: 200, contentType: "text/html", body: "<h1>VNPay Sandbox Gateway</h1>" });
+  });
+  await page.goto("/booking/regression-1?tier=1");
+  await page.getByRole("button", { name: "Giữ vé 10 phút", exact: true }).click();
+  await expect(page.getByText("Cổng VNPay sẵn sàng", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /Thanh toán qua VNPay/ }).click();
+  await expect(page).toHaveURL("https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_TxnRef=EZ123");
+  expect(state.vnpayCheckouts).toHaveLength(1);
+  expect(state.vnpayCheckouts[0]).toMatchObject({
+    bankCode: "NCB",
+    locale: "vn",
+    buyerName: "Test Buyer",
+    buyerEmail: "buyer@example.test",
+    holderNames: ["Test Buyer"],
+  });
+});
+
+test("payos vietqr checkout renders dynamic QR and issues tickets when bank transfer succeeds", async ({ page, context }) => {
+  const state = await backend(context, { payosEnabled: true });
+  await page.goto("/booking/regression-1?tier=1");
+  await page.getByRole("button", { name: "Giữ vé 10 phút", exact: true }).click();
+  await expect(page.getByText("PayOS VietQR sẵn sàng", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /Tạo mã VietQR/ }).click();
+  await expect(page.getByText("000123456789", { exact: true })).toBeVisible();
+  await expect(page.getByText("NGUYEN QUANG TEST", { exact: true })).toBeVisible();
+  await expect(page.getByText("EZORDREGRESSION", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Mở trang PayOS/ })).toHaveAttribute(
+    "href",
+    "https://pay.payos.vn/web/payos-link-17"
+  );
+  expect(state.payosCheckouts).toHaveLength(1);
+  expect(state.payosCheckouts[0]).toMatchObject({
+    buyerName: "Test Buyer",
+    buyerEmail: "buyer@example.test",
+    holderNames: ["Test Buyer"],
+  });
+  state.paid = true;
+  await expect(page.getByText("Thanh toán thành công", { exact: true })).toBeVisible();
+});
+
+test("events catalog paginates cleanly and home page caps upcoming grid", async ({ page, context }) => {
+  await backend(context, { paged: true });
+  await page.goto("/events");
+  await expect(page.getByText("Trang 1 / 9", { exact: true })).toBeVisible();
+  await expect(page.getByText("Regression Event 1", { exact: true })).toBeVisible();
+  await expect(page.getByText("Regression Event 13", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Trang 2", exact: true }).click();
+  await expect(page.getByText("Trang 2 / 9", { exact: true })).toBeVisible();
+  await expect(page.getByText("Regression Event 13", { exact: true })).toBeVisible();
+  await page.getByPlaceholder(/Tìm theo tên sự kiện/).fill("Su kien trang hai");
+  await expect(page.getByText("Trang 1 / 1", { exact: true })).toBeVisible();
+  await expect(page.getByText("Su kien trang hai", { exact: true })).toBeVisible();
+
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: /Xem tất cả 101 sự kiện/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Regression Event 7", exact: true })).toHaveCount(0);
 });

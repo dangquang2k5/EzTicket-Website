@@ -25,7 +25,7 @@ import {
   ShieldCheck,
   History,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, normalizeVietnamIso } from "@/lib/utils";
 
 type Banner = { kind: "idle" } | { kind: "ok" | "error"; text: string };
 interface ScanHistoryEntry {
@@ -55,44 +55,61 @@ const RESCAN_COOLDOWN_MS = 3000;
 export default function AdminScanPage() {
   const catalog = usePublicEvents();
   const [adminEvents, setAdminEvents] = useState<ScanEventOption[] | null>(null);
+  const mountedRef = useRef(true);
+  const scanSeqRef = useRef(0);
+  const [sessionCheckInsByShowing, setSessionCheckInsByShowing] = useState<Record<number, number>>(
+    {}
+  );
+
+  const syncAdminEvents = useCallback(async () => {
+    const seqAtStart = scanSeqRef.current;
+    try {
+      const res = await apiClient<unknown>("/api/admin/events");
+      const list = unwrapEnvelope<
+        Array<{
+          id: number;
+          title: string;
+          showings?: Array<{
+            id: number;
+            startTime?: string;
+            status?: string;
+            checkedInCount?: number;
+            ticketTypes?: Array<{ soldQuantity?: number; totalQuantity?: number }>;
+          }>;
+        }>
+      >(res.data);
+      if (!mountedRef.current || !res.ok || !Array.isArray(list) || list.length === 0) return;
+      setAdminEvents(
+        list.map((ev) => ({
+          id: ev.id,
+          title: ev.title,
+          showings: (ev.showings || []).map((s) => ({
+            id: s.id,
+            startTime: s.startTime || "",
+            status: s.status || "OPEN",
+            checkedInCount: s.checkedInCount ?? 0,
+            ticketTypes: s.ticketTypes || [],
+          })),
+        }))
+      );
+      if (scanSeqRef.current === seqAtStart) {
+        setSessionCheckInsByShowing({});
+      }
+    } catch {
+      // Fallback to public catalog when admin events endpoint is unavailable
+    }
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    apiClient<unknown>("/api/admin/events")
-      .then((res) => {
-        const list = unwrapEnvelope<
-          Array<{
-            id: number;
-            title: string;
-            showings?: Array<{
-              id: number;
-              startTime?: string;
-              status?: string;
-              checkedInCount?: number;
-              ticketTypes?: Array<{ soldQuantity?: number; totalQuantity?: number }>;
-            }>;
-          }>
-        >(res.data);
-        if (!active || !res.ok || !Array.isArray(list) || list.length === 0) return;
-        setAdminEvents(
-          list.map((ev) => ({
-            id: ev.id,
-            title: ev.title,
-            showings: (ev.showings || []).map((s) => ({
-              id: s.id,
-              startTime: s.startTime || "",
-              status: s.status || "OPEN",
-              checkedInCount: s.checkedInCount ?? 0,
-              ticketTypes: s.ticketTypes || [],
-            })),
-          }))
-        );
-      })
-      .catch(() => {});
+    mountedRef.current = true;
+    const kickoff = window.setTimeout(() => {
+      void syncAdminEvents();
+    }, 0);
     return () => {
-      active = false;
+      mountedRef.current = false;
+      window.clearTimeout(kickoff);
     };
-  }, []);
+  }, [syncAdminEvents]);
 
   const eventsList: ScanEventOption[] = adminEvents ?? catalog.events;
   const [eventId, setEventId] = useState<number | null>(null);
@@ -109,8 +126,9 @@ export default function AdminScanPage() {
   const contentHandler = useRef<(content: string) => void>(() => {});
   const cameraCleanup = useRef<Promise<void>>(Promise.resolve());
 
-  const [sessionCheckIns, setSessionCheckIns] = useState(0);
   const [scanHistory, setScanHistory] = useState<ScanHistoryEntry[]>([]);
+
+  const sessionCheckIns = showingId ? (sessionCheckInsByShowing[showingId] ?? 0) : 0;
 
   const showingSold = selectedShowing
     ? selectedShowing.ticketTypes.reduce((sum, t) => sum + (t.soldQuantity || 0), 0)
@@ -171,7 +189,12 @@ export default function AdminScanPage() {
           " · " +
           verified.ticketType;
         setBanner({ kind: "ok", text: msg });
-        setSessionCheckIns((c) => c + 1);
+        scanSeqRef.current += 1;
+        setSessionCheckInsByShowing((prev) => ({
+          ...prev,
+          [showingId]: (prev[showingId] ?? 0) + 1,
+        }));
+        void syncAdminEvents();
         pushHistory(true, `${checkedIn.code} · ${verified.ticketType}`);
       } catch (error) {
         const errText =
@@ -187,7 +210,7 @@ export default function AdminScanPage() {
         setBusy(false);
       }
     },
-    [eventId, showingId, gate]
+    [eventId, showingId, gate, syncAdminEvents]
   );
 
   useEffect(() => {
@@ -312,18 +335,18 @@ export default function AdminScanPage() {
             <CardContent className="pt-4 space-y-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-foreground block">
-                  Sự kiện soát vé
+                  Sự kiện soát vé <span className="text-destructive">*</span>
                 </label>
                 <select
                   aria-label="Sự kiện soát vé"
-                  className="block w-full rounded-xl border border-border bg-background px-3 py-2.5 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                  className="block w-full rounded-xl border border-border bg-background px-3 py-2.5 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
                   value={eventId ?? ""}
                   disabled={busy || (catalog.loading && !adminEvents)}
                   onChange={(e) => {
                     setEventId(Number(e.target.value) || null);
                     setShowingId(null);
-                    setSessionCheckIns(0);
                     reset();
+                    void syncAdminEvents();
                   }}
                 >
                   <option value="">— Chọn sự kiện —</option>
@@ -337,23 +360,23 @@ export default function AdminScanPage() {
 
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-foreground block">
-                  Suất diễn soát vé
+                  Suất diễn soát vé <span className="text-destructive">*</span>
                 </label>
                 <select
                   aria-label="Suất diễn soát vé"
-                  className="block w-full rounded-xl border border-border bg-background px-3 py-2.5 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E] disabled:opacity-50"
+                  className="block w-full rounded-xl border border-border bg-background px-3 py-2.5 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E] disabled:opacity-50"
                   value={showingId ?? ""}
                   disabled={busy || !event}
                   onChange={(e) => {
                     setShowingId(Number(e.target.value) || null);
-                    setSessionCheckIns(0);
                     reset();
+                    void syncAdminEvents();
                   }}
                 >
                   <option value="">— Chọn suất diễn —</option>
                   {event?.showings.map((showing) => (
                     <option key={showing.id} value={showing.id}>
-                      {new Date(showing.startTime).toLocaleString("vi-VN", {
+                      {new Date(normalizeVietnamIso(showing.startTime)).toLocaleString("vi-VN", {
                         timeZone: "Asia/Ho_Chi_Minh",
                       })}{" "}
                       · {showing.status}

@@ -1,12 +1,15 @@
 "use client";
 
-import React, { Suspense, useState, useMemo } from "react";
+import React, { Suspense, useRef, useState, useMemo } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { PaginationBar } from "@/components/ui/pagination-bar";
+import { EventImage } from "@/components/ui/event-image";
 import { usePublicEvents } from "@/hooks/use-public-events";
+import { useClientPagination } from "@/hooks/use-client-pagination";
 import { Input } from "@/components/ui/input";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +22,7 @@ import {
   ArrowRight,
   Ticket,
   Sparkles,
+  SlidersHorizontal,
 } from "lucide-react";
 import { cn, isEventPast, normalizeVi, normalizeVietnamIso } from "@/lib/utils";
 
@@ -70,6 +74,7 @@ function EventsPageContent({
   const [selectedTimeRange, setSelectedTimeRange] = useState("ALL");
   const [quickFilter, setQuickFilter] = useState<"ALL" | "SELLING" | "FREE">("ALL");
   const [sortBy, setSortBy] = useState<"NEWEST" | "PRICE_ASC" | "PRICE_DESC">("NEWEST");
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   const categories = useMemo(() => {
     const map = new Map<string, { id: string; name: string }>();
@@ -181,6 +186,33 @@ function EventsPageContent({
       });
   }, [events, searchQuery, selectedCategory, selectedCity, selectedTimeRange, quickFilter, sortBy]);
 
+  const gridTopRef = useRef<HTMLElement>(null);
+
+  const {
+    currentPage,
+    pageSize,
+    totalItems,
+    totalPages,
+    paginatedItems: paginatedEvents,
+    setPage,
+    setPageSize,
+    resetPage,
+  } = useClientPagination(filteredEvents, 12);
+
+  const scrollToEventsTop = () => {
+    gridTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const handlePageChange = (nextPage: number) => {
+    setPage(nextPage);
+    scrollToEventsTop();
+  };
+
+  const handlePageSizeChange = (nextSize: number) => {
+    setPageSize(nextSize);
+    scrollToEventsTop();
+  };
+
   const handleResetFilters = () => {
     setSearchQuery("");
     setSelectedCategory("ALL");
@@ -188,6 +220,7 @@ function EventsPageContent({
     setSelectedTimeRange("ALL");
     setQuickFilter("ALL");
     setSortBy("NEWEST");
+    resetPage();
   };
 
   const isFiltered =
@@ -224,7 +257,10 @@ function EventsPageContent({
               <CustomSelect
                 ariaLabel="Sắp xếp sự kiện"
                 value={sortBy}
-                onChange={(val) => setSortBy(val as typeof sortBy)}
+                onChange={(val) => {
+                  setSortBy(val as typeof sortBy);
+                  resetPage();
+                }}
                 align="right"
                 options={[
                   { value: "NEWEST", label: "Sắp diễn ra gần nhất" },
@@ -239,27 +275,53 @@ function EventsPageContent({
           {/* Search & Filter Panel */}
           <div className="mt-7 rounded-2xl border border-border bg-card text-card-foreground p-4 sm:p-5 shadow-2xl space-y-4">
             {/* Top Search Input */}
-            <div className="relative">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4.5 w-4.5 text-muted-foreground pointer-events-none" />
-              <Input
-                placeholder="Tìm theo tên sự kiện, nghệ sĩ, địa điểm tổ chức (Hà Nội, TP.HCM, SECC...)"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-11 pl-10 pr-14 text-sm bg-background border-border rounded-xl"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
-                >
-                  Xóa
-                </button>
-              )}
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4.5 w-4.5 text-muted-foreground pointer-events-none" />
+                <Input
+                  placeholder="Tìm theo tên sự kiện, nghệ sĩ, địa điểm tổ chức (Hà Nội, TP.HCM, SECC...)"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    resetPage();
+                  }}
+                  className="h-11 pl-10 pr-14 text-base sm:text-sm bg-background border-border rounded-xl"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery("");
+                      resetPage();
+                    }}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    Xóa
+                  </button>
+                )}
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setMobileFiltersOpen((open) => !open)}
+                aria-expanded={mobileFiltersOpen}
+                className="sm:hidden h-11 px-3 rounded-xl gap-1.5 shrink-0 text-xs font-semibold"
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+                <span>Lọc</span>
+                {(selectedCategory !== "ALL" || selectedCity !== "ALL" || selectedTimeRange !== "ALL") && (
+                  <span className="h-2 w-2 rounded-full bg-[#0F766E]" />
+                )}
+              </Button>
             </div>
 
             {/* Filter Dropdowns Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div
+              className={cn(
+                "grid-cols-1 sm:grid-cols-3 gap-3",
+                mobileFiltersOpen ? "grid" : "hidden sm:grid"
+              )}
+            >
               <div>
                 <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
                   Danh mục sự kiện
@@ -267,7 +329,10 @@ function EventsPageContent({
                 <CustomSelect
                   ariaLabel="Lọc theo danh mục"
                   value={selectedCategory}
-                  onChange={(val) => setSelectedCategory(val)}
+                  onChange={(val) => {
+                    setSelectedCategory(val);
+                    resetPage();
+                  }}
                   options={categories.map((c) => ({ value: c.id, label: c.name }))}
                   className="w-full"
                   triggerClassName="w-full h-10 bg-background"
@@ -281,7 +346,10 @@ function EventsPageContent({
                 <CustomSelect
                   ariaLabel="Lọc theo địa điểm"
                   value={selectedCity}
-                  onChange={(val) => setSelectedCity(val)}
+                  onChange={(val) => {
+                    setSelectedCity(val);
+                    resetPage();
+                  }}
                   options={[
                     { value: "ALL", label: "Tất cả địa điểm" },
                     ...cities.filter((c) => c !== "ALL").map((city) => ({ value: city, label: city })),
@@ -298,7 +366,10 @@ function EventsPageContent({
                 <CustomSelect
                   ariaLabel="Lọc theo thời gian tổ chức"
                   value={selectedTimeRange}
-                  onChange={(val) => setSelectedTimeRange(val)}
+                  onChange={(val) => {
+                    setSelectedTimeRange(val);
+                    resetPage();
+                  }}
                   options={timeRanges.map((t) => ({ value: t.id, label: t.name }))}
                   className="w-full"
                   triggerClassName="w-full h-10 bg-background"
@@ -319,7 +390,10 @@ function EventsPageContent({
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setQuickFilter(item.id)}
+                    onClick={() => {
+                      setQuickFilter(item.id);
+                      resetPage();
+                    }}
                     className={cn(
                       "px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer border",
                       quickFilter === item.id
@@ -355,7 +429,11 @@ function EventsPageContent({
       </section>
 
       {/* Events Listing Grid */}
-      <main className="container mx-auto max-w-7xl px-4 py-10 sm:px-6 flex-1">
+      <main
+        ref={gridTopRef}
+        id="events-catalog-grid"
+        className="scroll-mt-20 container mx-auto max-w-7xl px-4 py-10 sm:px-6 flex-1"
+      >
         {loading && (
           <p role="status" className="mb-6 text-sm text-muted-foreground">
             Đang tải danh sách sự kiện…
@@ -380,8 +458,9 @@ function EventsPageContent({
             </Button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredEvents.map((event) => {
+          <>
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {paginatedEvents.map((event) => {
               const startDate = new Date(normalizeVietnamIso(event.startTime));
               const formattedDate = startDate.toLocaleDateString("vi-VN", {
                 timeZone: "Asia/Ho_Chi_Minh",
@@ -404,15 +483,15 @@ function EventsPageContent({
                   className="group overflow-hidden rounded-2xl border-border bg-card shadow-xs transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:border-primary/45 flex flex-col"
                 >
                   {/* Clickable Banner Image */}
-                  <Link href={`/events/${event.slug}`} className="relative h-48 w-full overflow-hidden bg-muted block">
-                    <img
+                  <Link
+                    href={`/events/${event.slug}`}
+                    className="relative h-48 w-full overflow-hidden bg-muted block"
+                    style={{ backgroundImage: "url('/event-placeholder.svg')", backgroundSize: "cover", backgroundPosition: "center" }}
+                  >
+                    <EventImage
                       src={event.bannerUrl}
-                      onError={(e) => {
-                        e.currentTarget.src = "/event-placeholder.svg";
-                      }}
                       alt={event.title}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      loading="lazy"
+                      className="object-cover transition-transform duration-500 group-hover:scale-105"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
 
@@ -507,7 +586,20 @@ function EventsPageContent({
                 </Card>
               );
             })}
-          </div>
+            </div>
+
+            <PaginationBar
+              currentPage={currentPage}
+              totalPages={totalPages}
+              totalItems={totalItems}
+              pageSize={pageSize}
+              itemLabel="sự kiện"
+              ariaLabel="Phân trang sự kiện"
+              onPageChange={handlePageChange}
+              onPageSizeChange={handlePageSizeChange}
+              pageSizeOptions={[6, 12, 24]}
+            />
+          </>
         )}
       </main>
 

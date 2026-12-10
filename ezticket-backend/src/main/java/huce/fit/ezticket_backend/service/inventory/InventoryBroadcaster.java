@@ -58,8 +58,16 @@ public class InventoryBroadcaster {
             try {
                 if (pending.remove(entry.getKey(), entry.getValue())) publishNow(entry.getKey(), entry.getValue());
             } catch (BookingException e) {
-                // Deleted/private events have no public inventory to broadcast.
-                if (e.getHttpStatus().value() != 404) pending.putIfAbsent(entry.getKey(), entry.getValue());
+                if (e.getHttpStatus().value() == 404 && "EVENT_DELETED".equals(entry.getValue())) {
+                    synchronized (stripe(entry.getKey())) {
+                        var payload = queries.closedSnapshot(
+                                entry.getKey(), streamId, revision.incrementAndGet(), entry.getValue());
+                        messaging.convertAndSend("/topic/events/" + entry.getKey(), payload);
+                    }
+                } else if (e.getHttpStatus().value() != 404) {
+                    // Deleted/private events have no public inventory to broadcast unless notifying deletion.
+                    pending.putIfAbsent(entry.getKey(), entry.getValue());
+                }
             } catch (RuntimeException e) {
                 pending.putIfAbsent(entry.getKey(), entry.getValue());
                 log.warn("Inventory broadcast will retry for event {}: {}", entry.getKey(), e.getClass().getSimpleName());

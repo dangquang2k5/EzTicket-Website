@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { Ticket, Phone, Mail, ShieldCheck, QrCode } from "lucide-react";
+import { SUPPORTED_PAYMENT_LABELS } from "@/lib/payment-labels";
 
 export function Footer() {
   return (
@@ -110,7 +111,7 @@ export function Footer() {
                 Phương thức thanh toán
               </h4>
               <div className="flex flex-wrap gap-2">
-                {["VietQR Napas 247", "Ví MoMo", "Visa / MasterCard"].map((item) => (
+                {SUPPORTED_PAYMENT_LABELS.map((item) => (
                   <span
                     key={item}
                     className="inline-flex items-center px-2.5 py-1 rounded-lg bg-teal-900/70 text-[11px] font-semibold text-teal-100 border border-teal-700/60"

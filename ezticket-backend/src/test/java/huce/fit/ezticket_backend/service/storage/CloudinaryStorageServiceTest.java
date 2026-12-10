@@ -115,4 +115,45 @@ class CloudinaryStorageServiceTest {
         verify(events, never()).findFirstByBannerUrlContaining(anyString());
         verify(organizers, never()).findFirstByLogoUrlContaining(anyString());
     }
+
+    @Test
+    void rejectsOversizedFileAndHandlesCorruptCacheAndOrganizerDbLookup() throws Exception {
+        EventRepository events = mock(EventRepository.class);
+        OrganizerRepository organizers = mock(OrganizerRepository.class);
+        ObjectMapper mapper = new ObjectMapper();
+        Path cacheFile = tempDir.resolve("corrupt-cache.json");
+        Files.writeString(cacheFile, "{not-valid-json", StandardCharsets.UTF_8);
+
+        CloudinaryStorageService service = new CloudinaryStorageService(
+                events, organizers, mapper, "", "", "", cacheFile.toString());
+
+        byte[] oversized = new byte[10 * 1024 * 1024 + 1];
+        MockMultipartFile bigFile = new MockMultipartFile("file", "huge.jpg", "image/jpeg", oversized);
+        assertThatThrownBy(() -> service.uploadBannerIfAbsent(bigFile))
+                .isInstanceOf(AuthException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "FILE_TOO_LARGE");
+
+        byte[] orgBytes = "organizer-logo-from-db".getBytes(StandardCharsets.UTF_8);
+        String sha256 = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(orgBytes));
+        String hashId = "img_" + sha256.substring(0, 32);
+        String bannerPublicId = CloudinaryStorageService.BANNERS_FOLDER + "/" + hashId;
+        String orgPublicId = CloudinaryStorageService.ORGANIZERS_FOLDER + "/" + hashId;
+        String bannerUrl = "https://res.cloudinary.com/dnomlcn3p/image/upload/v1/" + bannerPublicId + ".png";
+        String orgUrl = "https://res.cloudinary.com/dnomlcn3p/image/upload/v1/" + orgPublicId + ".png";
+
+        when(events.findFirstByBannerUrlContaining(bannerPublicId))
+                .thenReturn(Optional.of(Event.builder().bannerUrl(bannerUrl).build()));
+        when(events.findFirstByBannerUrlContaining(orgPublicId)).thenReturn(Optional.empty());
+        when(organizers.findFirstByLogoUrlContaining(orgPublicId))
+                .thenReturn(Optional.of(Organizer.builder().logoUrl(orgUrl).build()));
+
+        MockMultipartFile validOrg = new MockMultipartFile("file", "org.png", "image/png", orgBytes);
+        BannerUploadDto result = service.uploadImageIfAbsent(validOrg, "unknown_folder");
+        assertThat(result.getPublicId()).isEqualTo(bannerPublicId);
+        assertThat(result.getUrl()).isEqualTo(bannerUrl);
+
+        BannerUploadDto matchedOrg = service.uploadImageIfAbsent(validOrg, CloudinaryStorageService.ORGANIZERS_FOLDER);
+        assertThat(matchedOrg.isReused()).isTrue();
+        assertThat(matchedOrg.getUrl()).isEqualTo(orgUrl);
+    }
 }

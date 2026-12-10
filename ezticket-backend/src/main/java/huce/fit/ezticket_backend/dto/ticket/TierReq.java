@@ -18,8 +18,9 @@ import lombok.Setter;
 public class TierReq {
     private Long id;
     private Long showingId;
+    private Integer showingIndex;
 
-    @Size(max = 150, message = "Tên hạng vé tối đa 150 ký tự")
+    @Size(max = 100, message = "Tên hạng vé tối đa 100 ký tự")
     private String name;
 
     @DecimalMin(value = "0", message = "Giá vé không được âm")

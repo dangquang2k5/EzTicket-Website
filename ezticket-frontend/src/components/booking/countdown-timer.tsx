@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Clock } from "lucide-react";
+import { normalizeVietnamIso } from "@/lib/utils";
 
 interface CountdownTimerProps {
   expiresAt: string;
@@ -9,19 +10,23 @@ interface CountdownTimerProps {
 }
 
 export function CountdownTimer({ expiresAt, onExpire }: CountdownTimerProps) {
-  const deadline = Date.parse(expiresAt);
+  const deadline = Date.parse(normalizeVietnamIso(expiresAt));
   const [seconds, setSeconds] = useState(() => Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+  const onExpireRef = useRef(onExpire);
+  useEffect(() => {
+    onExpireRef.current = onExpire;
+  }, [onExpire]);
   useEffect(() => {
     let notified = false;
     const tick = () => {
       const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
       setSeconds(remaining);
-      if (!remaining && !notified) { notified = true; onExpire(); }
+      if (!remaining && !notified) { notified = true; onExpireRef.current(); }
     };
     const first = window.setTimeout(tick, 0);
     const interval = window.setInterval(tick, 1000);
     return () => { clearTimeout(first); clearInterval(interval); };
-  }, [deadline, onExpire]);
+  }, [deadline]);
 
   const isUrgent = seconds < 60;
 

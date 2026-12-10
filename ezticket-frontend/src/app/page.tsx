@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { CustomSelect } from "@/components/ui/custom-select";
+import { EventImage } from "@/components/ui/event-image";
 import { usePublicEvents } from "@/hooks/use-public-events";
 import { availableTickets } from "@/types/events";
 import { isEventPast, normalizeVi, normalizeVietnamIso } from "@/lib/utils";
@@ -273,7 +274,7 @@ export default function HomePage() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Tìm tên sự kiện, nghệ sĩ, sân vận động, nhà hát..."
-                    className="w-full pl-10 pr-3 py-2.5 text-sm text-slate-900 dark:text-white bg-transparent focus:outline-none placeholder:text-slate-400"
+                    className="w-full pl-10 pr-3 py-2.5 text-base sm:text-sm text-slate-900 dark:text-white bg-transparent focus:outline-none placeholder:text-slate-400"
                   />
                 </div>
 
@@ -353,14 +354,15 @@ export default function HomePage() {
                 <div className="relative rounded-2xl overflow-hidden bg-[#082421] border border-white/20 shadow-2xl group">
                   <Link href={`/events/${featuredEvent.slug}`} className="block">
                     {/* Poster Top */}
-                    <div className="relative h-60 sm:h-68 w-full overflow-hidden">
-                      <img
+                    <div
+                      className="relative h-60 sm:h-68 w-full overflow-hidden bg-[#082421]"
+                      style={{ backgroundImage: "url('/event-placeholder.svg')", backgroundSize: "cover", backgroundPosition: "center" }}
+                    >
+                      <EventImage
                         src={featuredEvent.bannerUrl}
                         alt={featuredEvent.title}
-                        className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                        onError={(e) => {
-                          e.currentTarget.src = "/event-placeholder.svg";
-                        }}
+                        priority
+                        className="object-cover transition-transform duration-700 group-hover:scale-105"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-[#082421] via-[#082421]/30 to-transparent" />
 
@@ -506,14 +508,14 @@ export default function HomePage() {
                   className="group bg-white dark:bg-[#132220] rounded-2xl border border-border overflow-hidden shadow-xs hover:shadow-xl hover:border-[#0F766E]/50 transition-all flex flex-col sm:flex-row"
                 >
                   {/* Poster Left */}
-                  <div className="relative sm:w-48 h-44 sm:h-auto shrink-0 overflow-hidden bg-slate-100 dark:bg-slate-800">
-                    <img
+                  <div
+                    className="relative sm:w-48 h-44 sm:h-auto shrink-0 overflow-hidden bg-slate-100 dark:bg-slate-800"
+                    style={{ backgroundImage: "url('/event-placeholder.svg')", backgroundSize: "cover", backgroundPosition: "center" }}
+                  >
+                    <EventImage
                       src={ev.bannerUrl}
                       alt={ev.title}
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      onError={(e) => {
-                        e.currentTarget.src = "/event-placeholder.svg";
-                      }}
+                      className="object-cover transition-transform duration-500 group-hover:scale-105"
                     />
                     <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-400 text-slate-950 shadow-sm">
                       HOT #{i + 1}
@@ -624,7 +626,7 @@ export default function HomePage() {
           </div>
 
           {/* Category Filter Pills with Live Counts */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-nowrap sm:flex-wrap items-center gap-2 overflow-x-auto no-scrollbar pb-1 sm:pb-0 sm:overflow-visible">
             {categories.map((cat) => {
               const Icon = cat.icon;
               const active = selectedCategory === cat.id;
@@ -636,7 +638,7 @@ export default function HomePage() {
                   key={cat.id}
                   type="button"
                   onClick={() => setSelectedCategory(cat.id)}
-                  className={`h-9 px-3.5 text-xs font-semibold rounded-full inline-flex items-center gap-2 transition-all cursor-pointer ${
+                  className={`h-9 shrink-0 px-3.5 text-xs font-semibold rounded-full inline-flex items-center gap-2 transition-all cursor-pointer ${
                     active
                       ? "bg-[#0F766E] text-white shadow-sm shadow-[#0F766E]/25"
                       : "bg-white dark:bg-[#132220] text-slate-700 dark:text-slate-200 border border-border hover:border-[#0F766E]/50 hover:text-[#0F766E] dark:hover:text-teal-400"
@@ -698,7 +700,7 @@ export default function HomePage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {upcomingEvents.map((event) => {
+              {upcomingEvents.slice(0, 6).map((event) => {
                 const isSelling = event.salesOpen && event.status === "OPEN";
                 const isLowStock = isSelling && event.availQty > 0 && event.availQty <= 20;
                 const dateBadge = formatDateBadge(event.startTime);
@@ -710,14 +712,14 @@ export default function HomePage() {
                     className="group flex flex-col bg-white dark:bg-[#132220] rounded-2xl overflow-hidden border border-border shadow-xs hover:shadow-xl hover:-translate-y-1 hover:border-[#0F766E]/45 transition-all duration-300"
                   >
                     {/* Poster Banner */}
-                    <div className="relative h-50 w-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                      <img
+                    <div
+                      className="relative h-50 w-full bg-slate-100 dark:bg-slate-800 overflow-hidden"
+                      style={{ backgroundImage: "url('/event-placeholder.svg')", backgroundSize: "cover", backgroundPosition: "center" }}
+                    >
+                      <EventImage
                         src={event.bannerUrl}
                         alt={event.title}
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                        onError={(e) => {
-                          e.currentTarget.src = "/event-placeholder.svg";
-                        }}
+                        className="object-cover transition-transform duration-500 group-hover:scale-105"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
 
@@ -823,7 +825,11 @@ export default function HomePage() {
               href="/events"
               className="h-11 px-7 inline-flex items-center justify-center gap-2 text-xs sm:text-sm font-bold bg-white dark:bg-[#132220] text-slate-800 dark:text-slate-100 border border-border rounded-xl hover:border-[#0F766E] hover:text-[#0F766E] dark:hover:text-teal-400 transition-all shadow-xs"
             >
-              <span>Mở bộ lọc nâng cao &amp; toàn bộ sự kiện</span>
+              <span>
+                {upcomingEvents.length > 6
+                  ? `Xem tất cả ${upcomingEvents.length} sự kiện & bộ lọc nâng cao`
+                  : "Mở bộ lọc nâng cao & toàn bộ sự kiện"}
+              </span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
@@ -859,7 +865,7 @@ export default function HomePage() {
                 Chọn Suất diễn &amp; Hạng vé
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                Xem sơ đồ khu vực sân khấu, đối chiếu quyền lợi từng hạng vé và theo dõi số lượng ghế còn lại trực tiếp.
+                Chọn hạng vé phù hợp, đối chiếu quyền lợi từng hạng vé và theo dõi số lượng vé còn lại trực tiếp.
               </p>
             </div>
 
@@ -921,12 +927,12 @@ export default function HomePage() {
                     setSelectedCity(c.name);
                     scrollToCatalog();
                   }}
-                  className="group relative h-44 rounded-2xl overflow-hidden text-left shadow-xs hover:shadow-xl transition-all cursor-pointer border border-border"
+                  className="group relative h-44 rounded-2xl overflow-hidden text-left shadow-xs hover:shadow-xl transition-all cursor-pointer border border-border bg-gradient-to-br from-[#062E2B] to-[#0F766E]"
                 >
-                  <img
+                  <EventImage
                     src={c.image}
                     alt={c.name}
-                    className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
+                    className="object-cover transition-transform duration-700 group-hover:scale-110"
                   />
                   <div className={`absolute inset-0 bg-gradient-to-t ${c.overlay}`} />
                   <div className="relative z-10 h-full p-5 flex flex-col justify-between text-white">
@@ -969,13 +975,13 @@ export default function HomePage() {
                   href={`/events/${event.slug}`}
                   className="group flex items-center gap-3.5 bg-white/80 dark:bg-[#132220]/70 rounded-2xl p-3 border border-border opacity-80 hover:opacity-100 transition-all"
                 >
-                  <img
+                  <EventImage
                     src={event.bannerUrl}
                     alt={event.title}
-                    className="h-20 w-24 rounded-xl object-cover grayscale shrink-0"
-                    onError={(e) => {
-                      e.currentTarget.src = "/event-placeholder.svg";
-                    }}
+                    fill={false}
+                    width={96}
+                    height={80}
+                    className="h-20 w-24 rounded-xl object-cover grayscale shrink-0 bg-slate-100 dark:bg-slate-800"
                   />
                   <div className="min-w-0 flex-1 space-y-1">
                     <span className="inline-block px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
