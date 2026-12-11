@@ -20,27 +20,50 @@ class VnpayChecksumTest {
     }
 
     @Test
-    void canonicalEncodingAndHmacMatchIndependentDotNetReferenceVector() {
+    void canonicalQuery_unsortedFields_returnsSortedEncodedQuery() throws Exception {
         assertThat(VnpayChecksum.canonicalQuery(fields()))
                 .isEqualTo("vnp_Amount=10000000&vnp_OrderInfo=Thanh+toan+ve+EZ%2B01&vnp_TmnCode=TESTCODE");
+    }
+
+    @Test
+    void sign_knownReferenceVector_returnsExpectedHmac() throws Exception {
         assertThat(VnpayChecksum.sign(fields(), "reference-test-secret")).isEqualTo(EXPECTED);
     }
 
     @Test
-    void secureHashMetadataIsExcludedButEveryOtherFieldIsAuthenticated() {
+    void matches_hashMetadataPresent_ignoresMetadata() throws Exception {
         var values = fields();
         values.put("vnp_SecureHash", EXPECTED);
         values.put("vnp_SecureHashType", "HmacSHA512");
         assertThat(VnpayChecksum.matches(values, "reference-test-secret", EXPECTED)).isTrue();
+    }
+
+    @Test
+    void matches_tamperedAmount_returnsFalse() throws Exception {
+        var values = fields();
+        values.put("vnp_SecureHash", EXPECTED);
+        values.put("vnp_SecureHashType", "HmacSHA512");
         values.put("vnp_Amount", "1");
         assertThat(VnpayChecksum.matches(values, "reference-test-secret", EXPECTED)).isFalse();
     }
 
     @Test
-    void malformedSignaturesCannotThrowOrBeAccepted() {
+    void matches_nullSignature_returnsFalse() throws Exception {
         assertThat(VnpayChecksum.matches(fields(), "reference-test-secret", null)).isFalse();
+    }
+
+    @Test
+    void matches_malformedSignature_returnsFalse() throws Exception {
         assertThat(VnpayChecksum.matches(fields(), "reference-test-secret", "xyz")).isFalse();
+    }
+
+    @Test
+    void matches_wrongSecret_returnsFalse() throws Exception {
         assertThat(VnpayChecksum.matches(fields(), "wrong-secret", EXPECTED)).isFalse();
+    }
+
+    @Test
+    void matches_uppercaseSignature_returnsTrue() throws Exception {
         assertThat(VnpayChecksum.matches(fields(), "reference-test-secret", EXPECTED.toUpperCase(Locale.ROOT))).isTrue();
     }
 }

@@ -19,6 +19,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import huce.fit.ezticket_backend.security.Permissions;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -41,7 +42,7 @@ public class TicketsController {
 
     /** [GĐ2] POST /api/tickets/verify — ADMIN only, read-only (BR-25). */
     @PostMapping("/verify")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('ticket.verify')")
     public ResponseEntity<ApiResponse<VerifyTicketResponse>> verify(
             @Valid @RequestBody VerifyTicketRequest request) {
         VerifyTicketResponse data = ticketsService.verify(request.getQrContent(), request.getEventId(), request.getShowingId());
@@ -50,7 +51,7 @@ public class TicketsController {
 
     /** [GĐ2] POST /api/tickets/{code}/check-in — ADMIN only (BR-25). */
     @PostMapping("/{code}/check-in")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('ticket.checkin')")
     public ResponseEntity<ApiResponse<CheckInResponse>> checkIn(
             @PathVariable String code,
             @Valid @RequestBody CheckInRequest request,
@@ -63,6 +64,7 @@ public class TicketsController {
 
     /** GET /api/tickets/my — owner only (US-KH-06 AC-01, BR-17). */
     @GetMapping("/my")
+    @PreAuthorize("hasAuthority('ticket.read.own')")
     public ResponseEntity<ApiResponse<Page<TicketItemResponse>>> listMine(
             @RequestParam(required = false) TicketStatus status,
             @RequestParam(required = false) Boolean upcoming,
@@ -75,19 +77,21 @@ public class TicketsController {
 
     /** GET /api/tickets/{code} — owner or ADMIN (US-KH-06 AC-03, BR-17). */
     @GetMapping("/{code}")
+    @PreAuthorize("hasAnyAuthority('ticket.read.own', 'ticket.read.all')")
     public ResponseEntity<ApiResponse<TicketDetailResponse>> getDetail(
             @PathVariable String code, Authentication authentication) {
         TicketDetailResponse data = ticketsService.getDetail(
-                code, authentication.getName(), isAdmin(authentication));
+                code, authentication.getName(), Permissions.has(authentication, "ticket.read.all"));
         return ResponseEntity.ok(ApiResponse.ok("Lấy chi tiết vé thành công", data));
     }
 
     /** GET /api/tickets/{code}/pdf — owner or ADMIN (US-KH-06 AC-02). */
     @GetMapping("/{code}/pdf")
+    @PreAuthorize("hasAnyAuthority('ticket.read.own', 'ticket.read.all')")
     public ResponseEntity<byte[]> downloadPdf(
             @PathVariable String code, Authentication authentication) {
         byte[] pdf = ticketsService.getPdfBytes(
-                code, authentication.getName(), isAdmin(authentication));
+                code, authentication.getName(), Permissions.has(authentication, "ticket.read.all"));
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition
@@ -95,10 +99,5 @@ public class TicketsController {
                         .filename(code + ".pdf")
                         .build().toString())
                 .body(pdf);
-    }
-
-    private boolean isAdmin(Authentication authentication) {
-        return authentication.getAuthorities().stream()
-                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
     }
 }

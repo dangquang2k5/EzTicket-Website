@@ -71,7 +71,7 @@ public class TicketTypesService {
     }
 
     @Transactional
-    public ShowingDto createShowing(Long eventId, ShowingReq req) {
+    public ShowingDto createShowing(Long eventId, ShowingReq req, boolean includeDetails) {
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new AuthException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Sự kiện không tồn tại"));
         LocalDateTime now = LocalDateTime.now(bookingClock);
@@ -92,11 +92,11 @@ public class TicketTypesService {
                 .build());
         syncEventScheduleBounds(event);
         eventPublisher.publishEvent(new InventoryChangedEvent(event.getId(), "SHOWING_CREATED"));
-        return toShowingDto(saved, now);
+        return toShowingDto(saved, now, includeDetails);
     }
 
     @Transactional
-    public ShowingDto updateShowing(Long id, ShowingReq req) {
+    public ShowingDto updateShowing(Long id, ShowingReq req, boolean includeDetails) {
         EventShowing showing = showingRepository.findById(id)
                 .orElseThrow(() -> new AuthException(HttpStatus.NOT_FOUND, "SHOWING_NOT_FOUND", "Suất diễn không tồn tại"));
         if (req == null) {
@@ -123,7 +123,7 @@ public class TicketTypesService {
         syncEventScheduleBounds(showing.getEvent());
         LocalDateTime now = LocalDateTime.now(bookingClock);
         eventPublisher.publishEvent(new InventoryChangedEvent(showing.getEvent().getId(), "SHOWING_UPDATED"));
-        return toShowingDto(saved, now);
+        return toShowingDto(saved, now, includeDetails);
     }
 
     public void deleteShowing(Long id) {
@@ -411,7 +411,16 @@ public class TicketTypesService {
         return result;
     }
 
-    public ShowingDto toShowingDto(EventShowing showing, LocalDateTime now) {
+    private ShowingDto toShowingDto(EventShowing showing, LocalDateTime now, boolean includeDetails) {
+        var dto = ShowingDto.builder()
+                .id(showing.getId())
+                .eventId(showing.getEvent().getId())
+                .startTime(showing.getStartTime() != null ? showing.getStartTime().toString() : null)
+                .endTime(showing.getEndTime() != null ? showing.getEndTime().toString() : null)
+                .status(showing.getStatus().name());
+        if (!includeDetails) {
+            return dto.build();
+        }
         List<TierDto> tiers = ticketTypeRepository.findByShowingIdOrderByIdAsc(showing.getId()).stream()
                 .map(t -> toTierDto(t, now))
                 .toList();
@@ -421,12 +430,7 @@ public class TicketTypesService {
                 checkedIn = cnt.longValue();
             }
         }
-        return ShowingDto.builder()
-                .id(showing.getId())
-                .eventId(showing.getEvent().getId())
-                .startTime(showing.getStartTime() != null ? showing.getStartTime().toString() : null)
-                .endTime(showing.getEndTime() != null ? showing.getEndTime().toString() : null)
-                .status(showing.getStatus().name())
+        return dto
                 .checkedInCount(checkedIn)
                 .ticketTypes(tiers)
                 .build();

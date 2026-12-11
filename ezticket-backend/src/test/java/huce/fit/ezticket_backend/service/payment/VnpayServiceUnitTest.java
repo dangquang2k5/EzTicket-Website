@@ -147,20 +147,33 @@ class VnpayServiceUnitTest {
     }
 
     @Test
-    void propertiesValidationEnforcesEightCharTmnCodeAndValidUrlsWhenEnabled() {
+    void validateProperties_completeConfiguration_reportsReady() throws Exception {
         assertThat(properties.isReady()).isTrue();
+    }
+
+    @Test
+    void validateProperties_shortTmnCode_returnsFalse() throws Exception {
         properties.setTmnCode("SHORT");
         assertThat(properties.isConfigurationValid()).isFalse();
-        properties.setTmnCode("TESTCODE");
+    }
+
+    @Test
+    void validateProperties_untrustedReturnUrl_returnsFalse() throws Exception {
         properties.setReturnUrl("http://evil.example.com/return");
         assertThat(properties.isConfigurationValid()).isFalse();
+    }
+
+    @Test
+    void validateProperties_disabledGateway_acceptsInvalidConfiguration() throws Exception {
+        properties.setTmnCode("SHORT");
+        properties.setReturnUrl("http://evil.example.com/return");
         properties.setEnabled(false);
         assertThat(properties.isConfigurationValid()).isTrue();
         assertThat(properties.isReady()).isFalse();
     }
 
     @Test
-    void checkoutCreatesSignedUrlSavesCheckoutDetailsAndReusesRef() throws Exception {
+    void createCheckout_validDetails_returnsSignedUrlAndCachesDetails() throws Exception {
         when(orders.findByIdForUpdate(42L)).thenReturn(Optional.of(order));
         when(redisson.getBucket(CheckoutDetailsStore.key(42L), StringCodec.INSTANCE)).thenReturn(bucket);
 
@@ -175,9 +188,7 @@ class VnpayServiceUnitTest {
                 List.of("Guest One"));
 
         var res1 = checkoutService.create(42L, "buyer@example.test", req, "0:0:0:0:0:0:0:1");
-        var res2 = checkoutService.create(42L, "buyer@example.test", null, "192.168.1.10, 10.0.0.1");
-
-        assertThat(res1.paymentRequestRef()).matches("EZ[A-Fa-f0-9]{32}").isEqualTo(res2.paymentRequestRef());
+        assertThat(res1.paymentRequestRef()).matches("EZ[A-Fa-f0-9]{32}");
         assertThat(order.getPaymentMethod()).isEqualTo("VNPAY");
         assertThat(order.getPaymentStatus()).isEqualTo(PaymentStatus.PENDING);
         verify(bucket).set(any(String.class), any());
@@ -199,19 +210,70 @@ class VnpayServiceUnitTest {
     }
 
     @Test
-    void gatewayVerifyRejectsTamperedOrMalformedCallbacks() {
+    void createCheckout_repeatedRequest_reusesPaymentReference() throws Exception {
+        when(orders.findByIdForUpdate(42L)).thenReturn(Optional.of(order));
+        var res1 = checkoutService.create(42L, "buyer@example.test", null, "127.0.0.1");
+        var res2 = checkoutService.create(42L, "buyer@example.test", null, "192.168.1.10, 10.0.0.1");
+
+        assertThat(res1.paymentRequestRef()).matches("EZ[A-Fa-f0-9]{32}").isEqualTo(res2.paymentRequestRef());
+    }
+
+    @Test
+    void createCheckout_existingReferenceWithoutTimestamp_backfillsRequestTime() {
+        // Arrange
+        order.setPaymentMethod("VNPAY");
+        order.setPaymentRequestRef("EZ123");
+        order.setPaymentRequestedAt(null);
+        when(orders.findByIdForUpdate(42L)).thenReturn(Optional.of(order));
+
+        // Act
+        var result = checkoutService.create(42L, "buyer@example.test", null, "127.0.0.1");
+
+        // Assert
+        assertThat(result.paymentRequestRef()).isEqualTo("EZ123");
+        assertThat(order.getPaymentRequestedAt()).isEqualTo(NOW.withNano(0));
+    }
+
+    @Test
+    void createCheckout_switchingPaymentProvider_createsNewVnpayReference() {
+        // Arrange
+        order.setPaymentMethod("PAYOS");
+        order.setPaymentRequestRef("PAYOS42123456");
+        order.setPaymentRequestedAt(NOW.minusMinutes(1));
+        when(orders.findByIdForUpdate(42L)).thenReturn(Optional.of(order));
+
+        // Act
+        var result = checkoutService.create(42L, "buyer@example.test", null, "127.0.0.1");
+
+        // Assert
+        assertThat(result.paymentRequestRef()).matches("EZ[A-Fa-f0-9]{32}");
+        assertThat(order.getPaymentMethod()).isEqualTo("VNPAY");
+        assertThat(order.getPaymentStatus()).isEqualTo(PaymentStatus.PENDING);
+        assertThat(order.getPaymentRequestedAt()).isEqualTo(NOW.withNano(0));
+    }
+
+    @Test
+    void verifyCallback_validSignature_returnsVerifiedPayment() throws Exception {
         var valid = signedCallback("EZ123", "10000000", "00", "00");
         var verified = gateway.verify(valid);
         assertThat(verified.successful()).isTrue();
         assertThat(verified.paymentReference()).isEqualTo("VNPAY:10000042");
+    }
 
+    @Test
+    void verifyCallback_tamperedAmount_throwsInvalidSignature() throws Exception {
+        var valid = signedCallback("EZ123", "10000000", "00", "00");
         var tampered = new LinkedMultiValueMap<>(valid);
         tampered.set("vnp_Amount", "100");
         assertThatThrownBy(() -> gateway.verify(tampered))
                 .isInstanceOf(PaymentException.class)
                 .extracting("errorCode")
                 .isEqualTo("INVALID_PAYMENT_SIGNATURE");
+    }
 
+    @Test
+    void verifyCallback_duplicateParameter_throwsInvalidNotification() throws Exception {
+        var valid = signedCallback("EZ123", "10000000", "00", "00");
         var duplicateParam = new LinkedMultiValueMap<>(valid);
         duplicateParam.add("vnp_Amount", "10000000");
         assertThatThrownBy(() -> gateway.verify(duplicateParam))
@@ -221,7 +283,7 @@ class VnpayServiceUnitTest {
     }
 
     @Test
-    void ipnLoadsCheckoutDetailsAcquiresLocksAndCleansUpOnSuccess() {
+    void notify_validPayment_appliesLockedTransactionAndClearsDetails() throws Exception {
         order.setPaymentRequestRef("EZ123");
         when(orders.findIdByPaymentRequestRef("EZ123")).thenReturn(Optional.of(42L));
         when(items.findTicketTypeIdsByOrderId(42L)).thenReturn(List.of(2L));
@@ -238,14 +300,17 @@ class VnpayServiceUnitTest {
         var res = notificationService.notify(signedCallback("EZ123", "10000000", "00", "00"));
         assertThat(res.responseCode()).isEqualTo("00");
         verify(bucket).delete();
+    }
 
+    @Test
+    void notify_invalidSignature_returnsSignatureErrorCode() throws Exception {
         var badSig = signedCallback("EZ123", "10000000", "00", "00");
         badSig.set("vnp_SecureHash", "0".repeat(128));
         assertThat(notificationService.notify(badSig).responseCode()).isEqualTo("97");
     }
 
     @Test
-    void browserReturnAndControllerEndpointsRespectAllowReturnConfirmFlag() throws Exception {
+    void vnpayReturn_confirmationDisabled_redirectsWithoutPaymentMutation() throws Exception {
         order.setPaymentRequestRef("EZ123");
         order.setPaymentStatus(PaymentStatus.PENDING);
         when(orders.findByPaymentRequestRef("EZ123")).thenReturn(Optional.of(order));
@@ -257,8 +322,14 @@ class VnpayServiceUnitTest {
                 .andExpect(header().string("Location", "http://localhost:3000/payments/result?order=42"))
                 .andExpect(header().string("Referrer-Policy", "no-referrer"));
         verify(locks, never()).withLocks(anyList(), any());
+    }
 
-        // 2) Confirming via return when allowReturnConfirm=true
+    @Test
+    void vnpayReturn_confirmationEnabled_confirmsPayment() throws Exception {
+        when(orders.findByPaymentRequestRef("EZ123")).thenReturn(Optional.of(order));
+        order.setPaymentRequestRef("EZ123");
+        order.setPaymentStatus(PaymentStatus.PENDING);
+        var params = signedCallback("EZ123", "10000000", "00", "00");
         properties.setAllowReturnConfirm(true);
         when(orders.findIdByPaymentRequestRef("EZ123")).thenReturn(Optional.of(42L));
         when(items.findTicketTypeIdsByOrderId(42L)).thenReturn(List.of(2L));
@@ -270,18 +341,33 @@ class VnpayServiceUnitTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.orderId").value(42));
         verify(locks).withLocks(eq(List.of(2L)), any());
+    }
 
-        // 2b) Surface conflict error when allowReturnConfirm=true and IPN processor returns 99
+    @Test
+    void vnpayReturn_confirmationRetry_returnsConflict() throws Exception {
+        when(orders.findByPaymentRequestRef("EZ123")).thenReturn(Optional.of(order));
+        order.setPaymentRequestRef("EZ123");
+        order.setPaymentStatus(PaymentStatus.PENDING);
+        var params = signedCallback("EZ123", "10000000", "00", "00");
+        properties.setAllowReturnConfirm(true);
+        when(orders.findIdByPaymentRequestRef("EZ123")).thenReturn(Optional.of(42L));
+        when(items.findTicketTypeIdsByOrderId(42L)).thenReturn(List.of(2L));
+        when(redisson.getBucket(CheckoutDetailsStore.key(42L), StringCodec.INSTANCE)).thenReturn(bucket);
         when(locks.withLocks(eq(List.of(2L)), any())).thenReturn(VnpayIpnResponse.retry());
         mockMvc.perform(get("/api/payments/vnpay/return").params(params).accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("PAYMENT_CONFIRM_FAILED"));
+    }
 
-        // 3) Config & Checkout controller routes
+    @Test
+    void getPaymentConfig_vnpayEnabled_returnsEnabledFlag() throws Exception {
         mockMvc.perform(get("/api/payments/config"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.vnpayEnabled").value(true));
+    }
 
+    @Test
+    void vnpayCheckout_validRequest_returnsPaymentUrl() throws Exception {
         when(orders.findByIdForUpdate(42L)).thenReturn(Optional.of(order));
         var auth = new UsernamePasswordAuthenticationToken("buyer@example.test", null, List.of());
         mockMvc.perform(post("/api/payments/vnpay/orders/42/checkout")

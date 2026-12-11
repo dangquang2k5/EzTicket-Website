@@ -26,11 +26,13 @@ public class UsersController {
     private final UsersService usersService;
 
     @GetMapping({"/api/users/me", "/api/auth/me"})
+    @PreAuthorize("hasAuthority('profile.read')")
     public ResponseEntity<AuthResponse> getMe(Authentication authentication) {
         return ResponseEntity.ok(usersService.getCurrentUser(authentication.getName()));
     }
 
     @PutMapping({"/api/users/profile", "/api/auth/profile"})
+    @PreAuthorize("hasAuthority('profile.update')")
     public ResponseEntity<AuthResponse> updateProfile(
             @Valid @RequestBody UpdateProfileRequest req,
             Authentication authentication) {
@@ -38,6 +40,7 @@ public class UsersController {
     }
 
     @PutMapping({"/api/users/change-password", "/api/auth/change-password"})
+    @PreAuthorize("hasAuthority('profile.password')")
     public ResponseEntity<String> changePassword(
             @Valid @RequestBody ChangePasswordRequest req,
             Authentication authentication) {
@@ -46,13 +49,13 @@ public class UsersController {
     }
 
     @GetMapping("/api/admin/users")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('user.read')")
     public ResponseEntity<ApiResponse<List<UserDto>>> listUsers() {
         return ResponseEntity.ok(ApiResponse.ok("Lấy danh sách người dùng thành công", usersService.listUsers()));
     }
 
     @PutMapping("/api/admin/users/{id}/status")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('user.status.update')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> updateStatus(
             @PathVariable Long id,
             @RequestBody(required = false) Map<String, String> body,
@@ -66,7 +69,7 @@ public class UsersController {
     }
 
     @GetMapping("/api/admin/dashboard")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('dashboard.read')")
     public ResponseEntity<Map<String, Object>> getAdminDashboard(Authentication authentication) {
         return ResponseEntity.ok(Map.of(
                 "status", "SUCCESS",
@@ -77,13 +80,13 @@ public class UsersController {
     }
 
     @GetMapping("/api/admin/stats")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('stats.read')")
     public ResponseEntity<Map<String, Object>> getSystemStats() {
         return ResponseEntity.ok(usersService.getSystemStats());
     }
 
     @GetMapping("/api/admin/settings")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('settings.read')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getPortalSettings() {
         return ResponseEntity.ok(ApiResponse.ok("Lấy cấu hình hệ thống thành công", usersService.getPortalSettings()));
     }

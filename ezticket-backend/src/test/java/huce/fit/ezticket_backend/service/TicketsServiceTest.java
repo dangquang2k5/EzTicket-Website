@@ -1,5 +1,9 @@
 package huce.fit.ezticket_backend.service;
 
+import org.junit.jupiter.params.provider.CsvSource;
+
+import org.junit.jupiter.params.ParameterizedTest;
+
 import huce.fit.ezticket_backend.dto.ticket.CheckInResponse;
 import huce.fit.ezticket_backend.dto.ticket.TicketDetailResponse;
 import huce.fit.ezticket_backend.dto.ticket.VerifyTicketResponse;
@@ -226,7 +230,7 @@ class TicketsServiceTest {
     }
 
     @Test
-    void checkIn_concurrent_twoRequests_onlyOneSucceeds() throws Exception {
+    void checkIn_twoConcurrentRequests_onlyOneSucceeds() throws Exception {
         when(ticketRepository.findByTicketCode(CODE)).thenReturn(Optional.of(validTicket));
         when(userRepository.findByEmail("staff@ezticket.vn")).thenReturn(Optional.empty());
         // Simulate atomic UPDATE ... WHERE status='VALID': exactly one caller gets row-count 1.
@@ -277,7 +281,7 @@ class TicketsServiceTest {
     }
 
     @Test
-    void getDetail_adminCanView() {
+    void getDetail_readAllAccess_returnsAnotherUsersTicket() {
         when(ticketRepository.findDetailByTicketCode(CODE)).thenReturn(Optional.of(validTicket));
 
         TicketDetailResponse res = ticketsService.getDetail(CODE, "admin@ezticket.vn", true);
@@ -286,7 +290,7 @@ class TicketsServiceTest {
     }
 
     @Test
-    void getPdfBytes_delegatesToContract() {
+    void getPdfBytes_owner_returnsPdfFromPdfService() {
         when(ticketRepository.findByTicketCode(CODE)).thenReturn(Optional.of(validTicket));
         when(ticketPdfService.getPdfBytes(1L)).thenReturn(new byte[]{1, 2, 3});
 
@@ -295,17 +299,14 @@ class TicketsServiceTest {
         assertEquals(3, pdf.length);
     }
 
-    @Test
-    void verifyAndCheckIn_endpoints_requireAdminRole() throws Exception {
-        // BR-17/C-13: USER calling verify/check-in must be rejected with 403
-        // (enforced by @PreAuthorize + SecurityConfig matchers).
-        for (String method : new String[]{"verify", "checkIn"}) {
-            Method m = findControllerMethod(method);
-            org.springframework.security.access.prepost.PreAuthorize ann =
-                    m.getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class);
-            assertTrue(ann != null && ann.value().contains("ADMIN"),
-                    method + " must require ADMIN role");
-        }
+    @ParameterizedTest
+    @CsvSource({"verify,ticket.verify", "checkIn,ticket.checkin"})
+    void authorizeTicketAction_controllerMethod_declaresRequiredPermission(String method, String permission) {
+        Method m = findControllerMethod(method);
+        org.springframework.security.access.prepost.PreAuthorize annotation =
+                m.getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class);
+        org.junit.jupiter.api.Assertions.assertNotNull(annotation);
+        assertEquals("hasAuthority('" + permission + "')", annotation.value());
     }
 
     private Method findControllerMethod(String name) {

@@ -136,26 +136,24 @@ class UsersCategoriesOrdersControllerTest {
     }
 
     @Test
-    void usersEndpointsCoverProfilePasswordAdminStatusAndSettings() throws Exception {
-        User buyer = User.builder()
-                .id(10L)
-                .fullName("Buyer Test")
-                .email("buyer@ezticket.vn")
-                .passwordHash(passwordEncoder.encode("OldPass123"))
-                .phone("0901112223")
-                .address("Ha Noi")
-                .role(UserRole.USER)
-                .status(UserStatus.ACTIVE)
-                .build();
+    void getProfile_existingBuyer_returnsEmail() throws Exception {
+        User buyer = buyerFixture();
 
         when(userRepository.findByEmail("buyer@ezticket.vn")).thenReturn(Optional.of(buyer));
         var userAuth = new UsernamePasswordAuthenticationToken(
                 "buyer@ezticket.vn", "pw", List.of(new SimpleGrantedAuthority("ROLE_USER")));
-
         mockMvc.perform(get("/api/users/me").principal(userAuth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("buyer@ezticket.vn"));
+    }
 
+    @Test
+    void updateProfile_paddedFields_returnsNormalizedProfile() throws Exception {
+        User buyer = buyerFixture();
+
+        when(userRepository.findByEmail("buyer@ezticket.vn")).thenReturn(Optional.of(buyer));
+        var userAuth = new UsernamePasswordAuthenticationToken(
+                "buyer@ezticket.vn", "pw", List.of(new SimpleGrantedAuthority("ROLE_USER")));
         mockMvc.perform(put("/api/users/profile")
                         .principal(userAuth)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -164,22 +162,41 @@ class UsersCategoriesOrdersControllerTest {
                 .andExpect(jsonPath("$.fullName").value("Buyer Updated"))
                 .andExpect(jsonPath("$.address").value("TP.HCM"));
         assertThat(buyer.getPhone()).isNull();
+    }
 
+    @Test
+    void changePassword_wrongCurrentPassword_returnsBadRequest() throws Exception {
+        User buyer = buyerFixture();
+
+        when(userRepository.findByEmail("buyer@ezticket.vn")).thenReturn(Optional.of(buyer));
+        var userAuth = new UsernamePasswordAuthenticationToken(
+                "buyer@ezticket.vn", "pw", List.of(new SimpleGrantedAuthority("ROLE_USER")));
         mockMvc.perform(put("/api/users/change-password")
                         .principal(userAuth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(new ChangePasswordRequest("Wrong123", "NewPass123"))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("WRONG_PASSWORD"));
+    }
 
+    @Test
+    void changePassword_correctCurrentPassword_savesNewHash() throws Exception {
+        User buyer = buyerFixture();
+
+        when(userRepository.findByEmail("buyer@ezticket.vn")).thenReturn(Optional.of(buyer));
+        var userAuth = new UsernamePasswordAuthenticationToken(
+                "buyer@ezticket.vn", "pw", List.of(new SimpleGrantedAuthority("ROLE_USER")));
         mockMvc.perform(put("/api/users/change-password")
                         .principal(userAuth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(new ChangePasswordRequest("OldPass123", "NewPass123"))))
                 .andExpect(status().isOk());
         assertThat(passwordEncoder.matches("NewPass123", buyer.getPasswordHash())).isTrue();
+    }
 
-        // Admin users, stats, status guards, and settings
+    @Test
+    void listUsers_existingOrders_includesOrderCounts() throws Exception {
+        User buyer = buyerFixture();
         User admin = User.builder().id(1L).email("admin@ezticket.vn").fullName("Admin").role(UserRole.ADMIN).status(UserStatus.ACTIVE).build();
         when(userRepository.findAll()).thenReturn(List.of(admin, buyer));
         List<Object[]> countRows = new ArrayList<>();
@@ -191,7 +208,13 @@ class UsersCategoriesOrdersControllerTest {
         mockMvc.perform(get("/api/admin/users").principal(adminAuth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[1].orderCount").value(4));
+    }
 
+    @Test
+    void updateUserStatus_lockingSelf_returnsBadRequest() throws Exception {
+        User admin = User.builder().id(1L).email("admin@ezticket.vn").fullName("Admin").role(UserRole.ADMIN).status(UserStatus.ACTIVE).build();
+        var adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin@ezticket.vn", "pw", List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
         when(userRepository.findById(1L)).thenReturn(Optional.of(admin));
         mockMvc.perform(put("/api/admin/users/1/status")
                         .principal(adminAuth)
@@ -199,7 +222,13 @@ class UsersCategoriesOrdersControllerTest {
                         .content(mapper.writeValueAsString(Map.of("status", "LOCKED"))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("CANNOT_LOCK_SELF"));
+    }
 
+    @Test
+    void updateUserStatus_lockingBuyer_returnsLockedStatus() throws Exception {
+        User buyer = buyerFixture();
+        var adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin@ezticket.vn", "pw", List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
         when(userRepository.findById(10L)).thenReturn(Optional.of(buyer));
         mockMvc.perform(put("/api/admin/users/10/status")
                         .principal(adminAuth)
@@ -207,20 +236,30 @@ class UsersCategoriesOrdersControllerTest {
                         .content(mapper.writeValueAsString(Map.of("status", "LOCKED"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("LOCKED"));
+    }
 
+    @Test
+    void getSettings_configuredGateways_returnsEnabledProviders() throws Exception {
+        var adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin@ezticket.vn", "pw", List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
         mockMvc.perform(get("/api/admin/settings").principal(adminAuth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.cloudinaryConfigured").value(true))
                 .andExpect(jsonPath("$.data.activePaymentGateways[0]").value("PayOS VietQR (Ngân hàng 24/7)"))
                 .andExpect(jsonPath("$.data.activePaymentGateways[1]").value("Cổng thanh toán VNPay"));
+    }
 
+    @Test
+    void getStats_availableSystem_returnsOperationalStatus() throws Exception {
+        var adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin@ezticket.vn", "pw", List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
         mockMvc.perform(get("/api/admin/stats").principal(adminAuth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.systemStatus").value("OPERATIONAL"));
     }
 
     @Test
-    void categoriesEndpointsHandleCrudConflictsAndInUseGuards() throws Exception {
+    void listCategories_existingEvents_includesEventCounts() throws Exception {
         Category music = Category.builder().id(1L).name("Am nhac").slug("am-nhac").build();
         when(categoryRepository.findAllByOrderByCreatedAtDescIdDesc()).thenReturn(List.of(music));
         List<Object[]> catCounts = new ArrayList<>();
@@ -230,19 +269,31 @@ class UsersCategoriesOrdersControllerTest {
         mockMvc.perform(get("/api/categories"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].eventCount").value(3));
+    }
 
+    @Test
+    void getCategory_existingId_returnsCategory() throws Exception {
+        Category music = Category.builder().id(1L).name("Am nhac").slug("am-nhac").build();
         when(categoryRepository.findById(1L)).thenReturn(Optional.of(music));
         mockMvc.perform(get("/api/categories/1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.slug").value("am-nhac"));
+    }
 
+    @Test
+    void createCategory_duplicateSlug_returnsConflict() throws Exception {
         when(categoryRepository.existsBySlug("am-nhac")).thenReturn(true);
         mockMvc.perform(post("/api/admin/categories")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(new CategoryReq("Nhac moi", "am-nhac", "desc"))))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("SLUG_EXISTS"));
+    }
 
+    @Test
+    void updateCategory_existingId_returnsUpdatedName() throws Exception {
+        Category music = Category.builder().id(1L).name("Am nhac").slug("am-nhac").build();
+        when(categoryRepository.findById(1L)).thenReturn(Optional.of(music));
         when(categoryRepository.findAll()).thenReturn(List.of(music));
         when(categoryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         mockMvc.perform(put("/api/admin/categories/1")
@@ -250,23 +301,36 @@ class UsersCategoriesOrdersControllerTest {
                         .content(mapper.writeValueAsString(new CategoryReq("Am nhac Moi", "am-nhac", "updated"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.name").value("Am nhac Moi"));
+    }
 
+    @Test
+    void deleteCategory_categoryInUse_returnsConflict() throws Exception {
+        Category music = Category.builder().id(1L).name("Am nhac").slug("am-nhac").build();
+        when(categoryRepository.findById(1L)).thenReturn(Optional.of(music));
         when(eventRepository.countByCategoryId(1L)).thenReturn(2L);
         mockMvc.perform(delete("/api/admin/categories/1"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("CATEGORY_IN_USE"));
+    }
 
+    @Test
+    void deleteCategory_unusedCategory_deletesCategory() throws Exception {
+        Category music = Category.builder().id(1L).name("Am nhac").slug("am-nhac").build();
+        when(categoryRepository.findById(1L)).thenReturn(Optional.of(music));
         when(eventRepository.countByCategoryId(1L)).thenReturn(0L);
         mockMvc.perform(delete("/api/admin/categories/1"))
                 .andExpect(status().isOk());
         verify(categoryRepository).delete(music);
+    }
 
+    @Test
+    void createCategory_blankName_throwsAuthException() throws Exception {
         assertThatThrownBy(() -> categoriesService.createCategory(new CategoryReq("  ", "slug", null)))
                 .isInstanceOf(AuthException.class);
     }
 
     @Test
-    void ordersEndpointsCoverHoldListCancelResendAndSummary() throws Exception {
+    void hold_validRequest_returnsCreatedOrder() throws Exception {
         var auth = new UsernamePasswordAuthenticationToken(
                 "buyer@ezticket.vn", "pw", List.of(new SimpleGrantedAuthority("ROLE_USER")));
         var holdRes = new HoldTicketResponse(55L, "ORD-55", null, new BigDecimal("100000"), null, null);
@@ -279,7 +343,12 @@ class UsersCategoriesOrdersControllerTest {
                         .content(mapper.writeValueAsString(holdReq)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.orderId").value(55));
+    }
 
+    @Test
+    void listMine_defaultSort_returnsOrdersPage() throws Exception {
+        var auth = new UsernamePasswordAuthenticationToken(
+                "buyer@ezticket.vn", "pw", List.of(new SimpleGrantedAuthority("ROLE_USER")));
         OrderResponse orderRes = OrderResponse.builder().id(55L).orderCode("ORD-55").status("PAID").build();
         PageRequest pageable = PageRequest.of(0, 10, org.springframework.data.domain.Sort.by(
                 org.springframework.data.domain.Sort.Order.desc("createdAt"),
@@ -290,20 +359,34 @@ class UsersCategoriesOrdersControllerTest {
         mockMvc.perform(get("/api/orders/my").principal(auth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[0].orderCode").value("ORD-55"));
+    }
 
+    @Test
+    void getDetail_owner_returnsOrder() throws Exception {
+        var auth = new UsernamePasswordAuthenticationToken(
+                "buyer@ezticket.vn", "pw", List.of(new SimpleGrantedAuthority("ROLE_USER")));
+        OrderResponse orderRes = OrderResponse.builder().id(55L).orderCode("ORD-55").status("PAID").build();
         when(orderService.getDetail(55L, "buyer@ezticket.vn", false)).thenReturn(orderRes);
         mockMvc.perform(get("/api/orders/55").principal(auth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.orderCode").value("ORD-55"));
+    }
 
+    @Test
+    void cancelOrder_reasonProvided_returnsOk() throws Exception {
+        var auth = new UsernamePasswordAuthenticationToken(
+                "buyer@ezticket.vn", "pw", List.of(new SimpleGrantedAuthority("ROLE_USER")));
+        OrderResponse orderRes = OrderResponse.builder().id(55L).orderCode("ORD-55").status("PAID").build();
         when(orderService.cancel(55L, "buyer@ezticket.vn", false, "Doi y")).thenReturn(orderRes);
         mockMvc.perform(post("/api/orders/55/cancel")
                         .principal(auth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"Doi y\"}"))
                 .andExpect(status().isOk());
+    }
 
-        // Admin resend email happy & guard paths
+    @Test
+    void resendOrderEmail_paidOrder_sendsPdfsToOverrideRecipient() throws Exception {
         Order paidOrder = Order.builder()
                 .id(55L)
                 .orderCode("ORD-55")
@@ -320,12 +403,18 @@ class UsersCategoriesOrdersControllerTest {
                 .andExpect(jsonPath("$.data.ticketCount").value(1));
         verify(ticketPdfService).getPdfBytes(101L);
         verify(orderMailService).sendOrderConfirmationStrict(55L, List.of(101L), "custom@ezticket.vn", null);
+    }
 
+    @Test
+    void resendOrderEmail_unpaidOrder_throwsBookingException() throws Exception {
         Order unpaidOrder = Order.builder().id(56L).orderCode("ORD-56").status(OrderStatus.HOLDING).build();
         when(orderRepository.findForMail(56L)).thenReturn(Optional.of(unpaidOrder));
         assertThatThrownBy(() -> ordersService.resendOrderEmail(56L, null))
                 .isInstanceOf(BookingException.class);
+    }
 
+    @Test
+    void getOrdersSummary_mixedStatuses_returnsCountsAndPaidRevenue() throws Exception {
         List<Object[]> summaryRows = new ArrayList<>();
         summaryRows.add(new Object[]{OrderStatus.PAID, 3L, new BigDecimal("500000")});
         summaryRows.add(new Object[]{OrderStatus.HOLDING, 2L, new BigDecimal("200000")});
@@ -336,6 +425,17 @@ class UsersCategoriesOrdersControllerTest {
         assertThat(summary.get("total")).isEqualTo(7L);
         assertThat(summary.get("paid")).isEqualTo(3L);
         assertThat(summary.get("totalRevenue")).isEqualTo(500000L);
+    }
+
+    @Test
+    void expireOverdue_noExpiredOrders_returnsZero() throws Exception {
         assertThat(ordersService.expireOverdue(LocalDateTime.now(CLOCK))).isZero();
+    }
+
+    private User buyerFixture() {
+        return User.builder().id(10L).fullName("Buyer Test").email("buyer@ezticket.vn")
+                .passwordHash(passwordEncoder.encode("OldPass123"))
+                .phone("0901112223").address("Ha Noi")
+                .role(UserRole.USER).status(UserStatus.ACTIVE).build();
     }
 }

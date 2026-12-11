@@ -13,14 +13,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 class VnpayAmountTest {
     @ParameterizedTest
     @CsvSource({"0.01,1", "100000,10000000", "100000.25,10000025", "9999999999.99,999999999999"})
-    void convertsVndToProviderUnitsWithoutFloatingPointRounding(String value, long expected) {
+    void amountInProviderUnits_supportedAmount_convertsExactly(String value, long expected) {
         assertThat(VnpayGateway.amountInMinorUnits(new BigDecimal(value))).isEqualTo(expected);
     }
 
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"0", "-1", "0.001", "10000000000", "1E40"})
-    void rejectsUnsupportedAmountsInsteadOfRoundingOrOverflowing(String value) {
+    void amountInProviderUnits_unsupportedAmount_throwsPaymentException(String value) {
         var amount = value == null ? null : new BigDecimal(value);
         assertThatThrownBy(() -> VnpayGateway.amountInMinorUnits(amount))
                 .isInstanceOf(PaymentException.class)

@@ -1,5 +1,9 @@
 package huce.fit.ezticket_backend.service.mail;
 
+import org.junit.jupiter.params.provider.CsvSource;
+
+import org.junit.jupiter.params.ParameterizedTest;
+
 import huce.fit.ezticket_backend.entity.Event;
 import huce.fit.ezticket_backend.entity.Order;
 import huce.fit.ezticket_backend.entity.OrderItem;
@@ -99,7 +103,7 @@ class OrderMailServiceTest {
     }
 
     @Test
-    void renderTemplate_containsOrderCodeAndEventTitle() {
+    void renderTemplate_orderDetailsProvided_includesOrderCodeAndEventTitle() {
         Context ctx = new Context(java.util.Locale.forLanguageTag("vi-VN"));
         ctx.setVariable("fullName", "Nguyen Van A");
         ctx.setVariable("orderCode", "ORD-20260101-001");
@@ -118,7 +122,7 @@ class OrderMailServiceTest {
     }
 
     @Test
-    void sendOrderConfirmation_attachesOnePdfPerTicket() throws Exception {
+    void sendOrderConfirmation_multipleTickets_attachesOnePdfPerTicket() throws Exception {
         Order order = orderFixture();
         Ticket t1 = ticketFixture(1L, "CODE-1", order);
         Ticket t2 = ticketFixture(2L, "CODE-2", order);
@@ -141,7 +145,7 @@ class OrderMailServiceTest {
     }
 
     @Test
-    void sendThrows_doesNotPropagate() {
+    void sendOrderConfirmation_smtpFailure_doesNotPropagate() {
         Order order = orderFixture();
         Ticket t1 = ticketFixture(1L, "CODE-1", order);
         when(orderRepository.findForMail(501L)).thenReturn(Optional.of(order));
@@ -156,7 +160,7 @@ class OrderMailServiceTest {
     }
 
     @Test
-    void sendStrictThrowsBookingExceptionWhenSmtpFails() {
+    void sendOrderConfirmationStrict_smtpFailure_throwsBookingException() {
         Order order = orderFixture();
         Ticket t1 = ticketFixture(1L, "CODE-1", order);
         when(orderRepository.findForMail(501L)).thenReturn(Optional.of(order));
@@ -173,7 +177,7 @@ class OrderMailServiceTest {
     }
 
     @Test
-    void listener_swallowExceptionFromService() {
+    void onTicketsReady_mailServiceFailure_doesNotPropagate() {
         OrderMailService failing = (o, t) -> {
             throw new RuntimeException("boom");
         };
@@ -184,7 +188,7 @@ class OrderMailServiceTest {
     }
 
     @Test
-    void templateEscapesHtml_preventsXss() {
+    void renderTemplate_untrustedText_escapesHtml() {
         Context ctx = new Context(java.util.Locale.forLanguageTag("vi-VN"));
         ctx.setVariable("fullName", "<script>alert(1)</script>");
         ctx.setVariable("orderCode", "ORD-1");
@@ -200,12 +204,15 @@ class OrderMailServiceTest {
     }
 
     @Test
-    void sendStrict_validatesEmptyMismatchMissingPdfAndUsesRecipientOverride() throws Exception {
+    void sendOrderConfirmationStrict_nullOrderId_throwsInvalidMailData() throws Exception {
         org.assertj.core.api.Assertions.assertThatThrownBy(
                         () -> service.sendOrderConfirmationStrict(null, List.of(1L), null, null))
                 .isInstanceOf(huce.fit.ezticket_backend.exception.BookingException.class)
                 .hasFieldOrPropertyWithValue("errorCode", "INVALID_MAIL_DATA");
+    }
 
+    @Test
+    void sendOrderConfirmationStrict_ticketBelongsToAnotherOrder_throwsInvalidMailData() throws Exception {
         Order order = orderFixture();
         Order otherOrder = Order.builder().id(999L).build();
         Ticket mismatched = Ticket.builder().id(3L).order(otherOrder).build();
@@ -216,7 +223,12 @@ class OrderMailServiceTest {
                         () -> service.sendOrderConfirmationStrict(501L, List.of(3L), null, null))
                 .isInstanceOf(huce.fit.ezticket_backend.exception.BookingException.class)
                 .hasFieldOrPropertyWithValue("errorCode", "INVALID_MAIL_DATA");
+    }
 
+    @Test
+    void sendOrderConfirmationStrict_emptyPdf_throwsMailSendFailed() throws Exception {
+        Order order = orderFixture();
+        when(orderRepository.findForMail(501L)).thenReturn(Optional.of(order));
         Ticket t1 = ticketFixture(1L, "CODE-1", order);
         when(ticketRepository.findAllByIdIn(List.of(1L))).thenReturn(List.of(t1));
         when(ticketPdfService.getPdfBytes(1L)).thenReturn(new byte[0]);
@@ -227,18 +239,25 @@ class OrderMailServiceTest {
                         () -> service.sendOrderConfirmationStrict(501L, List.of(1L), null, null))
                 .isInstanceOf(huce.fit.ezticket_backend.exception.BookingException.class)
                 .hasFieldOrPropertyWithValue("errorCode", "MAIL_SEND_FAILED");
+    }
 
+    @Test
+    void sendOrderConfirmationStrict_recipientOverride_sendsToOverrideAddress() throws Exception {
+        Order order = orderFixture();
+        when(orderRepository.findForMail(501L)).thenReturn(Optional.of(order));
+        Ticket t1 = ticketFixture(1L, "CODE-1", order);
+        when(ticketRepository.findAllByIdIn(List.of(1L))).thenReturn(List.of(t1));
+        MimeMessage mime = new MimeMessage(session);
+        when(mailSender.createMimeMessage()).thenReturn(mime);
         when(ticketPdfService.getPdfBytes(1L)).thenReturn(new byte[]{1, 2});
         service.sendOrderConfirmationStrict(501L, List.of(1L), "override@ezticket.vn", "Tran Thi B");
         verify(mailSender).send(mime);
         assertThat(mime.getAllRecipients()[0].toString()).contains("override@ezticket.vn");
     }
 
-    @Test
-    void maskEmail_masksShortLongAndInvalidValues() {
-        assertThat(OrderMailServiceImpl.maskEmail(null)).isEqualTo("***");
-        assertThat(OrderMailServiceImpl.maskEmail("invalid")).isEqualTo("***");
-        assertThat(OrderMailServiceImpl.maskEmail("ab@ezticket.vn")).isEqualTo("***@ezticket.vn");
-        assertThat(OrderMailServiceImpl.maskEmail("buyer@ezticket.vn")).isEqualTo("bu***@ezticket.vn");
+    @ParameterizedTest
+    @CsvSource(value = {"NULL,***", "invalid,***", "ab@ezticket.vn,***@ezticket.vn", "buyer@ezticket.vn,bu***@ezticket.vn"}, nullValues = "NULL")
+    void maskEmail_emailShape_returnsMaskedAddress(String email, String expected) {
+        assertThat(OrderMailServiceImpl.maskEmail(email)).isEqualTo(expected);
     }
 }

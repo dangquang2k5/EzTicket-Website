@@ -23,7 +23,7 @@ import org.springframework.context.ApplicationEventPublisher;
 class TicketIssuanceAndSchedulerTest {
 
     @Test
-    void listener_generatesPdfPerTicketContinuesAfterSingleFailureAndPublishesReadyIds() {
+    void onOrderPaid_onePdfFails_publishesOnlySuccessfulTicketIds() {
         TicketsService ticketsService = mock(TicketsService.class);
         TicketPdfService pdfService = mock(TicketPdfService.class);
         ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
@@ -46,7 +46,7 @@ class TicketIssuanceAndSchedulerTest {
     }
 
     @Test
-    void listener_returnsEarlyWhenNoCommittedTicketsExistOrFetchFails() {
+    void onOrderPaid_noIssuedTickets_skipsPdfAndNotification() throws Exception {
         TicketsService ticketsService = mock(TicketsService.class);
         TicketPdfService pdfService = mock(TicketPdfService.class);
         ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
@@ -54,7 +54,16 @@ class TicketIssuanceAndSchedulerTest {
 
         when(ticketsService.findIssuedTickets(88L)).thenReturn(List.of());
         listener.onOrderPaid(new OrderPaidEvent(88L));
+        verify(publisher, never()).publishEvent(any());
+        verify(pdfService, never()).generatePdf(any());
+    }
 
+    @Test
+    void onOrderPaid_ticketLookupFails_skipsPdfAndNotification() throws Exception {
+        TicketsService ticketsService = mock(TicketsService.class);
+        TicketPdfService pdfService = mock(TicketPdfService.class);
+        ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+        TicketIssuanceListener listener = new TicketIssuanceListener(ticketsService, pdfService, publisher);
         when(ticketsService.findIssuedTickets(89L)).thenThrow(new RuntimeException("db error"));
         listener.onOrderPaid(new OrderPaidEvent(89L));
 
@@ -63,7 +72,7 @@ class TicketIssuanceAndSchedulerTest {
     }
 
     @Test
-    void expiryScheduler_runsBothExpireAndPastSync() {
+    void scan_scheduledRun_expiresHoldsAndSynchronizesPastEvents() {
         OrderExpiryService expiryService = mock(OrderExpiryService.class);
         OrderExpiryScheduler scheduler = new OrderExpiryScheduler(expiryService);
 

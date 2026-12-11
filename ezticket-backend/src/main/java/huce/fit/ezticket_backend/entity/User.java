@@ -12,6 +12,8 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "users")
+@SecondaryTable(name = "user_roles", pkJoinColumns = @PrimaryKeyJoinColumn(name = "user_id"))
+@org.hibernate.annotations.DynamicUpdate
 @Getter
 @Setter
 @NoArgsConstructor
@@ -40,7 +42,7 @@ public class User {
     private String address;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
+    @Column(name = "role_code", table = "user_roles", nullable = false, length = 20)
     @Builder.Default
     private UserRole role = UserRole.USER;
 

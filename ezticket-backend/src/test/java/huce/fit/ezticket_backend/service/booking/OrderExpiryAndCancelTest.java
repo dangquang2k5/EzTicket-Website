@@ -46,7 +46,7 @@ class OrderExpiryAndCancelTest {
     }
 
     @Test
-    void cancelOrder_removesReservationStoreAfterCommitAndPublishesInventoryChanged() {
+    void cancelOrder_holdingOrder_releasesReservationAfterCommit() {
         OrderRepository orders = mock(OrderRepository.class);
         OrderItemRepository items = mock(OrderItemRepository.class);
         ReservationStore store = mock(ReservationStore.class);
@@ -87,7 +87,7 @@ class OrderExpiryAndCancelTest {
     }
 
     @Test
-    void expireOverdueHolds_usesBookingClockRemovesMarkerAndPublishesHoldExpired() {
+    void expireOverdueHolds_expiredOrders_releasesReservationsAndPublishesExpiry() {
         OrderRepository orders = mock(OrderRepository.class);
         OrderItemRepository items = mock(OrderItemRepository.class);
         ReservationStore store = mock(ReservationStore.class);

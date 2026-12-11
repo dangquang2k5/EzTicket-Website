@@ -80,7 +80,7 @@ class TicketGenerationTest {
     }
 
     @Test
-    void soVeBangTongQuantity() {
+    void generateTickets_paidOrder_createsOneTicketPerPurchasedUnit() {
         Order order = paidOrder();
         when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
         when(ticketRepository.findByOrderId(1L)).thenReturn(List.of());
@@ -103,7 +103,7 @@ class TicketGenerationTest {
     }
 
     @Test
-    void goiHaiLanKhongSinhTrung() {
+    void generateTickets_repeatedIssuance_doesNotDuplicateTickets() {
         Order order = paidOrder();
         Ticket existing = Ticket.builder().id(100L).ticketCode(UUID.randomUUID().toString())
                 .order(order).status(huce.fit.ezticket_backend.entity.enums.TicketStatus.VALID).build();
@@ -119,7 +119,7 @@ class TicketGenerationTest {
     }
 
     @Test
-    void donChuaPaidThiKhongSinhVe() {
+    void generateTickets_unpaidOrder_throwsIllegalStateException() {
         Order order = paidOrder();
         order.setStatus(OrderStatus.HOLDING);
         when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
@@ -129,7 +129,7 @@ class TicketGenerationTest {
     }
 
     @Test
-    void luuDungTenNguoiSoHuuTungVeTheoDanhSachHolderNames() {
+    void generateTickets_holderNamesProvided_preservesEachHolderName() {
         Order order = paidOrder();
         when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
         when(ticketRepository.findByOrderId(1L)).thenReturn(List.of());

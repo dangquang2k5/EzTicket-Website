@@ -190,112 +190,188 @@ class GlobalExceptionHandlerAndInventoryTest {
     }
 
     @Test
-    void globalExceptionHandlerMapsAllKnownAndUnknownExceptionsConsistently() throws Exception {
+    void handleException_invalidPaymentSignature_returnsBadRequest() throws Exception {
         exceptionMvc.perform(get("/probe/payment"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("INVALID_PAYMENT_SIGNATURE"));
+    }
 
+    @Test
+    void handleException_inventoryLockContention_returnsConflict() throws Exception {
         exceptionMvc.perform(get("/probe/lock"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("TICKET_BUSY"))
                 .andExpect(jsonPath("$.errors.reason").value("TICKET_BUSY"));
+    }
 
+    @Test
+    void handleException_malformedJson_returnsValidationError() throws Exception {
         exceptionMvc.perform(post("/probe/valid")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{bad-json"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+    }
 
+    @Test
+    void handleException_blankRequiredField_returnsFieldError() throws Exception {
         exceptionMvc.perform(post("/probe/valid")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.errors.name").value("Tên bắt buộc"));
+    }
 
+    @Test
+    void handleException_authFailure_returnsUnauthorized() throws Exception {
         exceptionMvc.perform(get("/probe/auth"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.errorCode").value("UNAUTH"));
+    }
 
+    @Test
+    void handleException_expiredTicket_returnsConflict() throws Exception {
         exceptionMvc.perform(get("/probe/ticket"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("EXPIRED"))
                 .andExpect(jsonPath("$.errors.reason").value("EXPIRED"));
+    }
 
+    @Test
+    void handleException_soldOutBooking_returnsConflict() throws Exception {
         exceptionMvc.perform(get("/probe/booking"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("TICKET_SOLD_OUT"));
+    }
 
+    @Test
+    void handleException_accessDenied_returnsForbidden() throws Exception {
         exceptionMvc.perform(get("/probe/denied"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+    }
 
+    @Test
+    void handleException_missingResource_returnsNotFound() throws Exception {
         exceptionMvc.perform(get("/probe/no-resource"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.errorCode").value("RESOURCE_NOT_FOUND"));
+    }
 
+    @Test
+    void handleException_unsupportedMethod_returnsMethodNotAllowed() throws Exception {
         exceptionMvc.perform(delete("/probe/payment"))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(jsonPath("$.errorCode").value("METHOD_NOT_ALLOWED"));
+    }
 
+    @Test
+    void handleException_missingParameter_returnsBadRequest() throws Exception {
         exceptionMvc.perform(get("/probe/param"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("BAD_REQUEST"));
+    }
 
+    @Test
+    void handleException_invalidPathType_returnsBadRequest() throws Exception {
         exceptionMvc.perform(get("/probe/path/not-a-number"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("BAD_REQUEST"));
+    }
 
+    @Test
+    void handleException_oversizedUpload_returnsFileTooLarge() throws Exception {
         exceptionMvc.perform(get("/probe/upload-limit"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("FILE_TOO_LARGE"));
+    }
 
+    @Test
+    void handleException_integrityViolation_returnsConflict() throws Exception {
         exceptionMvc.perform(get("/probe/integrity"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("DATA_INTEGRITY_VIOLATION"));
+    }
 
+    @Test
+    void handleException_unexpectedFailure_returnsInternalServerError() throws Exception {
         exceptionMvc.perform(get("/probe/boom"))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.errorCode").value("INTERNAL_SERVER_ERROR"));
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    void reservationStoreCreatesRemovesAndSwallowsRedisFailureSafely() {
-        RBucket<Object> bucket = mock(RBucket.class);
-        when(redissonClient.getBucket(ReservationStore.key(10L), StringCodec.INSTANCE)).thenReturn(bucket);
+    void createReservation_expiredDeadline_throwsBookingUnavailable() throws Exception {
         ReservationStore store = new ReservationStore(redissonClient, CLOCK);
 
         assertThatThrownBy(() -> store.create(10L, "ORD-10", NOW))
                 .isInstanceOf(BookingException.class)
                 .hasFieldOrPropertyWithValue("errorCode", "BOOKING_UNAVAILABLE");
+    }
 
+    @Test
+    void createReservation_futureDeadline_storesMarkerWithTtl() throws Exception {
+        RBucket<Object> bucket = mock(RBucket.class);
+        when(redissonClient.getBucket(ReservationStore.key(10L), StringCodec.INSTANCE)).thenReturn(bucket);
+        ReservationStore store = new ReservationStore(redissonClient, CLOCK);
         store.create(10L, "ORD-10", NOW.plusMinutes(5));
         verify(bucket).set("ORD-10", Duration.ofMinutes(5));
+    }
 
+    @Test
+    void removeReservation_existingMarker_deletesBucket() throws Exception {
+        RBucket<Object> bucket = mock(RBucket.class);
+        when(redissonClient.getBucket(ReservationStore.key(10L), StringCodec.INSTANCE)).thenReturn(bucket);
+        ReservationStore store = new ReservationStore(redissonClient, CLOCK);
         store.remove(10L);
         verify(bucket).delete();
+    }
 
+    @Test
+    void removeReservation_redisFailure_doesNotPropagate() throws Exception {
+        RBucket<Object> bucket = mock(RBucket.class);
+        when(redissonClient.getBucket(ReservationStore.key(10L), StringCodec.INSTANCE)).thenReturn(bucket);
+        ReservationStore store = new ReservationStore(redissonClient, CLOCK);
         doThrow(new RedisException("redis down")).when(bucket).delete();
         store.remove(10L);
     }
 
     @Test
-    void publicHtmlSanitizesUnsafeMarkupAndExtractsText() {
+    void cleanHtml_nullInput_returnsEmpty() throws Exception {
         assertThat(PublicHtml.clean(null)).isEmpty();
+    }
+
+    @Test
+    void extractText_nullInput_returnsEmpty() throws Exception {
         assertThat(PublicHtml.text(null)).isEmpty();
+    }
+
+    @Test
+    void cleanHtml_unsafeMarkup_removesExecutableContent() throws Exception {
         String dirty = "<p onclick=\"alert(1)\">Hello <script>evil()</script><a href=\"https://example.com\">link</a></p>";
         String cleaned = PublicHtml.clean(dirty);
         assertThat(cleaned).doesNotContain("<script").doesNotContain("onclick").contains("nofollow noopener noreferrer");
+    }
+
+    @Test
+    void extractText_htmlInput_returnsVisibleText() throws Exception {
+        String dirty = "<p onclick=\"alert(1)\">Hello <script>evil()</script><a href=\"https://example.com\">link</a></p>";
         assertThat(PublicHtml.text(dirty)).isEqualTo("Hello link");
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    void inventoryQueryServiceHandlesPublicChecksPaginationGuardsAndSqlMapping() throws Exception {
+    void isPublicEvent_draftEvent_returnsFalse() throws Exception {
         InventoryQueryService service = new InventoryQueryService(eventRepository, jdbcTemplate, CLOCK);
 
         Event draft = Event.builder().id(1L).slug("draft").title("Draft").venue("HN").status(EventStatus.DRAFT).build();
+        when(eventRepository.findById(1L)).thenReturn(Optional.of(draft));
+        assertThat(service.isPublicEvent(1L)).isFalse();
+    }
+
+    @Test
+    void isPublicEvent_openEvent_returnsTrue() throws Exception {
+        InventoryQueryService service = new InventoryQueryService(eventRepository, jdbcTemplate, CLOCK);
         Event open = Event.builder()
                 .id(2L)
                 .slug("live")
@@ -310,26 +386,72 @@ class GlobalExceptionHandlerAndInventoryTest {
                 .category(Category.builder().id(9L).name("Music").slug("music").build())
                 .organizer(Organizer.builder().id(7L).name("Org").description("<b>Desc</b><script>1</script>").build())
                 .build();
-
-        when(eventRepository.findById(1L)).thenReturn(Optional.of(draft));
         when(eventRepository.findById(2L)).thenReturn(Optional.of(open));
-        when(eventRepository.findBySlug("draft")).thenReturn(Optional.of(draft));
-        when(eventRepository.findBySlug("live")).thenReturn(Optional.of(open));
-
-        assertThat(service.isPublicEvent(1L)).isFalse();
         assertThat(service.isPublicEvent(2L)).isTrue();
-        assertThatThrownBy(() -> service.publicEvent(1L)).isInstanceOf(BookingException.class);
-        assertThatThrownBy(() -> service.eventBySlug("draft")).isInstanceOf(BookingException.class);
+    }
 
+    @Test
+    void publicEvent_draftEvent_throwsBookingException() throws Exception {
+        InventoryQueryService service = new InventoryQueryService(eventRepository, jdbcTemplate, CLOCK);
+
+        Event draft = Event.builder().id(1L).slug("draft").title("Draft").venue("HN").status(EventStatus.DRAFT).build();
+        when(eventRepository.findById(1L)).thenReturn(Optional.of(draft));
+        assertThatThrownBy(() -> service.publicEvent(1L)).isInstanceOf(BookingException.class);
+    }
+
+    @Test
+    void eventBySlug_draftEvent_throwsBookingException() throws Exception {
+        InventoryQueryService service = new InventoryQueryService(eventRepository, jdbcTemplate, CLOCK);
+
+        Event draft = Event.builder().id(1L).slug("draft").title("Draft").venue("HN").status(EventStatus.DRAFT).build();
+        when(eventRepository.findBySlug("draft")).thenReturn(Optional.of(draft));
+        assertThatThrownBy(() -> service.eventBySlug("draft")).isInstanceOf(BookingException.class);
+    }
+
+    @Test
+    void closedSnapshot_closedEvent_returnsEmptyUnavailableInventory() throws Exception {
+        InventoryQueryService service = new InventoryQueryService(eventRepository, jdbcTemplate, CLOCK);
         InventorySnapshot closed = service.closedSnapshot(2L, "stream-1", 4L, "EVENT_CLOSED");
         assertThat(closed.salesOpen()).isFalse();
         assertThat(closed.eventStatus()).isEqualTo(EventStatus.CLOSED);
         assertThat(closed.ticketTypes()).isEmpty();
+    }
 
+    @Test
+    void listEvents_negativePage_throwsBookingException() throws Exception {
+        InventoryQueryService service = new InventoryQueryService(eventRepository, jdbcTemplate, CLOCK);
         assertThatThrownBy(() -> service.listEvents(-1, 10)).isInstanceOf(BookingException.class);
-        assertThatThrownBy(() -> service.listEvents(0, 0)).isInstanceOf(BookingException.class);
-        assertThatThrownBy(() -> service.listEvents(0, 101)).isInstanceOf(BookingException.class);
+    }
 
+    @Test
+    void listEvents_zeroPageSize_throwsBookingException() throws Exception {
+        InventoryQueryService service = new InventoryQueryService(eventRepository, jdbcTemplate, CLOCK);
+        assertThatThrownBy(() -> service.listEvents(0, 0)).isInstanceOf(BookingException.class);
+    }
+
+    @Test
+    void listEvents_oversizedPage_throwsBookingException() throws Exception {
+        InventoryQueryService service = new InventoryQueryService(eventRepository, jdbcTemplate, CLOCK);
+        assertThatThrownBy(() -> service.listEvents(0, 101)).isInstanceOf(BookingException.class);
+    }
+
+    @Test
+    void listEvents_mixedShowingStates_mapsSanitizedPublicInventory() throws Exception {
+        InventoryQueryService service = new InventoryQueryService(eventRepository, jdbcTemplate, CLOCK);
+        Event open = Event.builder()
+                .id(2L)
+                .slug("live")
+                .title("Live Concert")
+                .description("<p>Show<script>x()</script></p>")
+                .venue("Stadium")
+                .city("Hà Nội")
+                .address("123 Street")
+                .startTime(NOW.plusDays(3))
+                .endTime(NOW.plusDays(3).plusHours(3))
+                .status(EventStatus.OPEN)
+                .category(Category.builder().id(9L).name("Music").slug("music").build())
+                .organizer(Organizer.builder().id(7L).name("Org").description("<b>Desc</b><script>1</script>").build())
+                .build();
         when(eventRepository.findPublicEvents(NOW, PageRequest.of(0, 12))).thenReturn(List.of(open));
 
         ResultSet rs = mock(ResultSet.class);
@@ -367,22 +489,41 @@ class GlobalExceptionHandlerAndInventoryTest {
         assertThat(res.showings().get(1).status()).isEqualTo(ShowingStatus.CANCELLED);
         assertThat(res.showings().get(1).ticketTypes().get(0).status()).isEqualTo(TicketTypeStatus.CLOSED);
         assertThat(res.showings().get(2).status()).isEqualTo(ShowingStatus.CLOSED);
+    }
+
+    @Test
+    void eventBySlug_publicEvent_returnsEvent() throws Exception {
+        when(jdbcTemplate.query(anyString(), any(ResultSetExtractor.class), any(), eq(2L)))
+                .thenReturn(List.of());
+        InventoryQueryService service = new InventoryQueryService(eventRepository, jdbcTemplate, CLOCK);
+        Event open = Event.builder()
+                .id(2L)
+                .slug("live")
+                .title("Live Concert")
+                .description("<p>Show<script>x()</script></p>")
+                .venue("Stadium")
+                .city("Hà Nội")
+                .address("123 Street")
+                .startTime(NOW.plusDays(3))
+                .endTime(NOW.plusDays(3).plusHours(3))
+                .status(EventStatus.OPEN)
+                .category(Category.builder().id(9L).name("Music").slug("music").build())
+                .organizer(Organizer.builder().id(7L).name("Org").description("<b>Desc</b><script>1</script>").build())
+                .build();
+        when(eventRepository.findBySlug("live")).thenReturn(Optional.of(open));
         assertThat(service.eventBySlug("live").slug()).isEqualTo("live");
     }
 
     @Test
-    void eventsTicketsAndTicketTypesControllersRouteAndValidateProperly() throws Exception {
-        var userAuth = new UsernamePasswordAuthenticationToken(
-                "user@example.test", "pw", List.of(new SimpleGrantedAuthority("ROLE_USER")));
-        var adminAuth = new UsernamePasswordAuthenticationToken(
-                "admin@example.test", "pw", List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
-
-        // EventsController
+    void listEvents_validPage_returnsUncachedResponse() throws Exception {
         when(eventsService.listPublicEvents(0, 12)).thenReturn(List.of());
         apiMvc.perform(get("/api/events").param("page", "0").param("size", "12"))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"));
+    }
 
+    @Test
+    void getEventBySlug_existingSlug_returnsUncachedEvent() throws Exception {
         PublicEventResponse slugEvent = new PublicEventResponse(
                 1L, "Concert", "concert", "<p>Hi</p>", null, "Stage", "HN",
                 null, null, EventStatus.OPEN, true, null, List.of(), null, null, List.of(), "Hi");
@@ -391,27 +532,45 @@ class GlobalExceptionHandlerAndInventoryTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andExpect(jsonPath("$.data.slug").value("concert"));
+    }
 
+    @Test
+    void getInventory_existingEvent_returnsUncachedSnapshot() throws Exception {
         InventorySnapshot snap = new InventorySnapshot(1L, EventStatus.OPEN, true, "s", 1L, null, "POLL", List.of(), List.of());
         when(eventsService.getSnapshot(1L)).thenReturn(snap);
         apiMvc.perform(get("/api/events/1/inventory"))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andExpect(jsonPath("$.data.eventId").value(1));
+    }
 
-        when(eventsService.listAdminEvents()).thenReturn(List.of(EventDto.builder().id(1L).title("Concert").build()));
+    @Test
+    void listAdminEvents_withoutShowingRead_returnsFilteredEvents() throws Exception {
+        var adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin@example.test", "pw", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ticket.read.all")));
+        when(eventsService.listAdminEvents(false)).thenReturn(List.of(EventDto.builder().id(1L).title("Concert").build()));
         apiMvc.perform(get("/api/admin/events").principal(adminAuth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].title").value("Concert"));
+    }
 
+    @Test
+    void uploadBanner_existingImage_returnsReusedBanner() throws Exception {
+        var adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin@example.test", "pw", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ticket.read.all")));
         MockMultipartFile file = new MockMultipartFile("file", "banner.png", "image/png", new byte[]{1, 2, 3});
         when(eventsService.uploadBanner(any(), eq("ticketbox_banners")))
                 .thenReturn(BannerUploadDto.builder().url("https://cdn.example/b.png").publicId("b").reused(true).build());
         apiMvc.perform(multipart("/api/admin/events/banner").file(file).principal(adminAuth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.reused").value(true));
+    }
 
-        when(eventsService.createEvent(any(EventReq.class), eq("admin@example.test")))
+    @Test
+    void createEvent_validRequest_returnsCreatedEvent() throws Exception {
+        var adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin@example.test", "pw", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ticket.read.all")));
+        when(eventsService.createEvent(any(EventReq.class), eq("admin@example.test"), eq(false)))
                 .thenReturn(EventDto.builder().id(5L).title("New Event").build());
         apiMvc.perform(post("/api/admin/events")
                         .principal(adminAuth)
@@ -419,8 +578,13 @@ class GlobalExceptionHandlerAndInventoryTest {
                         .content(mapper.writeValueAsString(EventReq.builder().title("New Event").organizerName("Org").build())))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.id").value(5));
+    }
 
-        when(eventsService.updateEvent(eq(5L), any(EventReq.class)))
+    @Test
+    void updateEvent_validRequest_returnsUpdatedEvent() throws Exception {
+        var adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin@example.test", "pw", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ticket.read.all")));
+        when(eventsService.updateEvent(eq(5L), any(EventReq.class), eq(adminAuth)))
                 .thenReturn(EventDto.builder().id(5L).title("Updated").build());
         apiMvc.perform(put("/api/admin/events/5")
                         .principal(adminAuth)
@@ -428,12 +592,21 @@ class GlobalExceptionHandlerAndInventoryTest {
                         .content(mapper.writeValueAsString(EventReq.builder().title("Updated").build())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.title").value("Updated"));
+    }
 
+    @Test
+    void deleteEvent_existingId_delegatesDeletion() throws Exception {
+        var adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin@example.test", "pw", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ticket.read.all")));
         apiMvc.perform(delete("/api/admin/events/5").principal(adminAuth))
                 .andExpect(status().isOk());
         verify(eventsService).deleteEvent(5L);
+    }
 
-        // TicketsController
+    @Test
+    void verifyTicket_validQr_returnsTicketCode() throws Exception {
+        var adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin@example.test", "pw", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ticket.read.all")));
         when(ticketsService.verify("qr.sig", 1L, 10L)).thenReturn(
                 VerifyTicketResponse.builder().valid(true).code("TKT-1").buyer("An").ticketType("VIP").status("VALID").message("HỢP LỆ").build());
         apiMvc.perform(post("/api/tickets/verify")
@@ -442,7 +615,12 @@ class GlobalExceptionHandlerAndInventoryTest {
                         .content(mapper.writeValueAsString(VerifyTicketRequest.builder().qrContent("qr.sig").eventId(1L).showingId(10L).build())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.code").value("TKT-1"));
+    }
 
+    @Test
+    void checkIn_validTicket_returnsUsedStatus() throws Exception {
+        var adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin@example.test", "pw", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ticket.read.all")));
         when(ticketsService.checkIn("TKT-1", 10L, "Gate A", "admin@example.test"))
                 .thenReturn(CheckInResponse.builder().code("TKT-1").status("USED").gate("Gate A").build());
         apiMvc.perform(post("/api/tickets/TKT-1/check-in")
@@ -451,7 +629,12 @@ class GlobalExceptionHandlerAndInventoryTest {
                         .content(mapper.writeValueAsString(CheckInRequest.builder().showingId(10L).gate("Gate A").build())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("USED"));
+    }
 
+    @Test
+    void listMyTickets_authenticatedUser_returnsTicketPage() throws Exception {
+        var userAuth = new UsernamePasswordAuthenticationToken(
+                "user@example.test", "pw", List.of(new SimpleGrantedAuthority("ROLE_USER")));
         when(ticketsService.listMine(eq("user@example.test"), eq(null), eq(null), any()))
                 .thenReturn(new PageImpl<>(
                         List.of(TicketItemResponse.builder().code("TKT-1").status("VALID").build()),
@@ -460,13 +643,23 @@ class GlobalExceptionHandlerAndInventoryTest {
         apiMvc.perform(get("/api/tickets/my").principal(userAuth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[0].code").value("TKT-1"));
+    }
 
+    @Test
+    void getTicket_owner_returnsTicketDetails() throws Exception {
+        var userAuth = new UsernamePasswordAuthenticationToken(
+                "user@example.test", "pw", List.of(new SimpleGrantedAuthority("ROLE_USER")));
         when(ticketsService.getDetail("TKT-1", "user@example.test", false))
                 .thenReturn(TicketDetailResponse.builder().code("TKT-1").status("VALID").build());
         apiMvc.perform(get("/api/tickets/TKT-1").principal(userAuth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.code").value("TKT-1"));
+    }
 
+    @Test
+    void getTicketPdf_readAllPermission_returnsPdfAttachment() throws Exception {
+        var adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin@example.test", "pw", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ticket.read.all")));
         byte[] pdfBytes = "%PDF-1.4\n".getBytes();
         when(ticketsService.getPdfBytes("TKT-1", "admin@example.test", true)).thenReturn(pdfBytes);
         apiMvc.perform(get("/api/tickets/TKT-1/pdf").principal(adminAuth))
@@ -474,36 +667,63 @@ class GlobalExceptionHandlerAndInventoryTest {
                 .andExpect(content().contentType(MediaType.APPLICATION_PDF))
                 .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"TKT-1.pdf\""))
                 .andExpect(content().bytes(pdfBytes));
+    }
 
-        // TicketTypesController
+    @Test
+    void listPublicShowings_existingEvent_returnsShowings() throws Exception {
         when(ticketTypesService.listPublicShowings(1L)).thenReturn(List.of(ShowingDto.builder().id(10L).eventId(1L).build()));
         apiMvc.perform(get("/api/events/1/showings"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].id").value(10));
+    }
 
+    @Test
+    void listAdminShowings_existingEvent_returnsOk() throws Exception {
+        var adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin@example.test", "pw", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ticket.read.all")));
         when(ticketTypesService.listShowings(1L)).thenReturn(List.of(ShowingDto.builder().id(10L).eventId(1L).build()));
         apiMvc.perform(get("/api/admin/events/1/showings").principal(adminAuth))
                 .andExpect(status().isOk());
+    }
 
-        when(ticketTypesService.createShowing(eq(1L), any())).thenReturn(ShowingDto.builder().id(11L).eventId(1L).build());
+    @Test
+    void createShowing_validRequest_returnsCreatedShowing() throws Exception {
+        var adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin@example.test", "pw", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ticket.read.all")));
+        when(ticketTypesService.createShowing(eq(1L), any(), eq(false))).thenReturn(ShowingDto.builder().id(11L).eventId(1L).build());
         apiMvc.perform(post("/api/admin/events/1/showings")
                         .principal(adminAuth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(ShowingReq.builder().startTime("2026-12-20T19:00").build())))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.id").value(11));
+    }
 
-        when(ticketTypesService.updateShowing(eq(11L), any())).thenReturn(ShowingDto.builder().id(11L).status("OPEN").build());
+    @Test
+    void updateShowing_validRequest_returnsOk() throws Exception {
+        var adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin@example.test", "pw", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ticket.read.all")));
+        when(ticketTypesService.updateShowing(eq(11L), any(), eq(false))).thenReturn(ShowingDto.builder().id(11L).status("OPEN").build());
         apiMvc.perform(put("/api/admin/showings/11")
                         .principal(adminAuth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"OPEN\"}"))
                 .andExpect(status().isOk());
+    }
 
+    @Test
+    void deleteShowing_existingId_delegatesDeletion() throws Exception {
+        var adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin@example.test", "pw", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ticket.read.all")));
         apiMvc.perform(delete("/api/admin/showings/11").principal(adminAuth))
                 .andExpect(status().isOk());
         verify(ticketTypesService).deleteShowing(11L);
+    }
 
+    @Test
+    void createTier_validShowing_returnsCreatedTier() throws Exception {
+        var adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin@example.test", "pw", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ticket.read.all")));
         TierDto tier = TierDto.builder().id(20L).showingId(10L).name("VIP").price(new BigDecimal("500000")).build();
         when(ticketTypesService.create(eq(10L), any(TierReq.class))).thenReturn(tier);
         apiMvc.perform(post("/api/admin/showings/10/ticket-types")
@@ -512,21 +732,38 @@ class GlobalExceptionHandlerAndInventoryTest {
                         .content(mapper.writeValueAsString(TierReq.builder().name("VIP").price(new BigDecimal("500000")).totalQuantity(10).build())))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.id").value(20));
+    }
 
+    @Test
+    void createEventTier_validEvent_returnsCreated() throws Exception {
+        var adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin@example.test", "pw", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ticket.read.all")));
+        TierDto tier = TierDto.builder().id(20L).showingId(10L).name("VIP").price(new BigDecimal("500000")).build();
         when(ticketTypesService.createForEvent(eq(1L), any(TierReq.class))).thenReturn(tier);
         apiMvc.perform(post("/api/admin/events/1/ticket-types")
                         .principal(adminAuth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"VIP\"}"))
                 .andExpect(status().isCreated());
+    }
 
+    @Test
+    void updateTier_validRequest_returnsOk() throws Exception {
+        var adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin@example.test", "pw", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ticket.read.all")));
+        TierDto tier = TierDto.builder().id(20L).showingId(10L).name("VIP").price(new BigDecimal("500000")).build();
         when(ticketTypesService.update(eq(20L), any(TierReq.class))).thenReturn(tier);
         apiMvc.perform(put("/api/admin/ticket-types/20")
                         .principal(adminAuth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"VIP\"}"))
                 .andExpect(status().isOk());
+    }
 
+    @Test
+    void deleteTier_existingId_delegatesDeletion() throws Exception {
+        var adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin@example.test", "pw", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ticket.read.all")));
         apiMvc.perform(delete("/api/admin/ticket-types/20").principal(adminAuth))
                 .andExpect(status().isOk());
         verify(ticketTypesService).delete(20L);

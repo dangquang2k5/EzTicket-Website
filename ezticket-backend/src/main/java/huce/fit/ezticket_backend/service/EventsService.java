@@ -6,6 +6,8 @@ import huce.fit.ezticket_backend.dto.event.EventReq;
 import huce.fit.ezticket_backend.dto.inventory.InventorySnapshot;
 import huce.fit.ezticket_backend.dto.inventory.PublicEventResponse;
 import huce.fit.ezticket_backend.dto.showing.ShowingDto;
+import huce.fit.ezticket_backend.security.Permissions;
+import org.springframework.security.core.Authentication;
 import huce.fit.ezticket_backend.dto.showing.ShowingReq;
 import huce.fit.ezticket_backend.dto.ticket.TierDto;
 import huce.fit.ezticket_backend.dto.ticket.TierReq;
@@ -98,21 +100,22 @@ public class EventsService {
     }
 
     @Transactional(readOnly = true)
-    public List<EventDto> listAdminEvents() {
+    public List<EventDto> listAdminEvents(boolean includeShowings) {
         LocalDateTime now = LocalDateTime.now(bookingClock);
         List<Event> events = eventRepository.findAllByOrderByCreatedAtDescIdDesc();
         if (events.isEmpty()) {
             return List.of();
         }
         List<Long> eventIds = events.stream().map(Event::getId).toList();
-        Map<Long, List<ShowingDto>> showingsByEventId = ticketTypesService.mapShowingsBatch(eventIds, now);
+        Map<Long, List<ShowingDto>> showingsByEventId = includeShowings
+                ? ticketTypesService.mapShowingsBatch(eventIds, now) : Map.of();
         return events.stream()
                 .map(e -> toEventDtoWithShowings(e, showingsByEventId.getOrDefault(e.getId(), List.of())))
                 .toList();
     }
 
     @Transactional
-    public EventDto createEvent(EventReq req, String creatorEmail) {
+    public EventDto createEvent(EventReq req, String creatorEmail, boolean includeShowings) {
         if (req == null || req.getTitle() == null || req.getTitle().isBlank()) {
             throw new AuthException(HttpStatus.BAD_REQUEST, "TITLE_REQUIRED", "Tên sự kiện không được để trống");
         }
@@ -230,10 +233,10 @@ public class EventsService {
         }
 
         eventPublisher.publishEvent(new InventoryChangedEvent(event.getId(), "EVENT_CREATED"));
-        return toEventDto(event, now);
+        return toEventDto(event, now, includeShowings);
     }
 
-    public EventDto updateEvent(Long id, EventReq req) {
+    public EventDto updateEvent(Long id, EventReq req, Authentication actor) {
         if (req == null) {
             throw new AuthException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "Dữ liệu sự kiện không hợp lệ");
         }
@@ -254,12 +257,12 @@ public class EventsService {
         }
         if (tierIdsToLock != null && !tierIdsToLock.isEmpty()) {
             List<Long> lockIds = tierIdsToLock;
-            return inventoryLock.withLocks(lockIds, () -> transactionTemplate.execute(tx -> updateEventInTx(id, req, lockIds)));
+            return inventoryLock.withLocks(lockIds, () -> transactionTemplate.execute(tx -> updateEventInTx(id, req, lockIds, actor)));
         }
-        return transactionTemplate.execute(tx -> updateEventInTx(id, req, List.of()));
+        return transactionTemplate.execute(tx -> updateEventInTx(id, req, List.of(), actor));
     }
 
-    private EventDto updateEventInTx(Long id, EventReq req, List<Long> prelockedTierIds) {
+    private EventDto updateEventInTx(Long id, EventReq req, List<Long> prelockedTierIds, Authentication actor) {
         Event event = eventRepository.findById(id)
                 .orElseThrow(() -> new AuthException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Sự kiện không tồn tại"));
 
@@ -331,6 +334,7 @@ public class EventsService {
         if (showings.isEmpty()) {
             boolean hasStartTime = req.getStartTime() != null && !req.getStartTime().isBlank();
             if (hasStartTime) {
+                Permissions.require(actor, "showing.create");
                 LocalDateTime start = ticketTypesService.parseDateTimeStrictOrDefault(req.getStartTime(), null);
                 LocalDateTime end = null;
                 if (req.getEndTime() != null && !req.getEndTime().isBlank()) {
@@ -361,6 +365,7 @@ public class EventsService {
         } else {
             primaryShowing = showings.getFirst();
             if (showings.size() == 1 && (req.getStartTime() != null || req.getEndTime() != null)) {
+                Permissions.require(actor, "showing.update");
                 LocalDateTime start = ticketTypesService.parseDateTimeStrictOrDefault(req.getStartTime(),
                         event.getStartTime() != null ? event.getStartTime() : now.plusDays(7));
                 LocalDateTime end = ticketTypesService.parseDateTimeStrictOrDefault(req.getEndTime(),
@@ -389,7 +394,7 @@ public class EventsService {
         }
 
         eventPublisher.publishEvent(new InventoryChangedEvent(event.getId(), "EVENT_UPDATED"));
-        return toEventDto(event, now);
+        return toEventDto(event, now, Permissions.has(actor, "showing.read.all"));
     }
 
     private record ResolvedTierPlan(
@@ -714,7 +719,10 @@ public class EventsService {
         eventPublisher.publishEvent(new InventoryChangedEvent(id, "EVENT_DELETED"));
     }
 
-    private EventDto toEventDto(Event e, LocalDateTime now) {
+    private EventDto toEventDto(Event e, LocalDateTime now, boolean includeShowings) {
+        if (!includeShowings) {
+            return toEventDtoWithShowings(e, List.of());
+        }
         List<ShowingDto> showingDtos = ticketTypesService.mapShowingsBatch(List.of(e.getId()), now)
                 .getOrDefault(e.getId(), List.of());
         return toEventDtoWithShowings(e, showingDtos);
@@ -875,11 +883,8 @@ public class EventsService {
             }
         }
         return all.stream().findFirst()
-                .orElseGet(() -> categoryRepository.save(Category.builder()
-                        .name("Âm nhạc")
-                        .slug("am-nhac")
-                        .description("Danh mục mặc định")
-                        .build()));
+                .orElseThrow(() -> new AuthException(HttpStatus.CONFLICT, "CATEGORY_REQUIRED",
+                        "Hãy tạo danh mục trước khi gán danh mục cho sự kiện"));
     }
 
     private List<String> mapAliasCategorySlugs(String slug) {

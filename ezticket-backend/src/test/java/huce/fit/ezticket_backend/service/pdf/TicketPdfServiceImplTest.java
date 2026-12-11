@@ -1,5 +1,11 @@
 package huce.fit.ezticket_backend.service.pdf;
 
+import org.junit.jupiter.params.provider.ValueSource;
+
+import org.junit.jupiter.params.provider.NullSource;
+
+import org.junit.jupiter.params.ParameterizedTest;
+
 import huce.fit.ezticket_backend.entity.Event;
 import huce.fit.ezticket_backend.entity.Ticket;
 import huce.fit.ezticket_backend.entity.TicketType;
@@ -20,6 +26,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -48,7 +55,7 @@ class TicketPdfServiceImplTest {
     }
 
     @Test
-    void pdfSinhRaHopLeBatDauBangMagicBytes() {
+    void generatePdf_validTicket_writesPdfWithValidHeader() {
         Ticket ticket = ticket(null, null);
         when(ticketRepository.findById(1L)).thenReturn(Optional.of(ticket));
         when(ticketRepository.save(any(Ticket.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -64,7 +71,7 @@ class TicketPdfServiceImplTest {
     }
 
     @Test
-    void bannerLoiKhongLamHongPdf() {
+    void generatePdf_unavailableBanner_returnsValidPdf() {
         Ticket ticket = ticket(null, "file:///khong-ton-tai/banner.png");
         when(ticketRepository.findById(2L)).thenReturn(Optional.of(ticket));
         when(ticketRepository.save(any(Ticket.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -78,7 +85,7 @@ class TicketPdfServiceImplTest {
     }
 
     @Test
-    void pdfHoTroTiengVietCoDauVaBoQuaDomainMauKhongTonTaiNgayLapTuc() {
+    void generatePdf_vietnameseTextWithPlaceholderBanner_returnsValidPdf() {
         Ticket ticket = ticket(null, "https://cdn.ezticket.vn/banners/khong-ton-tai.jpg");
         ticket.getEvent().setTitle("Đêm nhạc Mùa Thu Hà Nội — Những Bản Tình Ca");
         ticket.setHolderName("Nguyễn Đặng Phương Thảo");
@@ -93,17 +100,20 @@ class TicketPdfServiceImplTest {
         assertTrue(pdf.length > 1000);
     }
 
-    @Test
-    void ssrfGuardBlocksLoopbackMetadataAndLocalSchemes() throws Exception {
-        assertTrue(!TicketPdfServiceImpl.isSafePublicUri(java.net.URI.create("http://127.0.0.1:8080/actuator")));
-        assertTrue(!TicketPdfServiceImpl.isSafePublicUri(java.net.URI.create("http://localhost:6379")));
-        assertTrue(!TicketPdfServiceImpl.isSafePublicUri(java.net.URI.create("http://169.254.169.254/latest/meta-data/")));
-        assertTrue(!TicketPdfServiceImpl.isSafePublicUri(java.net.URI.create("http://192.168.1.10/banner.png")));
-        assertTrue(!TicketPdfServiceImpl.isSafePublicUri(java.net.URI.create("file:///etc/passwd")));
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {
+            "http://127.0.0.1:8080/actuator", "http://localhost:6379",
+            "http://169.254.169.254/latest/meta-data/", "http://192.168.1.10/banner.png",
+            "file:///etc/passwd", "http://100.64.0.1/metadata",
+            "http://[fc00::1]/secret", "http://service.internal/a.png"
+    })
+    void isSafePublicUri_nonPublicUri_returnsFalse(String uri) throws Exception {
+        assertFalse(TicketPdfServiceImpl.isSafePublicUri(uri == null ? null : java.net.URI.create(uri)));
     }
 
     @Test
-    void writeAtomic_writesTargetWithoutLeavingTempFiles() throws Exception {
+    void writeAtomic_existingTarget_replacesFileWithoutTemporaryFiles() throws Exception {
         Path target = tempDir.resolve("EZ-TEST.pdf");
         byte[] first = "%PDF-1.4 old".getBytes(StandardCharsets.US_ASCII);
         byte[] second = "%PDF-1.4 new".getBytes(StandardCharsets.US_ASCII);
@@ -118,7 +128,7 @@ class TicketPdfServiceImplTest {
     }
 
     @Test
-    void getPdfBytesReadsCachedFileRegeneratesIfMissingAndStripsDiacriticsWithoutUnicodeFont() throws Exception {
+    void getPdfBytes_cachedFileExists_returnsCachedBytes() throws Exception {
         Ticket cachedTicket = ticket(5L, null);
         Path cachedPath = tempDir.resolve(cachedTicket.getTicketCode() + ".pdf");
         byte[] cachedBytes = "%PDF-1.4 cached".getBytes(StandardCharsets.US_ASCII);
@@ -129,32 +139,46 @@ class TicketPdfServiceImplTest {
         TicketPdfServiceImpl pdfService =
                 new TicketPdfServiceImpl(ticketRepository, new QrImageService(), tempDir.toString());
         assertEquals("%PDF-1.4 cached", new String(pdfService.getPdfBytes(5L), StandardCharsets.US_ASCII));
+    }
 
-        // If cached file is missing on disk, getPdfBytes falls back to generatePdf
-        java.nio.file.Files.deleteIfExists(cachedPath);
+    @Test
+    void getPdfBytes_cachedFileMissing_regeneratesPdf() throws Exception {
+        Ticket cachedTicket = ticket(5L, null);
+        Path cachedPath = tempDir.resolve(cachedTicket.getTicketCode() + ".pdf");
+        byte[] cachedBytes = "%PDF-1.4 cached".getBytes(StandardCharsets.US_ASCII);
+        cachedTicket.setPdfUrl(cachedPath.toString());
+        when(ticketRepository.findDetailById(5L)).thenReturn(Optional.of(cachedTicket));
+
+        TicketPdfServiceImpl pdfService =
+                new TicketPdfServiceImpl(ticketRepository, new QrImageService(), tempDir.toString());
         when(ticketRepository.findById(5L)).thenReturn(Optional.of(cachedTicket));
         when(ticketRepository.save(any(Ticket.class))).thenAnswer(inv -> inv.getArgument(0));
         byte[] regenerated = pdfService.getPdfBytes(5L);
         assertEquals("%PDF", new String(regenerated, 0, 4, StandardCharsets.US_ASCII));
+    }
 
-        // Force fallback Helvetica path (unicodeRegular/unicodeBold = null) to cover ASCII safeText conversion
+    @Test
+    void generatePdf_unicodeFontUnavailable_returnsPdfUsingFallback() throws Exception {
+        Ticket cachedTicket = ticket(5L, null);
+        TicketPdfServiceImpl pdfService =
+                new TicketPdfServiceImpl(ticketRepository, new QrImageService(), tempDir.toString());
+        when(ticketRepository.findById(5L)).thenReturn(Optional.of(cachedTicket));
+        when(ticketRepository.save(any(Ticket.class))).thenAnswer(inv -> inv.getArgument(0));
         org.springframework.test.util.ReflectionTestUtils.setField(pdfService, "unicodeRegular", null);
         org.springframework.test.util.ReflectionTestUtils.setField(pdfService, "unicodeBold", null);
         cachedTicket.getEvent().setTitle("Đêm Nhạc Acoustic — Hồ Gươm");
         byte[] asciiFallback = pdfService.generatePdf(5L);
         assertEquals("%PDF", new String(asciiFallback, 0, 4, StandardCharsets.US_ASCII));
+    }
 
-        // Missing ticket throws EntityNotFoundException
+    @Test
+    void getPdfBytes_missingTicket_throwsEntityNotFound() throws Exception {
+        TicketPdfServiceImpl pdfService =
+                new TicketPdfServiceImpl(ticketRepository, new QrImageService(), tempDir.toString());
         when(ticketRepository.findDetailById(999L)).thenReturn(Optional.empty());
         when(ticketRepository.findById(999L)).thenReturn(Optional.empty());
         org.junit.jupiter.api.Assertions.assertThrows(
                 jakarta.persistence.EntityNotFoundException.class,
                 () -> pdfService.getPdfBytes(999L));
-
-        // Additional SSRF private/CGNAT/ULA ranges
-        assertTrue(!TicketPdfServiceImpl.isSafePublicUri(null));
-        assertTrue(!TicketPdfServiceImpl.isSafePublicUri(java.net.URI.create("http://100.64.0.1/metadata")));
-        assertTrue(!TicketPdfServiceImpl.isSafePublicUri(java.net.URI.create("http://[fc00::1]/secret")));
-        assertTrue(!TicketPdfServiceImpl.isSafePublicUri(java.net.URI.create("http://service.internal/a.png")));
     }
 }

@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 class CategoriesServiceTest {
 
     @Test
-    void listCategories_preservesNewestFirstOrderFromRepository() {
+    void listCategories_repositoryReturnsNewestFirst_preservesOrder() {
         CategoryRepository categoryRepository = mock(CategoryRepository.class);
         EventRepository eventRepository = mock(EventRepository.class);
 

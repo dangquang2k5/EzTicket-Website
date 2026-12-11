@@ -64,7 +64,7 @@ class MinorFixesUnitTest {
             Clock.fixed(Instant.parse("2026-11-25T07:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
 
     @Test
-    void registerRequest_requiresAtLeast8CharactersAndAllowsOptionalPhone() {
+    void validateRegisterRequest_shortPassword_reportsPasswordViolation() throws Exception {
         Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
         RegisterRequest shortPassword = new RegisterRequest();
@@ -74,7 +74,11 @@ class MinorFixesUnitTest {
 
         Set<ConstraintViolation<RegisterRequest>> violations = validator.validate(shortPassword);
         assertThat(violations).anyMatch(v -> v.getPropertyPath().toString().equals("password"));
+    }
 
+    @Test
+    void validateRegisterRequest_optionalPhoneAbsent_acceptsRequest() throws Exception {
+        Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
         RegisterRequest validWithoutPhone = new RegisterRequest();
         validWithoutPhone.setFullName("Nguyen Van A");
         validWithoutPhone.setEmail("a@example.com");
@@ -84,13 +88,17 @@ class MinorFixesUnitTest {
     }
 
     @Test
-    void dtoSizeConstraints_matchDatabaseVarcharLimits() {
+    void validateTierRequest_overlongName_reportsNameViolation() throws Exception {
         Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
         TierReq tierReq = TierReq.builder().name("A".repeat(101)).build();
         assertThat(validator.validate(tierReq))
                 .anyMatch(v -> v.getPropertyPath().toString().equals("name"));
+    }
 
+    @Test
+    void validateRegisterRequest_overlongFields_reportsDatabaseLengthViolations() throws Exception {
+        Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
         RegisterRequest registerReq = new RegisterRequest();
         registerReq.setFullName("N".repeat(101));
         registerReq.setEmail("a@example.com");
@@ -100,7 +108,11 @@ class MinorFixesUnitTest {
         assertThat(validator.validate(registerReq))
                 .extracting(v -> v.getPropertyPath().toString())
                 .contains("fullName", "phone", "address");
+    }
 
+    @Test
+    void validateEventRequest_overlongFields_reportsDatabaseLengthViolations() throws Exception {
+        Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
         EventReq eventReq = EventReq.builder()
                 .organizerName("O".repeat(151))
                 .organizerLogoUrl("https://cdn.example/" + "a".repeat(500))
@@ -113,7 +125,7 @@ class MinorFixesUnitTest {
     }
 
     @Test
-    void listMine_batchLoadsOrderDetailsAfterSqlPaginationWithoutInMemoryFallback() {
+    void listMine_pagedOrders_batchLoadsDetailsInPageOrder() {
         OrderRepository orders = mock(OrderRepository.class);
         OrderItemRepository items = mock(OrderItemRepository.class);
         OrderService service = new OrderService(
@@ -155,7 +167,7 @@ class MinorFixesUnitTest {
     }
 
     @Test
-    void deleteEvent_publishesEventDeletedAndBroadcasterEmitsClosedSnapshotOn404() {
+    void deleteEvent_eventWithoutOrders_publishesDeletion() throws Exception {
         EventRepository events = mock(EventRepository.class);
         EventShowingRepository showings = mock(EventShowingRepository.class);
         TicketTypeRepository ticketTypes = mock(TicketTypeRepository.class);
@@ -190,7 +202,11 @@ class MinorFixesUnitTest {
 
         service.deleteEvent(42L);
         verify(publisher).publishEvent(new InventoryChangedEvent(42L, "EVENT_DELETED"));
+    }
 
+    @Test
+    void flushPending_deletedEvent_publishesClosedSnapshot() throws Exception {
+        EventRepository events = mock(EventRepository.class);
         InventoryQueryService queryService = new InventoryQueryService(events, mock(JdbcTemplate.class), CLOCK);
         SimpMessagingTemplate messaging = mock(SimpMessagingTemplate.class);
         InventoryBroadcaster broadcaster = new InventoryBroadcaster(queryService, messaging);
@@ -201,7 +217,14 @@ class MinorFixesUnitTest {
 
         verify(messaging).convertAndSend(eq("/topic/events/42"), any(InventorySnapshot.class));
         assertThat(broadcaster.isIdle()).isTrue();
+    }
 
+    @Test
+    void flushPending_updatedEventNoLongerExists_skipsBroadcast() throws Exception {
+        EventRepository events = mock(EventRepository.class);
+        InventoryQueryService queryService = new InventoryQueryService(events, mock(JdbcTemplate.class), CLOCK);
+        SimpMessagingTemplate messaging = mock(SimpMessagingTemplate.class);
+        InventoryBroadcaster broadcaster = new InventoryBroadcaster(queryService, messaging);
         broadcaster.afterCommit(new InventoryChangedEvent(43L, "EVENT_UPDATED"));
         when(events.findById(43L)).thenReturn(Optional.empty());
         broadcaster.flushPending();
@@ -209,7 +232,7 @@ class MinorFixesUnitTest {
     }
 
     @Test
-    void updateProfile_trimsFullNameAndNormalizesBlankPhoneAndAddressToNull() {
+    void updateProfile_paddedNameAndBlankContacts_normalizesProfile() {
         UserRepository users = mock(UserRepository.class);
         User existing = User.builder()
                 .id(5L)

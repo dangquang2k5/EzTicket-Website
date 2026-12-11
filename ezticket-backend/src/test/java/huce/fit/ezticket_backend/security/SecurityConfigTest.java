@@ -17,7 +17,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 class SecurityConfigTest {
 
     @Test
-    void passwordEncoder_hashesAndMatchesWithBcrypt() {
+    void passwordEncoder_validPassword_producesMatchingBcryptHash() throws Exception {
         SecurityConfig config = new SecurityConfig(mock(JwtAuthenticationFilter.class));
         var encoder = config.passwordEncoder();
         assertThat(encoder).isInstanceOf(BCryptPasswordEncoder.class);
@@ -25,11 +25,18 @@ class SecurityConfigTest {
         String hash = encoder.encode("Secret123");
         assertThat(hash).isNotEqualTo("Secret123");
         assertThat(encoder.matches("Secret123", hash)).isTrue();
+    }
+
+    @Test
+    void passwordEncoder_wrongPassword_doesNotMatchHash() throws Exception {
+        SecurityConfig config = new SecurityConfig(mock(JwtAuthenticationFilter.class));
+        var encoder = config.passwordEncoder();
+        String hash = encoder.encode("Secret123");
         assertThat(encoder.matches("Wrong", hash)).isFalse();
     }
 
     @Test
-    void authenticationManager_delegatesToSpringConfiguration() throws Exception {
+    void authenticationManager_springConfigurationProvided_returnsConfiguredManager() throws Exception {
         SecurityConfig config = new SecurityConfig(mock(JwtAuthenticationFilter.class));
         AuthenticationConfiguration authConfig = mock(AuthenticationConfiguration.class);
         AuthenticationManager expected = mock(AuthenticationManager.class);
@@ -39,7 +46,7 @@ class SecurityConfigTest {
     }
 
     @Test
-    void corsConfigurationSource_sanitizesOriginsAndSetsSecureDefaults() {
+    void corsConfigurationSource_paddedOrigins_returnsSanitizedSecureConfiguration() throws Exception {
         SecurityConfig config = new SecurityConfig(mock(JwtAuthenticationFilter.class));
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/events");
 
@@ -51,11 +58,21 @@ class SecurityConfigTest {
         assertThat(custom.getAllowCredentials()).isTrue();
         assertThat(custom.getAllowedMethods()).contains("GET", "POST", "PUT", "DELETE", "OPTIONS");
         assertThat(custom.getAllowedHeaders()).contains("Authorization", "Content-Type");
+    }
 
+    @Test
+    void corsConfigurationSource_nullOrigins_usesLocalhostDefault() throws Exception {
+        SecurityConfig config = new SecurityConfig(mock(JwtAuthenticationFilter.class));
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/events");
         CorsConfiguration fallbackNull = config.corsConfigurationSource(null).getCorsConfiguration(request);
         assertThat(fallbackNull).isNotNull();
         assertThat(fallbackNull.getAllowedOrigins()).containsExactly("http://localhost:3000");
+    }
 
+    @Test
+    void corsConfigurationSource_blankOrigins_usesLocalhostDefault() throws Exception {
+        SecurityConfig config = new SecurityConfig(mock(JwtAuthenticationFilter.class));
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/events");
         CorsConfiguration fallbackBlank = config.corsConfigurationSource(Arrays.asList("   ", ""))
                 .getCorsConfiguration(request);
         assertThat(fallbackBlank).isNotNull();

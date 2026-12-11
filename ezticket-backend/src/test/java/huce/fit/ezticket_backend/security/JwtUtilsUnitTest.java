@@ -24,27 +24,67 @@ class JwtUtilsUnitTest {
     }
 
     @Test
-    void generatesAndValidatesAccessRefreshAndResetTokens() {
+    void generateAccessToken_validClaims_returnsValidAccessToken() throws Exception {
         String access = jwtUtils.generateAccessToken("alice@ezticket.vn", "ADMIN");
         assertThat(jwtUtils.validateToken(access)).isTrue();
         assertThat(jwtUtils.getEmailFromToken(access)).isEqualTo("alice@ezticket.vn");
         assertThat(jwtUtils.getRoleFromToken(access)).isEqualTo("ADMIN");
         assertThat(jwtUtils.isTokenType(access, "access")).isTrue();
         assertThat(jwtUtils.isTokenType(access, "refresh")).isFalse();
-        assertThat(jwtUtils.verifyRefreshToken(access, "hash")).isFalse();
-        assertThat(jwtUtils.verifyPasswordResetToken(access, "hash")).isFalse();
-        assertThat(jwtUtils.getAccessTokenExpiration()).isEqualTo(900000L);
+    }
 
+    @Test
+    void verifyRefreshToken_accessToken_returnsFalse() throws Exception {
+        String access = jwtUtils.generateAccessToken("alice@ezticket.vn", "ADMIN");
+        assertThat(jwtUtils.verifyRefreshToken(access, "hash")).isFalse();
+    }
+
+    @Test
+    void verifyPasswordResetToken_accessToken_returnsFalse() throws Exception {
+        String access = jwtUtils.generateAccessToken("alice@ezticket.vn", "ADMIN");
+        assertThat(jwtUtils.verifyPasswordResetToken(access, "hash")).isFalse();
+    }
+
+    @Test
+    void getAccessTokenExpiration_configuredDuration_returnsDuration() throws Exception {
+        assertThat(jwtUtils.getAccessTokenExpiration()).isEqualTo(900000L);
+    }
+
+    @Test
+    void verifyRefreshToken_legacyTokenWithoutFingerprint_returnsTrue() throws Exception {
         String legacyRefresh = jwtUtils.generateRefreshToken("alice@ezticket.vn");
         assertThat(jwtUtils.verifyRefreshToken(legacyRefresh, null)).isTrue();
+    }
 
+    @Test
+    void verifyRefreshToken_missingPasswordHash_returnsFalse() throws Exception {
         String fpRefresh = jwtUtils.generateRefreshToken("alice@ezticket.vn", "$2a$hash");
         assertThat(jwtUtils.verifyRefreshToken(fpRefresh, "")).isFalse();
-        assertThat(jwtUtils.verifyRefreshToken(fpRefresh, "$2a$hash")).isTrue();
+    }
 
+    @Test
+    void verifyRefreshToken_matchingPasswordHash_returnsTrue() throws Exception {
+        String fpRefresh = jwtUtils.generateRefreshToken("alice@ezticket.vn", "$2a$hash");
+        assertThat(jwtUtils.verifyRefreshToken(fpRefresh, "$2a$hash")).isTrue();
+    }
+
+    @Test
+    void validateToken_malformedToken_returnsFalse() throws Exception {
         assertThat(jwtUtils.validateToken("invalid.jwt.token")).isFalse();
+    }
+
+    @Test
+    void isTokenType_malformedToken_returnsFalse() throws Exception {
         assertThat(jwtUtils.isTokenType("invalid.jwt.token", "access")).isFalse();
+    }
+
+    @Test
+    void verifyRefreshToken_malformedToken_returnsFalse() throws Exception {
         assertThat(jwtUtils.verifyRefreshToken("invalid.jwt.token", "$2a$hash")).isFalse();
+    }
+
+    @Test
+    void verifyPasswordResetToken_malformedToken_returnsFalse() throws Exception {
         assertThat(jwtUtils.verifyPasswordResetToken("invalid.jwt.token", "$2a$hash")).isFalse();
     }
 }

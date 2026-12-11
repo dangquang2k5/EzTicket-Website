@@ -81,7 +81,7 @@ class AuthServiceAndControllerTest {
     }
 
     @Test
-    void registerNormalizesEmailTrimsFieldsAndRejectsDuplicates() throws Exception {
+    void register_validRequest_persistsNormalizedActiveUser() throws Exception {
         RegisterRequest req = new RegisterRequest();
         req.setFullName("  Nguyen Van A  ");
         req.setEmail("USER@Example.COM");
@@ -106,14 +106,27 @@ class AuthServiceAndControllerTest {
         assertThat(saved.getRole()).isEqualTo(UserRole.USER);
         assertThat(saved.getStatus()).isEqualTo(UserStatus.ACTIVE);
         assertThat(passwordEncoder.matches("Secret1234", saved.getPasswordHash())).isTrue();
+    }
 
+    @Test
+    void register_duplicateEmail_returnsConflict() throws Exception {
+        RegisterRequest req = new RegisterRequest();
+        req.setFullName("  Nguyen Van A  ");
+        req.setEmail("USER@Example.COM");
+        req.setPassword("Secret1234");
+        req.setPhone(" 0901234567 ");
+        req.setAddress("   ");
         when(userRepository.existsByEmail("user@example.com")).thenReturn(true);
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(req)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("EMAIL_EXISTS"));
+        verify(userRepository, never()).save(any());
+    }
 
+    @Test
+    void register_emailWithSpaces_persistsTrimmedEmail() throws Exception {
         RegisterRequest trimmedReq = new RegisterRequest();
         trimmedReq.setFullName("  Le Thi B  ");
         trimmedReq.setEmail("  TRIMMED@Example.COM ");
@@ -121,21 +134,14 @@ class AuthServiceAndControllerTest {
         when(userRepository.existsByEmail("trimmed@example.com")).thenReturn(false);
         authService.register(trimmedReq);
         ArgumentCaptor<User> secondCaptor = ArgumentCaptor.forClass(User.class);
-        verify(userRepository, org.mockito.Mockito.times(2)).save(secondCaptor.capture());
+        verify(userRepository).save(secondCaptor.capture());
         assertThat(secondCaptor.getValue().getEmail()).isEqualTo("trimmed@example.com");
     }
 
     @Test
-    void loginRefreshAndLogoutWorkAndEnforceAccountLockAndPasswordChange() throws Exception {
+    void login_validCredentials_returnsAccessTokenAndHttpOnlyCookie() throws Exception {
         String rawPw = "Password123";
-        User activeUser = User.builder()
-                .id(1L)
-                .fullName("Buyer One")
-                .email("buyer@ezticket.vn")
-                .passwordHash(passwordEncoder.encode(rawPw))
-                .role(UserRole.USER)
-                .status(UserStatus.ACTIVE)
-                .build();
+        User activeUser = activeBuyer(rawPw);
 
         when(userRepository.findByEmail("buyer@ezticket.vn")).thenReturn(Optional.of(activeUser));
 
@@ -151,45 +157,120 @@ class AuthServiceAndControllerTest {
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
                 .andExpect(jsonPath("$.email").value("buyer@ezticket.vn"))
                 .andReturn();
+    }
 
-        String setCookie = loginResult.getResponse().getHeader(HttpHeaders.SET_COOKIE);
-        String refreshToken = setCookie.split("refreshToken=", 2)[1].split(";", 2)[0];
+    @Test
+    void refresh_validCookie_returnsNewAccessToken() throws Exception {
+        String rawPw = "Password123";
+        User activeUser = activeBuyer(rawPw);
 
+        when(userRepository.findByEmail("buyer@ezticket.vn")).thenReturn(Optional.of(activeUser));
+        String refreshToken = jwtUtils.generateRefreshToken(activeUser.getEmail(), activeUser.getPasswordHash());
         mockMvc.perform(post("/api/auth/refresh")
                         .cookie(new Cookie("refreshToken", refreshToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
                 .andExpect(jsonPath("$.email").value("buyer@ezticket.vn"));
+    }
 
-        // Password change invalidates prior refresh tokens
+    @Test
+    void login_missingRole_returnsForbidden() throws Exception {
+        String rawPw = "Password123";
+        User activeUser = activeBuyer(rawPw);
+
+        when(userRepository.findByEmail("buyer@ezticket.vn")).thenReturn(Optional.of(activeUser));
+
+        LoginRequest loginReq = new LoginRequest();
+        loginReq.setEmail(" BUYER@EzTicket.vn ");
+        loginReq.setPassword(rawPw);
+        activeUser.setRole(null);
+        mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(loginReq)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("ROLE_REQUIRED"));
+    }
+
+    @Test
+    void refresh_missingRole_returnsForbidden() throws Exception {
+        String rawPw = "Password123";
+        User activeUser = activeBuyer(rawPw);
+
+        when(userRepository.findByEmail("buyer@ezticket.vn")).thenReturn(Optional.of(activeUser));
+        String refreshToken = jwtUtils.generateRefreshToken(activeUser.getEmail(), activeUser.getPasswordHash());
+        activeUser.setRole(null);
+        mockMvc.perform(post("/api/auth/refresh").cookie(new Cookie("refreshToken", refreshToken)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("ROLE_REQUIRED"));
+    }
+
+    @Test
+    void refresh_passwordChanged_returnsInvalidRefreshToken() throws Exception {
+        String rawPw = "Password123";
+        User activeUser = activeBuyer(rawPw);
+
+        when(userRepository.findByEmail("buyer@ezticket.vn")).thenReturn(Optional.of(activeUser));
+        String refreshToken = jwtUtils.generateRefreshToken(activeUser.getEmail(), activeUser.getPasswordHash());
         activeUser.setPasswordHash(passwordEncoder.encode("NewPassword999"));
         mockMvc.perform(post("/api/auth/refresh")
                         .cookie(new Cookie("refreshToken", refreshToken)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.errorCode").value("INVALID_REFRESH_TOKEN"));
+    }
 
-        // Wrong password and locked account checks
+    @Test
+    void login_wrongPassword_returnsUnauthorized() throws Exception {
+        String rawPw = "Password123";
+        User activeUser = activeBuyer(rawPw);
+
+        when(userRepository.findByEmail("buyer@ezticket.vn")).thenReturn(Optional.of(activeUser));
+
+        LoginRequest loginReq = new LoginRequest();
+        loginReq.setEmail(" BUYER@EzTicket.vn ");
+        loginReq.setPassword(rawPw);
         loginReq.setPassword("WrongPass123");
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(loginReq)))
                 .andExpect(status().isUnauthorized());
+    }
 
+    @Test
+    void login_lockedAccount_returnsForbidden() throws Exception {
+        String rawPw = "Password123";
+        User activeUser = activeBuyer(rawPw);
+
+        when(userRepository.findByEmail("buyer@ezticket.vn")).thenReturn(Optional.of(activeUser));
+
+        LoginRequest loginReq = new LoginRequest();
+        loginReq.setEmail(" BUYER@EzTicket.vn ");
+        loginReq.setPassword(rawPw);
         activeUser.setStatus(UserStatus.LOCKED);
-        loginReq.setPassword("NewPassword999");
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(loginReq)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.errorCode").value("ACCOUNT_LOCKED"));
+    }
 
+    @Test
+    void logout_existingSession_expiresRefreshCookie() throws Exception {
         mockMvc.perform(post("/api/auth/logout"))
                 .andExpect(status().isNoContent())
                 .andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("Max-Age=0")));
     }
 
     @Test
-    void forgotAndResetPasswordHandleSingleUseTokensAndMailErrors() throws Exception {
+    void forgotPassword_unknownEmail_returnsOkWithoutSendingMail() throws Exception {
+        when(userRepository.findByEmail("missing@ezticket.vn")).thenReturn(Optional.empty());
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(new ForgotPasswordRequest("missing@ezticket.vn"))))
+                .andExpect(status().isOk());
+        verify(mailSender, never()).send(any(SimpleMailMessage.class));
+    }
+
+    @Test
+    void forgotPassword_activeUser_sendsResetLink() throws Exception {
         String oldHash = passwordEncoder.encode("OldSecret123");
         User activeUser = User.builder()
                 .id(7L)
@@ -199,16 +280,6 @@ class AuthServiceAndControllerTest {
                 .role(UserRole.USER)
                 .status(UserStatus.ACTIVE)
                 .build();
-
-        // Unknown email silently returns 200 without leaking existence
-        when(userRepository.findByEmail("missing@ezticket.vn")).thenReturn(Optional.empty());
-        mockMvc.perform(post("/api/auth/forgot-password")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(new ForgotPasswordRequest("missing@ezticket.vn"))))
-                .andExpect(status().isOk());
-        verify(mailSender, never()).send(any(SimpleMailMessage.class));
-
-        // Active user sends email containing URL-encoded token; mail failures are swallowed safely
         when(userRepository.findByEmail("reset@ezticket.vn")).thenReturn(Optional.of(activeUser));
         mockMvc.perform(post("/api/auth/forgot-password")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -217,23 +288,72 @@ class AuthServiceAndControllerTest {
         ArgumentCaptor<SimpleMailMessage> mailCaptor = ArgumentCaptor.forClass(SimpleMailMessage.class);
         verify(mailSender).send(mailCaptor.capture());
         assertThat(mailCaptor.getValue().getText()).contains("http://localhost:3000/reset-password?token=");
+    }
 
+    @Test
+    void forgotPassword_mailFailure_doesNotPropagate() throws Exception {
+        String oldHash = passwordEncoder.encode("OldSecret123");
+        User activeUser = User.builder()
+                .id(7L)
+                .fullName("Reset User")
+                .email("reset@ezticket.vn")
+                .passwordHash(oldHash)
+                .role(UserRole.USER)
+                .status(UserStatus.ACTIVE)
+                .build();
+        when(userRepository.findByEmail("reset@ezticket.vn")).thenReturn(Optional.of(activeUser));
         doThrow(new MailSendException("SMTP down")).when(mailSender).send(any(SimpleMailMessage.class));
         authService.forgotPassword(new ForgotPasswordRequest("reset@ezticket.vn"));
+    }
 
-        // Valid reset token works once then rejects reuse
+    @Test
+    void resetPassword_validToken_changesPassword() throws Exception {
+        String oldHash = passwordEncoder.encode("OldSecret123");
+        User activeUser = User.builder()
+                .id(7L)
+                .fullName("Reset User")
+                .email("reset@ezticket.vn")
+                .passwordHash(oldHash)
+                .role(UserRole.USER)
+                .status(UserStatus.ACTIVE)
+                .build();
+        when(userRepository.findByEmail("reset@ezticket.vn")).thenReturn(Optional.of(activeUser));
         String token = jwtUtils.generatePasswordResetToken("reset@ezticket.vn", oldHash);
         mockMvc.perform(post("/api/auth/reset-password")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(new ResetPasswordRequest(token, "NewPass1234"))))
                 .andExpect(status().isOk());
         assertThat(passwordEncoder.matches("NewPass1234", activeUser.getPasswordHash())).isTrue();
+    }
 
+    @Test
+    void resetPassword_reusedToken_throwsInvalidResetToken() throws Exception {
+        String oldHash = passwordEncoder.encode("OldSecret123");
+        User activeUser = User.builder()
+                .id(7L)
+                .fullName("Reset User")
+                .email("reset@ezticket.vn")
+                .passwordHash(oldHash)
+                .role(UserRole.USER)
+                .status(UserStatus.ACTIVE)
+                .build();
+        when(userRepository.findByEmail("reset@ezticket.vn")).thenReturn(Optional.of(activeUser));
+        String token = jwtUtils.generatePasswordResetToken("reset@ezticket.vn", oldHash);
+        authService.resetPassword(new ResetPasswordRequest(token, "NewPass1234"));
         assertThatThrownBy(() -> authService.resetPassword(new ResetPasswordRequest(token, "AnotherPass123")))
                 .isInstanceOf(AuthException.class)
                 .extracting("errorCode").isEqualTo("INVALID_RESET_TOKEN");
+    }
 
+    @Test
+    void resetPassword_malformedToken_throwsAuthException() throws Exception {
         assertThatThrownBy(() -> authService.resetPassword(new ResetPasswordRequest("not.a.jwt", "AnotherPass123")))
                 .isInstanceOf(AuthException.class);
+    }
+
+    private User activeBuyer(String rawPassword) {
+        return User.builder().id(1L).fullName("Buyer One").email("buyer@ezticket.vn")
+                .passwordHash(passwordEncoder.encode(rawPassword))
+                .role(UserRole.USER).status(UserStatus.ACTIVE).build();
     }
 }

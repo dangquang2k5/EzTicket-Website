@@ -150,34 +150,54 @@ class PayosServiceUnitTest {
     }
 
     @Test
-    void propertiesValidationAndGatewayAmountGuards() {
+    void validateProperties_disabledGateway_acceptsIncompleteConfiguration() throws Exception {
         PayosProperties disabled = new PayosProperties();
         assertThat(disabled.isReady()).isFalse();
         assertThat(disabled.isConfigurationValid()).isTrue();
+    }
 
+    @Test
+    void validateProperties_completeConfiguration_reportsReady() throws Exception {
         assertThat(payosProperties.isReady()).isTrue();
         assertThat(payosProperties.isConfigurationValid()).isTrue();
+    }
 
+    @Test
+    void validateProperties_missingChecksumKey_returnsFalse() throws Exception {
         PayosProperties broken = new PayosProperties();
         broken.setEnabled(true);
         broken.setClientId("c");
         broken.setApiKey("a");
         broken.setChecksumKey("");
         assertThat(broken.isConfigurationValid()).isFalse();
+    }
 
+    @Test
+    void amountInVnd_wholeAmount_returnsVnd() throws Exception {
         assertThat(PayosGateway.amountInVnd(new BigDecimal("50000.00"))).isEqualTo(50000L);
+    }
+
+    @Test
+    void amountInVnd_belowMinimum_throwsPaymentException() throws Exception {
         assertThatThrownBy(() -> PayosGateway.amountInVnd(new BigDecimal("1000")))
                 .isInstanceOf(PaymentException.class)
                 .hasMessageContaining("2.000");
+    }
+
+    @Test
+    void amountInVnd_fractionalAmount_throwsPaymentException() throws Exception {
         assertThatThrownBy(() -> PayosGateway.amountInVnd(new BigDecimal("5000.5")))
                 .isInstanceOf(PaymentException.class);
+    }
+
+    @Test
+    void buildDescription_longCode_limitsLengthTo25() throws Exception {
         assertThat(PayosGateway.buildDescription("ORD-VERY-LONG-1234567890-ABCDEFG")).hasSize(25);
     }
 
     @Test
-    void createPayosCheckoutCallsGatewayCachesLinkAndReusesOnSecondCall() throws Exception {
+    void createCheckout_newOrder_returnsAndCachesGatewayLink() throws Exception {
         when(orders.findByIdForUpdate(42L)).thenReturn(Optional.of(order));
-        when(linkStore.get(42L)).thenReturn(Optional.empty());
         String payosJson = """
                 {
                   "code": "00",
@@ -224,8 +244,14 @@ class PayosServiceUnitTest {
         verify(httpClient).send(reqCaptor.capture(), any());
         assertThat(reqCaptor.getValue().headers().firstValue("x-client-id")).contains("client-id-test");
         assertThat(reqCaptor.getValue().headers().firstValue("x-api-key")).contains("api-key-test");
+    }
 
-        // Second call reuses Redis cached PayosCheckoutResponse without calling PayOS HTTP API again
+    @Test
+    void createCheckout_cachedLink_reusesLinkWithoutGatewayCall() throws Exception {
+        when(orders.findByIdForUpdate(42L)).thenReturn(Optional.of(order));
+        order.setPaymentMethod("PAYOS");
+        order.setPaymentRequestRef("PAYOS42123456");
+        order.setPaymentStatus(PaymentStatus.PENDING);
         long createdOrderCode = PayosCheckoutService.parsePayosOrderCode(order.getPaymentRequestRef());
         PayosCheckoutResponse cached = new PayosCheckoutResponse(
                 42L, "ORD-42-PAYOS", createdOrderCode, "pl-42", "970422", "000123456789",
@@ -235,11 +261,11 @@ class PayosServiceUnitTest {
 
         PayosCheckoutResponse reused = checkoutService.create(42L, "buyer@example.test", new CreatePaymentRequest("vn", null));
         assertThat(reused).isEqualTo(cached);
-        verify(httpClient).send(any(), any());
+        verify(httpClient, never()).send(any(), any());
     }
 
     @Test
-    void webhookEndpointVerifiesHmacAppliesTransactionAndAcknowledgesTestPing() throws Exception {
+    void payosWebhook_validSignature_appliesPaymentAndClearsCaches() throws Exception {
         order.setPaymentMethod("PAYOS");
         order.setPaymentRequestRef("PAYOS42555111");
         order.setPaymentRequestedAt(NOW.minusMinutes(1));
@@ -279,16 +305,39 @@ class PayosServiceUnitTest {
 
         verify(detailsStore).remove(42L);
         verify(linkStore).remove(42L);
+    }
 
-        // Tampered signature must fail with 400
+    @Test
+    void payosWebhook_tamperedSignature_returnsBadRequest() throws Exception {
+        ObjectNode webhookData = mapper.createObjectNode();
+        webhookData.put("orderCode", 42555111L);
+        webhookData.put("amount", 100000L);
+        webhookData.put("description", "EZORD42PAYOS");
+        webhookData.put("accountNumber", "000123456789");
+        webhookData.put("reference", "FT26999");
+        webhookData.put("transactionDateTime", "2026-12-07 20:59:00");
+        webhookData.put("currency", "VND");
+        webhookData.put("paymentLinkId", "pl-42");
+        webhookData.put("code", "00");
+        webhookData.put("desc", "success");
+        String sig = PayosChecksum.signWebhookData(webhookData, CHECKSUM_KEY);
+
+        ObjectNode body = mapper.createObjectNode();
+        body.put("code", "00");
+        body.put("desc", "success");
+        body.put("success", true);
+        body.set("data", webhookData);
+        body.put("signature", sig);
         body.put("signature", "tampered-signature");
         mockMvc.perform(post("/api/payments/payos/webhook")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(body)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("INVALID_PAYMENT_SIGNATURE"));
+    }
 
-        // PayOS dashboard test webhook (orderCode=123) returns 200 OK even though no order matches
+    @Test
+    void payosWebhook_dashboardTestPing_returnsAcknowledgement() throws Exception {
         ObjectNode pingData = mapper.createObjectNode();
         pingData.put("orderCode", 123L);
         pingData.put("amount", 3000L);
@@ -308,8 +357,7 @@ class PayosServiceUnitTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    void pollingGetStatusActivelySyncsPendingPayosOrderAndReturnEndpointRedirects() throws Exception {
+    void getPaymentStatus_pendingPayosOrder_syncsPaidStatus() throws Exception {
         order.setPaymentMethod("PAYOS");
         order.setPaymentStatus(PaymentStatus.PENDING);
         order.setPaymentRequestRef("PAYOS42888999");
@@ -355,12 +403,18 @@ class PayosServiceUnitTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.orderStatus").value("PAID"))
                 .andExpect(jsonPath("$.data.paymentStatus").value("SUCCEEDED"));
+    }
 
+    @Test
+    void getPaymentConfig_onlyPayosEnabled_returnsGatewayFlags() throws Exception {
         mockMvc.perform(get("/api/payments/config"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.vnpayEnabled").value(false))
                 .andExpect(jsonPath("$.data.payosEnabled").value(true));
+    }
 
+    @Test
+    void payosReturn_knownOrderCode_redirectsToFrontend() throws Exception {
         when(orders.findIdByPaymentRequestRef("PAYOS42888999")).thenReturn(Optional.of(42L));
         mockMvc.perform(get("/api/payments/payos/return").param("orderCode", "42888999"))
                 .andExpect(status().isSeeOther())
@@ -368,7 +422,7 @@ class PayosServiceUnitTest {
     }
 
     @Test
-    void payosLinkStorePersistsReadsAndDeletesLinks() {
+    void saveLink_validLink_storesLinkWithTtl() throws Exception {
         RedissonClient redisson = mock(RedissonClient.class);
         @SuppressWarnings("unchecked")
         RBucket<Object> bucket = mock(RBucket.class);
@@ -380,8 +434,29 @@ class PayosServiceUnitTest {
 
         store.save(42L, link, Duration.ofMinutes(10));
         verify(bucket).set(link, Duration.ofMinutes(10));
+    }
+
+    @Test
+    void getLink_cachedLink_returnsLink() throws Exception {
+        RedissonClient redisson = mock(RedissonClient.class);
+        @SuppressWarnings("unchecked")
+        RBucket<Object> bucket = mock(RBucket.class);
+        when(redisson.getBucket("payos:link:42")).thenReturn(bucket);
+        PayosLinkStore store = new PayosLinkStore(redisson);
+        PayosCheckoutResponse link = new PayosCheckoutResponse(
+                42L, "ORD-42", 42123456L, "pl", "970422", "123", "OWNER",
+                50000L, "EZORD42", "https://pay.payos.vn", "qr", NOW.plusMinutes(5).toString());
         when(bucket.get()).thenReturn(link);
         assertThat(store.get(42L)).contains(link);
+    }
+
+    @Test
+    void removeLink_existingOrder_deletesBucket() throws Exception {
+        RedissonClient redisson = mock(RedissonClient.class);
+        @SuppressWarnings("unchecked")
+        RBucket<Object> bucket = mock(RBucket.class);
+        when(redisson.getBucket("payos:link:42")).thenReturn(bucket);
+        PayosLinkStore store = new PayosLinkStore(redisson);
         store.remove(42L);
         verify(bucket).delete();
         verify(redisson, never()).getBucket("payos:link:null");

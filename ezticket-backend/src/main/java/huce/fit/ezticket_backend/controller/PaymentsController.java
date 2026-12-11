@@ -19,6 +19,8 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import huce.fit.ezticket_backend.security.Permissions;
 import org.springframework.security.core.Authentication;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -42,6 +44,7 @@ public class PaymentsController {
     }
 
     @PostMapping("/vnpay/orders/{orderId}/checkout")
+    @PreAuthorize("hasAuthority('payment.checkout.own')")
     public ApiResponse<CheckoutResponse> createVnpayCheckout(
             @PathVariable Long orderId,
             @Valid @RequestBody(required = false) CreatePaymentRequest request,
@@ -55,6 +58,7 @@ public class PaymentsController {
     }
 
     @PostMapping("/payos/orders/{orderId}/checkout")
+    @PreAuthorize("hasAuthority('payment.checkout.own')")
     public ApiResponse<PayosCheckoutResponse> createPayosCheckout(
             @PathVariable Long orderId,
             @Valid @RequestBody(required = false) CreatePaymentRequest request,
@@ -112,28 +116,31 @@ public class PaymentsController {
     }
 
     @PostMapping("/orders/{orderId}/checkout")
+    @PreAuthorize("hasAnyAuthority('payment.checkout.own', 'payment.mock.all')")
     public ApiResponse<PaymentStatusResponse> checkout(
             @PathVariable Long orderId,
             @RequestParam(required = false, defaultValue = "DEV_PAYMENT") String method,
             @RequestBody(required = false) CheckoutDetailsRequest details,
             Authentication authentication) {
         String email = requireEmail(authentication);
-        PaymentStatusResponse res = paymentsService.confirmCheckout(orderId, email, isAdmin(authentication), method, details);
+        PaymentStatusResponse res = paymentsService.confirmCheckout(orderId, email, Permissions.has(authentication, "payment.mock.all"), method, details);
         return ApiResponse.ok(res.message() != null ? res.message() : "Thanh toán thành công", res);
     }
 
     @PostMapping("/mock/orders/{orderId}/checkout")
+    @PreAuthorize("hasAnyAuthority('payment.checkout.own', 'payment.mock.all')")
     public ApiResponse<PaymentStatusResponse> mockCheckout(
             @PathVariable Long orderId,
             @RequestParam(required = false, defaultValue = "DEV_BUTTON") String method,
             @RequestBody(required = false) CheckoutDetailsRequest details,
             Authentication authentication) {
         String email = requireEmail(authentication);
-        PaymentStatusResponse res = paymentsService.confirmCheckout(orderId, email, isAdmin(authentication), method, details);
+        PaymentStatusResponse res = paymentsService.confirmCheckout(orderId, email, Permissions.has(authentication, "payment.mock.all"), method, details);
         return ApiResponse.ok(res.message() != null ? res.message() : "Thanh toán thành công", res);
     }
 
     @PostMapping("/orders/{orderId}/confirm-free")
+    @PreAuthorize("hasAuthority('payment.checkout.own')")
     public ApiResponse<PaymentStatusResponse> confirmFree(
             @PathVariable Long orderId,
             @RequestBody(required = false) CheckoutDetailsRequest details,
@@ -143,13 +150,14 @@ public class PaymentsController {
     }
 
     @GetMapping("/orders/{orderId}")
+    @PreAuthorize("hasAnyAuthority('order.read.own', 'order.read.all')")
     public ApiResponse<PaymentStatusResponse> getStatus(
             @PathVariable Long orderId,
             Authentication authentication) {
         String email = requireEmail(authentication);
-        boolean admin = isAdmin(authentication);
-        paymentsService.syncPendingPayos(orderId, email, admin);
-        return ApiResponse.ok("Trạng thái thanh toán", paymentsService.getStatus(orderId, email, admin));
+        boolean canReadAll = Permissions.has(authentication, "order.read.all");
+        paymentsService.syncPendingPayos(orderId, email, canReadAll);
+        return ApiResponse.ok("Trạng thái thanh toán", paymentsService.getStatus(orderId, email, canReadAll));
     }
 
     private String requireEmail(Authentication authentication) {
@@ -157,10 +165,5 @@ public class PaymentsController {
             throw new PaymentException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Vui lòng đăng nhập.");
         }
         return authentication.getName();
-    }
-
-    private boolean isAdmin(Authentication authentication) {
-        return authentication != null && authentication.getAuthorities().stream()
-                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
     }
 }

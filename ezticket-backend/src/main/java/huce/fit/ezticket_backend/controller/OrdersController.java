@@ -20,6 +20,7 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import huce.fit.ezticket_backend.security.Permissions;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -35,6 +36,7 @@ public class OrdersController {
     private final OrdersService ordersService;
 
     @PostMapping({"/api/bookings/hold", "/api/orders/hold"})
+    @PreAuthorize("hasAuthority('booking.hold')")
     public ResponseEntity<ApiResponse<HoldTicketResponse>> createHold(
             @Valid @RequestBody HoldTicketRequest req,
             Authentication authentication) {
@@ -43,6 +45,7 @@ public class OrdersController {
     }
 
     @GetMapping("/api/orders/my")
+    @PreAuthorize("hasAuthority('order.read.own')")
     public ResponseEntity<ApiResponse<Page<OrderResponse>>> listMine(
             @RequestParam(required = false) OrderStatus status,
             @PageableDefault(size = 10, sort = {"createdAt", "id"}, direction = Sort.Direction.DESC) Pageable pageable,
@@ -52,24 +55,27 @@ public class OrdersController {
     }
 
     @GetMapping("/api/orders/{id}")
+    @PreAuthorize("hasAnyAuthority('order.read.own', 'order.read.all')")
     public ResponseEntity<ApiResponse<OrderResponse>> getDetail(
             @PathVariable Long id,
             Authentication authentication) {
-        OrderResponse data = ordersService.getDetail(id, authentication.getName(), isAdmin(authentication));
+        OrderResponse data = ordersService.getDetail(id, authentication.getName(), Permissions.has(authentication, "order.read.all"));
         return ResponseEntity.ok(ApiResponse.ok("Lấy chi tiết đơn hàng thành công", data));
     }
 
     @PostMapping("/api/orders/{id}/cancel")
+    @PreAuthorize("hasAnyAuthority('order.cancel.own', 'order.cancel.all')")
     public ResponseEntity<ApiResponse<OrderResponse>> cancel(
             @PathVariable Long id,
             @RequestBody(required = false) CancelOrderRequest request,
             Authentication authentication) {
         String reason = request == null ? null : request.getReason();
-        OrderResponse data = ordersService.cancelOrder(id, authentication.getName(), isAdmin(authentication), reason);
+        OrderResponse data = ordersService.cancelOrder(id, authentication.getName(), Permissions.has(authentication, "order.cancel.all"), reason);
         return ResponseEntity.ok(ApiResponse.ok("Hủy đơn thành công", data));
     }
 
     @PostMapping("/api/orders/{id}/payment")
+    @PreAuthorize("hasAuthority('payment.checkout.own')")
     public ResponseEntity<ApiResponse<PaymentResponse>> pay(
             @PathVariable Long id,
             @Valid @RequestBody PaymentRequest request,
@@ -79,13 +85,13 @@ public class OrdersController {
     }
 
     @GetMapping("/api/admin/orders")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('order.read.all')")
     public ResponseEntity<ApiResponse<List<OrderResponse>>> listAllOrders() {
         return ResponseEntity.ok(ApiResponse.ok("Lấy danh sách đơn hàng thành công", ordersService.listAllOrders()));
     }
 
     @PostMapping("/api/admin/orders/{id}/cancel")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('order.cancel.all')")
     public ResponseEntity<ApiResponse<OrderResponse>> cancelOrderAdmin(
             @PathVariable Long id,
             @RequestBody(required = false) Map<String, String> body,
@@ -97,7 +103,7 @@ public class OrdersController {
     }
 
     @PostMapping("/api/admin/orders/{id}/resend-email")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('order.resend')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> resendOrderEmail(
             @PathVariable Long id,
             @RequestBody(required = false) Map<String, String> body) {
@@ -110,7 +116,7 @@ public class OrdersController {
     }
 
     @PostMapping("/api/admin/orders/expire-holding")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('order.expire')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> expireOverdueOrders() {
         int expiredCount = ordersService.expireOverdueHolds();
         return ResponseEntity.ok(ApiResponse.ok(
@@ -120,13 +126,8 @@ public class OrdersController {
     }
 
     @GetMapping("/api/admin/orders/summary")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('order.summary')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getOrdersSummary() {
         return ResponseEntity.ok(ApiResponse.ok("Lấy số liệu đơn hàng thành công", ordersService.getOrdersSummary()));
-    }
-
-    private boolean isAdmin(Authentication authentication) {
-        return authentication != null && authentication.getAuthorities().stream()
-                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
     }
 }

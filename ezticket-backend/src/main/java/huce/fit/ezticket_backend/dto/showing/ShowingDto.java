@@ -1,5 +1,6 @@
 package huce.fit.ezticket_backend.dto.showing;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import huce.fit.ezticket_backend.dto.ticket.TierDto;
 import java.util.List;
 import lombok.AllArgsConstructor;
@@ -19,6 +20,8 @@ public class ShowingDto {
     private String startTime;
     private String endTime;
     private String status;
-    private long checkedInCount;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Long checkedInCount;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private List<TierDto> ticketTypes;
 }

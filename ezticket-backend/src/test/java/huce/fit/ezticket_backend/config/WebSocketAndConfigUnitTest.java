@@ -56,64 +56,119 @@ class WebSocketAndConfigUnitTest {
     }
 
     @Test
-    void stompInterceptor_allowsReadCommandsAndPublicTopics() {
+    void preSend_connectCommand_allowsConnection() throws Exception {
         InventoryQueryService inventory = mock(InventoryQueryService.class);
         MessageChannel outbound = mock(MessageChannel.class);
         MessageChannel channel = mock(MessageChannel.class);
         InventoryStompInterceptor guard = interceptor(inventory, outbound);
-
         Message<byte[]> connect = stompFrame(StompCommand.CONNECT, null);
         assertThat(guard.preSend(connect, channel)).isSameAs(connect);
-        assertThat(guard.preSend(stompFrame(StompCommand.DISCONNECT, null), channel)).isNotNull();
+    }
 
+    @Test
+    void preSend_disconnectCommand_allowsDisconnection() throws Exception {
+        InventoryQueryService inventory = mock(InventoryQueryService.class);
+        MessageChannel outbound = mock(MessageChannel.class);
+        MessageChannel channel = mock(MessageChannel.class);
+        InventoryStompInterceptor guard = interceptor(inventory, outbound);
+        assertThat(guard.preSend(stompFrame(StompCommand.DISCONNECT, null), channel)).isNotNull();
+    }
+
+    @Test
+    void preSend_publicTopicSubscription_allowsSubscription() throws Exception {
+        InventoryQueryService inventory = mock(InventoryQueryService.class);
+        MessageChannel outbound = mock(MessageChannel.class);
+        MessageChannel channel = mock(MessageChannel.class);
+        InventoryStompInterceptor guard = interceptor(inventory, outbound);
         when(inventory.isPublicEvent(12L)).thenReturn(true);
         Message<byte[]> subTopic = stompFrame(StompCommand.SUBSCRIBE, "/topic/events/12");
         assertThat(guard.preSend(subTopic, channel)).isSameAs(subTopic);
+        verify(outbound, never()).send(any());
+    }
+
+    @Test
+    void preSend_publicAppSubscription_allowsSubscription() throws Exception {
+        InventoryQueryService inventory = mock(InventoryQueryService.class);
+        MessageChannel outbound = mock(MessageChannel.class);
+        MessageChannel channel = mock(MessageChannel.class);
+        InventoryStompInterceptor guard = interceptor(inventory, outbound);
+        when(inventory.isPublicEvent(12L)).thenReturn(true);
         Message<byte[]> subApp = stompFrame(StompCommand.SUBSCRIBE, "/app/events/12");
         assertThat(guard.preSend(subApp, channel)).isSameAs(subApp);
         verify(outbound, never()).send(any());
     }
 
     @Test
-    void stompInterceptor_rejectsClientPublishInvalidTopicPrivateEventAndOverflowId() {
+    void preSend_clientPublish_rejectsWithError() throws Exception {
         InventoryQueryService inventory = mock(InventoryQueryService.class);
         MessageChannel outbound = mock(MessageChannel.class);
         MessageChannel channel = mock(MessageChannel.class);
         InventoryStompInterceptor guard = interceptor(inventory, outbound);
-
         assertThat(guard.preSend(stompFrame(StompCommand.SEND, "/topic/events/1"), channel)).isNull();
-        assertThat(guard.preSend(stompFrame(StompCommand.SUBSCRIBE, "/topic/admin/orders"), channel)).isNull();
-
-        when(inventory.isPublicEvent(55L)).thenReturn(false);
-        assertThat(guard.preSend(stompFrame(StompCommand.SUBSCRIBE, "/topic/events/55"), channel)).isNull();
-        assertThat(guard.preSend(stompFrame(StompCommand.SUBSCRIBE, "/topic/events/9999999999999999999"), channel))
-                .isNull();
-
         ArgumentCaptor<Message<?>> sent = ArgumentCaptor.forClass(Message.class);
-        verify(outbound, org.mockito.Mockito.times(4)).send(sent.capture());
-        List<String> errorMessages = sent.getAllValues().stream()
-                .map(m -> StompHeaderAccessor.wrap(m).getMessage())
-                .toList();
-        assertThat(errorMessages).containsExactly(
-                "Clients cannot publish inventory.",
-                "Invalid inventory topic.",
-                "Inventory topic is unavailable.",
-                "Invalid event ID.");
+        verify(outbound).send(sent.capture());
+        assertThat(StompHeaderAccessor.wrap(sent.getValue()).getMessage()).isEqualTo("Clients cannot publish inventory.");
     }
 
     @Test
-    void webSocketConfig_registersEndpointsBrokerInterceptorConvertersAndTransport() {
+    void preSend_invalidTopic_rejectsWithError() throws Exception {
+        InventoryQueryService inventory = mock(InventoryQueryService.class);
+        MessageChannel outbound = mock(MessageChannel.class);
+        MessageChannel channel = mock(MessageChannel.class);
+        InventoryStompInterceptor guard = interceptor(inventory, outbound);
+        assertThat(guard.preSend(stompFrame(StompCommand.SUBSCRIBE, "/topic/admin/orders"), channel)).isNull();
+        ArgumentCaptor<Message<?>> sent = ArgumentCaptor.forClass(Message.class);
+        verify(outbound).send(sent.capture());
+        assertThat(StompHeaderAccessor.wrap(sent.getValue()).getMessage()).isEqualTo("Invalid inventory topic.");
+    }
+
+    @Test
+    void preSend_privateEvent_rejectsWithError() throws Exception {
+        InventoryQueryService inventory = mock(InventoryQueryService.class);
+        MessageChannel outbound = mock(MessageChannel.class);
+        MessageChannel channel = mock(MessageChannel.class);
+        InventoryStompInterceptor guard = interceptor(inventory, outbound);
+        when(inventory.isPublicEvent(55L)).thenReturn(false);
+        assertThat(guard.preSend(stompFrame(StompCommand.SUBSCRIBE, "/topic/events/55"), channel)).isNull();
+        ArgumentCaptor<Message<?>> sent = ArgumentCaptor.forClass(Message.class);
+        verify(outbound).send(sent.capture());
+        assertThat(StompHeaderAccessor.wrap(sent.getValue()).getMessage()).isEqualTo("Inventory topic is unavailable.");
+    }
+
+    @Test
+    void preSend_overflowEventId_rejectsWithError() throws Exception {
+        InventoryQueryService inventory = mock(InventoryQueryService.class);
+        MessageChannel outbound = mock(MessageChannel.class);
+        MessageChannel channel = mock(MessageChannel.class);
+        InventoryStompInterceptor guard = interceptor(inventory, outbound);
+        assertThat(guard.preSend(stompFrame(StompCommand.SUBSCRIBE, "/topic/events/9999999999999999999"), channel))
+                .isNull();
+        ArgumentCaptor<Message<?>> sent = ArgumentCaptor.forClass(Message.class);
+        verify(outbound).send(sent.capture());
+        assertThat(StompHeaderAccessor.wrap(sent.getValue()).getMessage()).isEqualTo("Invalid event ID.");
+    }
+
+    @Test
+    void heartbeatScheduler_defaultConfiguration_usesInventoryThreadPrefix() throws Exception {
         InventoryQueryService inventory = mock(InventoryQueryService.class);
         MessageChannel outbound = mock(MessageChannel.class);
         InventoryStompInterceptor guard = interceptor(inventory, outbound);
         ObjectMapper objectMapper = new ObjectMapper();
         WebSocketConfig config = new WebSocketConfig(guard, objectMapper);
         ReflectionTestUtils.setField(config, "allowedOrigins", List.of("http://localhost:3000"));
-
         var scheduler = config.webSocketHeartbeatScheduler();
         assertThat(scheduler.getThreadNamePrefix()).isEqualTo("inventory-scheduler-");
         scheduler.shutdown();
+    }
 
+    @Test
+    void registerStompEndpoints_configuredOrigins_registersSockJsEndpoint() throws Exception {
+        InventoryQueryService inventory = mock(InventoryQueryService.class);
+        MessageChannel outbound = mock(MessageChannel.class);
+        InventoryStompInterceptor guard = interceptor(inventory, outbound);
+        ObjectMapper objectMapper = new ObjectMapper();
+        WebSocketConfig config = new WebSocketConfig(guard, objectMapper);
+        ReflectionTestUtils.setField(config, "allowedOrigins", List.of("http://localhost:3000"));
         StompEndpointRegistry endpointRegistry = mock(StompEndpointRegistry.class);
         StompWebSocketEndpointRegistration endpointReg = mock(StompWebSocketEndpointRegistration.class);
         SockJsServiceRegistration sockJsReg = mock(SockJsServiceRegistration.class);
@@ -123,7 +178,16 @@ class WebSocketAndConfigUnitTest {
         config.registerStompEndpoints(endpointRegistry);
         verify(endpointRegistry).setPreserveReceiveOrder(true);
         verify(endpointReg).withSockJS();
+    }
 
+    @Test
+    void configureMessageBroker_defaultConfiguration_preservesPublishOrder() throws Exception {
+        InventoryQueryService inventory = mock(InventoryQueryService.class);
+        MessageChannel outbound = mock(MessageChannel.class);
+        InventoryStompInterceptor guard = interceptor(inventory, outbound);
+        ObjectMapper objectMapper = new ObjectMapper();
+        WebSocketConfig config = new WebSocketConfig(guard, objectMapper);
+        ReflectionTestUtils.setField(config, "allowedOrigins", List.of("http://localhost:3000"));
         MessageBrokerRegistry brokerRegistry = mock(MessageBrokerRegistry.class);
         SimpleBrokerRegistration simpleBroker = mock(SimpleBrokerRegistration.class);
         when(brokerRegistry.enableSimpleBroker("/topic")).thenReturn(simpleBroker);
@@ -131,11 +195,29 @@ class WebSocketAndConfigUnitTest {
         config.configureMessageBroker(brokerRegistry);
         verify(brokerRegistry).setApplicationDestinationPrefixes("/app");
         verify(brokerRegistry).setPreservePublishOrder(true);
+    }
 
+    @Test
+    void configureInboundChannel_inventoryGuard_registersInterceptor() throws Exception {
+        InventoryQueryService inventory = mock(InventoryQueryService.class);
+        MessageChannel outbound = mock(MessageChannel.class);
+        InventoryStompInterceptor guard = interceptor(inventory, outbound);
+        ObjectMapper objectMapper = new ObjectMapper();
+        WebSocketConfig config = new WebSocketConfig(guard, objectMapper);
+        ReflectionTestUtils.setField(config, "allowedOrigins", List.of("http://localhost:3000"));
         ChannelRegistration channelReg = mock(ChannelRegistration.class);
         config.configureClientInboundChannel(channelReg);
         verify(channelReg).interceptors(guard);
+    }
 
+    @Test
+    void configureConverters_defaultConfiguration_addsPayloadConverters() throws Exception {
+        InventoryQueryService inventory = mock(InventoryQueryService.class);
+        MessageChannel outbound = mock(MessageChannel.class);
+        InventoryStompInterceptor guard = interceptor(inventory, outbound);
+        ObjectMapper objectMapper = new ObjectMapper();
+        WebSocketConfig config = new WebSocketConfig(guard, objectMapper);
+        ReflectionTestUtils.setField(config, "allowedOrigins", List.of("http://localhost:3000"));
         List<MessageConverter> converters = new ArrayList<>();
         boolean overrideDefaults = config.configureMessageConverters(converters);
         assertThat(overrideDefaults).isFalse();
@@ -143,7 +225,16 @@ class WebSocketAndConfigUnitTest {
         assertThat(converters.get(0)).isInstanceOf(StringMessageConverter.class);
         assertThat(converters.get(1)).isInstanceOf(ByteArrayMessageConverter.class);
         assertThat(converters.get(2)).isInstanceOf(MappingJackson2MessageConverter.class);
+    }
 
+    @Test
+    void configureTransport_defaultConfiguration_setsTransportLimits() throws Exception {
+        InventoryQueryService inventory = mock(InventoryQueryService.class);
+        MessageChannel outbound = mock(MessageChannel.class);
+        InventoryStompInterceptor guard = interceptor(inventory, outbound);
+        ObjectMapper objectMapper = new ObjectMapper();
+        WebSocketConfig config = new WebSocketConfig(guard, objectMapper);
+        ReflectionTestUtils.setField(config, "allowedOrigins", List.of("http://localhost:3000"));
         WebSocketTransportRegistration transport = mock(WebSocketTransportRegistration.class);
         when(transport.setMessageSizeLimit(16 * 1024)).thenReturn(transport);
         when(transport.setSendBufferSizeLimit(512 * 1024)).thenReturn(transport);
@@ -152,7 +243,7 @@ class WebSocketAndConfigUnitTest {
     }
 
     @Test
-    void asyncAndBookingConfigs_configureExecutorClockAndRedis() {
+    void ticketTaskExecutor_defaultConfiguration_setsBoundedWorkerPool() throws Exception {
         AsyncConfig asyncConfig = new AsyncConfig();
         Executor executor = asyncConfig.ticketTaskExecutor();
         assertThat(executor).isInstanceOf(ThreadPoolTaskExecutor.class);
@@ -161,10 +252,17 @@ class WebSocketAndConfigUnitTest {
         assertThat(pool.getMaxPoolSize()).isEqualTo(8);
         assertThat(pool.getThreadNamePrefix()).isEqualTo("ticket-async-");
         pool.shutdown();
+    }
 
+    @Test
+    void bookingClock_defaultConfiguration_usesVietnamTimeZone() throws Exception {
         BookingConfig bookingConfig = new BookingConfig();
         assertThat(bookingConfig.bookingClock().getZone()).isEqualTo(ZoneId.of("Asia/Ho_Chi_Minh"));
+    }
 
+    @Test
+    void bookingRedisConfiguration_blankCredentials_clearsCredentialsAndSetsThreads() throws Exception {
+        BookingConfig bookingConfig = new BookingConfig();
         Config redissonCfg = new Config();
         redissonCfg.useSingleServer().setUsername("").setPassword("  ");
         bookingConfig.bookingRedisConfiguration().customize(redissonCfg);

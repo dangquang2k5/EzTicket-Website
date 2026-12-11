@@ -74,11 +74,11 @@ class OrdersAndPaymentsControllersUnitTest {
         userAuth = new UsernamePasswordAuthenticationToken(
                 "buyer@ezticket.vn", "pw", List.of(new SimpleGrantedAuthority("ROLE_USER")));
         adminAuth = new UsernamePasswordAuthenticationToken(
-                "admin@ezticket.vn", "pw", List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+                "admin@ezticket.vn", "pw", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("order.read.all")));
     }
 
     @Test
-    void ordersController_coversHoldListDetailCancelPayAndAdminEndpoints() throws Exception {
+    void hold_validItems_returnsCreatedOrder() throws Exception {
         HoldTicketRequest holdReq = new HoldTicketRequest(List.of(new HoldTicketRequest.Item(11L, 2)));
         HoldTicketResponse holdRes = new HoldTicketResponse(
                 100L, "EZ-100", OrderStatus.HOLDING, new BigDecimal("200000"),
@@ -91,19 +91,29 @@ class OrdersAndPaymentsControllersUnitTest {
                         .content(mapper.writeValueAsString(holdReq)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.orderCode").value("EZ-100"));
+    }
 
+    @Test
+    void listMine_holdingStatus_returnsFilteredPage() throws Exception {
         OrderResponse dto = OrderResponse.builder().id(100L).orderCode("EZ-100").status("HOLDING").build();
         when(ordersService.listMine(eq("buyer@ezticket.vn"), eq(OrderStatus.HOLDING), any()))
                 .thenReturn(new PageImpl<>(List.of(dto), PageRequest.of(0, 10), 1));
         mockMvc.perform(get("/api/orders/my").param("status", "HOLDING").principal(userAuth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[0].orderCode").value("EZ-100"));
+    }
 
+    @Test
+    void getDetail_owner_returnsOrder() throws Exception {
+        OrderResponse dto = OrderResponse.builder().id(100L).orderCode("EZ-100").status("HOLDING").build();
         when(ordersService.getDetail(100L, "buyer@ezticket.vn", false)).thenReturn(dto);
         mockMvc.perform(get("/api/orders/100").principal(userAuth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.orderCode").value("EZ-100"));
+    }
 
+    @Test
+    void cancelOrder_reasonProvided_returnsCancelledOrder() throws Exception {
         OrderResponse cancelled = OrderResponse.builder().id(100L).orderCode("EZ-100").status("CANCELLED").build();
         when(ordersService.cancelOrder(100L, "buyer@ezticket.vn", false, "Đổi lịch"))
                 .thenReturn(cancelled);
@@ -113,11 +123,18 @@ class OrdersAndPaymentsControllersUnitTest {
                         .content(mapper.writeValueAsString(new CancelOrderRequest("Đổi lịch"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("CANCELLED"));
+    }
 
+    @Test
+    void cancelOrder_bodyAbsent_returnsOk() throws Exception {
+        OrderResponse cancelled = OrderResponse.builder().id(100L).orderCode("EZ-100").status("CANCELLED").build();
         when(ordersService.cancelOrder(100L, "buyer@ezticket.vn", false, null)).thenReturn(cancelled);
         mockMvc.perform(post("/api/orders/100/cancel").principal(userAuth))
                 .andExpect(status().isOk());
+    }
 
+    @Test
+    void payLegacy_validRequest_returnsPaidOrder() throws Exception {
         PaymentResponse legacyPayRes = PaymentResponse.builder().orderId(100L).orderCode("EZ-100").status("PAID").build();
         when(ordersService.payLegacy(eq(100L), eq("buyer@ezticket.vn"), any())).thenReturn(legacyPayRes);
         mockMvc.perform(post("/api/orders/100/payment")
@@ -126,16 +143,27 @@ class OrdersAndPaymentsControllersUnitTest {
                         .content(mapper.writeValueAsString(new PaymentRequest("QRPAY", null))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("PAID"));
+    }
 
+    @Test
+    void listAllOrders_adminRequest_returnsOrders() throws Exception {
+        OrderResponse dto = OrderResponse.builder().id(100L).orderCode("EZ-100").status("HOLDING").build();
         when(ordersService.listAllOrders()).thenReturn(List.of(dto));
         mockMvc.perform(get("/api/admin/orders").principal(adminAuth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].orderCode").value("EZ-100"));
+    }
 
+    @Test
+    void adminCancel_existingOrder_returnsOk() throws Exception {
+        OrderResponse cancelled = OrderResponse.builder().id(100L).orderCode("EZ-100").status("CANCELLED").build();
         when(ordersService.cancelOrder(100L, "admin@ezticket.vn", true, "Admin hủy đơn")).thenReturn(cancelled);
         mockMvc.perform(post("/api/admin/orders/100/cancel").principal(adminAuth))
                 .andExpect(status().isOk());
+    }
 
+    @Test
+    void resendEmail_recipientProvided_returnsRecipient() throws Exception {
         when(ordersService.resendOrderEmail(100L, "new@ezticket.vn"))
                 .thenReturn(Map.of("recipientEmail", "new@ezticket.vn"));
         mockMvc.perform(post("/api/admin/orders/100/resend-email")
@@ -144,12 +172,18 @@ class OrdersAndPaymentsControllersUnitTest {
                         .content(mapper.writeValueAsString(Map.of("email", "new@ezticket.vn"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.recipientEmail").value("new@ezticket.vn"));
+    }
 
+    @Test
+    void expireHolding_overdueOrders_returnsExpiredCount() throws Exception {
         when(ordersService.expireOverdueHolds()).thenReturn(3);
         mockMvc.perform(post("/api/admin/orders/expire-holding").principal(adminAuth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.expiredCount").value(3));
+    }
 
+    @Test
+    void summary_existingOrders_returnsTotal() throws Exception {
         when(ordersService.getOrdersSummary()).thenReturn(Map.of("total", 10));
         mockMvc.perform(get("/api/admin/orders/summary").principal(adminAuth))
                 .andExpect(status().isOk())
@@ -157,18 +191,23 @@ class OrdersAndPaymentsControllersUnitTest {
     }
 
     @Test
-    void paymentsController_coversConfigVnpayPayosMockFreeAndStatusEndpoints() throws Exception {
+    void paymentConfig_gatewaysEnabled_returnsEnabledFlags() throws Exception {
         when(paymentsService.getPaymentConfig()).thenReturn(new PaymentConfigResponse(true, true));
         mockMvc.perform(get("/api/payments/config"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.vnpayEnabled").value(true))
                 .andExpect(jsonPath("$.data.payosEnabled").value(true));
+    }
 
-        // Missing authentication returns 401
+    @Test
+    void paymentStatus_anonymousRequest_returnsUnauthorized() throws Exception {
         mockMvc.perform(get("/api/payments/orders/50"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
+    }
 
+    @Test
+    void vnpayCheckout_forwardedIpProvided_returnsPaymentReference() throws Exception {
         CheckoutResponse vnpayCheckout = new CheckoutResponse(
                 50L, "EZ-50", "REF50", "https://sandbox.vnpayment.vn/pay", OffsetDateTime.now().plusMinutes(10));
         when(paymentsService.createVnpayCheckout(eq(50L), eq("buyer@ezticket.vn"), isNull(), eq("10.0.0.5")))
@@ -178,7 +217,10 @@ class OrdersAndPaymentsControllersUnitTest {
                         .header("X-Forwarded-For", "10.0.0.5"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.paymentRequestRef").value("REF50"));
+    }
 
+    @Test
+    void payosCheckout_validOrder_returnsPayosOrderCode() throws Exception {
         PayosCheckoutResponse payosCheckout = new PayosCheckoutResponse(
                 50L, "EZ-50", 50001L, "lnk-50", "970415", "123", "EZTICKET",
                 100000L, "EZ50", "https://pay.payos.vn/50", "000201", null);
@@ -187,14 +229,20 @@ class OrdersAndPaymentsControllersUnitTest {
         mockMvc.perform(post("/api/payments/payos/orders/50/checkout").principal(userAuth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.payosOrderCode").value(50001));
+    }
 
+    @Test
+    void payosWebhook_acceptedPayload_returnsAcknowledgement() throws Exception {
         when(paymentsService.handlePayosWebhook(any())).thenReturn(new PayosWebhookResponse(true, "ok"));
         mockMvc.perform(post("/api/payments/payos/webhook")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"code\":\"00\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
+    }
 
+    @Test
+    void payosReturn_knownOrderCode_redirectsToFrontend() throws Exception {
         when(paymentsService.resolvePayosReturnOrder(50001L, null)).thenReturn(50L);
         when(paymentsService.payosFrontendReturnLocation(50L))
                 .thenReturn(URI.create("http://localhost:3000/payments/result?order=50"));
@@ -202,32 +250,51 @@ class OrdersAndPaymentsControllersUnitTest {
                 .andExpect(status().isSeeOther())
                 .andExpect(header().string("Referrer-Policy", "no-referrer"))
                 .andExpect(header().string("Location", "http://localhost:3000/payments/result?order=50"));
+    }
 
+    @Test
+    void vnpayIpn_acceptedPayment_returnsSuccessCode() throws Exception {
         when(paymentsService.handleVnpayIpn(any())).thenReturn(VnpayIpnResponse.accepted());
         mockMvc.perform(get("/api/payments/vnpay/ipn").param("vnp_TxnRef", "REF50"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.RspCode").value("00"));
+    }
 
+    @Test
+    void vnpayReturn_jsonRequested_returnsPaymentStatus() throws Exception {
+        PaymentStatusResponse statusRes = new PaymentStatusResponse(
+                50L, "EZ-50", OrderStatus.PAID, PaymentStatus.SUCCEEDED, new BigDecimal("100000"), "Thanh cong");
+        when(paymentsService.handleVnpayReturn(any())).thenReturn(statusRes);
+        mockMvc.perform(get("/api/payments/vnpay/return").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.orderStatus").value("PAID"));
+    }
+
+    @Test
+    void vnpayReturn_htmlRequested_redirectsToFrontend() throws Exception {
         PaymentStatusResponse statusRes = new PaymentStatusResponse(
                 50L, "EZ-50", OrderStatus.PAID, PaymentStatus.SUCCEEDED, new BigDecimal("100000"), "Thanh cong");
         when(paymentsService.handleVnpayReturn(any())).thenReturn(statusRes);
         when(paymentsService.vnpayFrontendReturnLocation(50L))
                 .thenReturn(URI.create("http://localhost:3000/payments/result?order=50"));
-
-        mockMvc.perform(get("/api/payments/vnpay/return").accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.orderStatus").value("PAID"));
-
         mockMvc.perform(get("/api/payments/vnpay/return").accept(MediaType.TEXT_HTML))
                 .andExpect(status().isSeeOther())
                 .andExpect(header().string("Location", "http://localhost:3000/payments/result?order=50"));
+    }
 
+    @Test
+    void vnpayReturn_invalidSignature_returnsBadRequest() throws Exception {
         when(paymentsService.handleVnpayReturn(any()))
                 .thenThrow(new PaymentException(HttpStatus.BAD_REQUEST, "INVALID_SIGNATURE", "Bad sig"));
         mockMvc.perform(get("/api/payments/vnpay/return").accept(MediaType.TEXT_HTML))
                 .andExpect(status().isBadRequest())
                 .andExpect(header().string("Referrer-Policy", "no-referrer"));
+    }
 
+    @Test
+    void checkout_detailsProvided_returnsOrderStatus() throws Exception {
+        PaymentStatusResponse statusRes = new PaymentStatusResponse(
+                50L, "EZ-50", OrderStatus.PAID, PaymentStatus.SUCCEEDED, new BigDecimal("100000"), "Thanh cong");
         CheckoutDetailsRequest details = new CheckoutDetailsRequest("An", "buyer@ezticket.vn", "090", "HN", List.of("An"));
         when(paymentsService.confirmCheckout(eq(50L), eq("buyer@ezticket.vn"), eq(false), eq("QRPAY"), any()))
                 .thenReturn(statusRes);
@@ -238,16 +305,32 @@ class OrdersAndPaymentsControllersUnitTest {
                         .content(mapper.writeValueAsString(details)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.orderCode").value("EZ-50"));
+    }
 
+    @Test
+    void mockCheckout_bodyAbsent_usesDevButtonMethod() throws Exception {
+        PaymentStatusResponse statusRes = new PaymentStatusResponse(
+                50L, "EZ-50", OrderStatus.PAID, PaymentStatus.SUCCEEDED, new BigDecimal("100000"), "Thanh cong");
         when(paymentsService.confirmCheckout(eq(50L), eq("buyer@ezticket.vn"), eq(false), eq("DEV_BUTTON"), isNull()))
                 .thenReturn(statusRes);
         mockMvc.perform(post("/api/payments/mock/orders/50/checkout").principal(userAuth))
                 .andExpect(status().isOk());
+        verify(paymentsService).confirmCheckout(50L, "buyer@ezticket.vn", false, "DEV_BUTTON", null);
+    }
 
+    @Test
+    void confirmFree_bodyAbsent_returnsOk() throws Exception {
+        PaymentStatusResponse statusRes = new PaymentStatusResponse(
+                50L, "EZ-50", OrderStatus.PAID, PaymentStatus.SUCCEEDED, new BigDecimal("100000"), "Thanh cong");
         when(paymentsService.confirmFree(eq(50L), eq("buyer@ezticket.vn"), isNull())).thenReturn(statusRes);
         mockMvc.perform(post("/api/payments/orders/50/confirm-free").principal(userAuth))
                 .andExpect(status().isOk());
+    }
 
+    @Test
+    void paymentStatus_readAllPermission_syncsAndReturnsStatus() throws Exception {
+        PaymentStatusResponse statusRes = new PaymentStatusResponse(
+                50L, "EZ-50", OrderStatus.PAID, PaymentStatus.SUCCEEDED, new BigDecimal("100000"), "Thanh cong");
         when(paymentsService.getStatus(50L, "admin@ezticket.vn", true)).thenReturn(statusRes);
         mockMvc.perform(get("/api/payments/orders/50").principal(adminAuth))
                 .andExpect(status().isOk())

@@ -136,7 +136,7 @@ class EventsServiceTest {
                 .status("DRAFT")
                 .build();
 
-        assertThatThrownBy(() -> eventsService.createEvent(draftReq, null))
+        assertThatThrownBy(() -> eventsService.createEvent(draftReq, null, true))
                 .isInstanceOf(AuthException.class)
                 .satisfies(ex -> {
                     AuthException ae = (AuthException) ex;
@@ -156,13 +156,22 @@ class EventsServiceTest {
                 .organizerName("   ")
                 .build();
 
-        assertThatThrownBy(() -> eventsService.updateEvent(100L, req))
+        assertThatThrownBy(() -> eventsService.updateEvent(100L, req, null))
                 .isInstanceOf(AuthException.class)
                 .satisfies(ex -> {
                     AuthException ae = (AuthException) ex;
                     assertThat(ae.getHttpStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
                     assertThat(ae.getErrorCode()).isEqualTo("ORGANIZER_NAME_REQUIRED");
                 });
+    }
+
+    @Test
+    void createEvent_emptyCategoryCatalog_throwsCategoryRequired() {
+        EventReq req = EventReq.builder().title("Draft").organizerName("Organizer").status("DRAFT").build();
+        assertThatThrownBy(() -> eventsService.createEvent(req, null, false))
+                .isInstanceOfSatisfying(AuthException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo("CATEGORY_REQUIRED"));
+        verify(categoryRepository, never()).save(any(Category.class));
     }
 
     @Test
@@ -178,7 +187,7 @@ class EventsServiceTest {
                 .ticketTypes(List.of())
                 .build();
 
-        EventDto dto = eventsService.createEvent(req, null);
+        EventDto dto = eventsService.createEvent(req, null, true);
 
         verify(showingRepository, never()).saveAndFlush(any(EventShowing.class));
         verify(ticketTypeRepository, never()).save(any(TicketType.class));
@@ -200,7 +209,7 @@ class EventsServiceTest {
                 .status("OPEN")
                 .build();
 
-        assertThatThrownBy(() -> eventsService.createEvent(req, null))
+        assertThatThrownBy(() -> eventsService.createEvent(req, null, true))
                 .isInstanceOf(AuthException.class)
                 .satisfies(ex -> {
                     AuthException ae = (AuthException) ex;
@@ -224,7 +233,7 @@ class EventsServiceTest {
                         .build()))
                 .build();
 
-        assertThatThrownBy(() -> eventsService.createEvent(req, null))
+        assertThatThrownBy(() -> eventsService.createEvent(req, null, true))
                 .isInstanceOf(AuthException.class)
                 .satisfies(ex -> {
                     AuthException ae = (AuthException) ex;
@@ -276,7 +285,7 @@ class EventsServiceTest {
                                 .build()))
                 .build();
 
-        EventDto dto = eventsService.createEvent(req, null);
+        EventDto dto = eventsService.createEvent(req, null, true);
 
         ArgumentCaptor<EventShowing> showingCaptor = ArgumentCaptor.forClass(EventShowing.class);
         verify(showingRepository, times(2)).saveAndFlush(showingCaptor.capture());
@@ -320,7 +329,7 @@ class EventsServiceTest {
                 .organizerContactEmail("not-an-email")
                 .build();
 
-        assertThatThrownBy(() -> eventsService.createEvent(req, null))
+        assertThatThrownBy(() -> eventsService.createEvent(req, null, true))
                 .isInstanceOf(AuthException.class)
                 .satisfies(ex -> {
                     AuthException ae = (AuthException) ex;
