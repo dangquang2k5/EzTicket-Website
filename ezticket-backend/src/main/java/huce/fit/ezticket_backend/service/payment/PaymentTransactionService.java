@@ -37,6 +37,7 @@ public class PaymentTransactionService {
     private final ReservationStore reservations;
     private final ApplicationEventPublisher events;
     private final Clock bookingClock;
+    private final DemoPaymentPolicy demoPayments;
 
     @Transactional(rollbackFor = Exception.class, timeout = 15)
     public VnpayIpnResponse apply(Long orderId, List<Long> expectedTypeIds, VerifiedVnpayNotification notification) {
@@ -282,6 +283,7 @@ public class PaymentTransactionService {
             String paymentMethod,
             boolean enforceActor,
             CheckoutDetailsRequest details) {
+        demoPayments.requireEnabled();
         String normalizedMethod = normalizePaymentMethod(paymentMethod);
         var locked = lockTypes(expectedTypeIds);
         var order = orders.findByIdForUpdate(orderId).orElseThrow(() ->
@@ -302,6 +304,9 @@ public class PaymentTransactionService {
         }
         if (order.getStatus() != OrderStatus.HOLDING) {
             throw new PaymentException(HttpStatus.CONFLICT, "ORDER_NOT_HOLDING", "Đơn không còn ở trạng thái giữ chỗ.");
+        }
+        if (order.getPaymentRequestRef() != null) {
+            throw PaymentException.providerLocked();
         }
         var quantities = validateLines(order, orderItems.findByOrderId(orderId), locked.keySet());
         var now = LocalDateTime.now(bookingClock);
@@ -332,6 +337,7 @@ public class PaymentTransactionService {
      */
     @Transactional(rollbackFor = Exception.class, timeout = 15)
     public PaymentResponse payOrder(Long orderId, List<Long> expectedTypeIds, String email, String paymentMethod) {
+        demoPayments.requireEnabled();
         var locked = lockTypesForBooking(expectedTypeIds);
         var order = orders.findByIdForUpdate(orderId).orElseThrow(BookingException::orderNotFound);
         if (!order.getUser().getEmail().equals(email) || order.getUser().getStatus() != UserStatus.ACTIVE) {
@@ -340,6 +346,9 @@ public class PaymentTransactionService {
         if (order.getStatus() != OrderStatus.HOLDING) {
             throw BookingException.invalidOrderStatus(
                     "Đơn hàng không ở trạng thái giữ chỗ (hiện tại: " + order.getStatus() + ")");
+        }
+        if (order.getPaymentRequestRef() != null) {
+            throw PaymentException.providerLocked();
         }
         LocalDateTime now = LocalDateTime.now(bookingClock);
         if (order.getHoldExpiresAt() == null || !order.getHoldExpiresAt().isAfter(now)) {

@@ -65,7 +65,7 @@ class PaymentsFacadeAndOrderServicesTest {
         payosProps.setApiKey("key");
         payosProps.setChecksumKey("chk");
         service = new PaymentsService(mockPayments, freeOrders, orderRepository, vnpayCheckout,
-                vnpayNotifications, vnpayProps, payosCheckout, payosWebhooks, payosProps);
+                vnpayNotifications, vnpayProps, payosCheckout, payosWebhooks, payosProps, new DemoPaymentPolicy(true));
     }
 
     @SuppressWarnings("unchecked")

@@ -43,7 +43,8 @@ class PaymentTransactionServiceTest {
 
     @BeforeEach void setup() {
         TransactionSynchronizationManager.initSynchronization();
-        service = new PaymentTransactionService(orders, items, types, tickets, issuance, reservations, events, CLOCK);
+        service = new PaymentTransactionService(orders, items, types, tickets, issuance, reservations, events, CLOCK,
+                new DemoPaymentPolicy(true));
         var buyer = User.builder().id(1L).email("buyer@test.local").fullName("Buyer").status(UserStatus.ACTIVE).build();
         event = Event.builder().id(10L).status(EventStatus.OPEN).build();
         showing = EventShowing.builder().id(11L).event(event).status(ShowingStatus.OPEN).startTime(NOW.plusDays(1)).build();
@@ -68,6 +69,28 @@ class PaymentTransactionServiceTest {
     }
     private void afterCommit() {
         TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
+    }
+
+    @Test void confirmMock_pendingGatewayRequest_rejectsDemoPayment() {
+        lockedOrder();
+        order.setPaymentRequestRef("EZ42");
+        order.setPaymentMethod("VNPAY");
+
+        assertThatThrownBy(() -> service.confirmMock(42L, List.of(2L), "MOMO"))
+                .isInstanceOf(PaymentException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "PAYMENT_PROVIDER_LOCKED");
+        verifyNoInteractions(issuance);
+    }
+
+    @Test void payOrder_pendingGatewayRequest_rejectsSandboxPayment() {
+        lockedOrder();
+        order.setPaymentRequestRef("PAYOS42");
+        order.setPaymentMethod("PAYOS");
+
+        assertThatThrownBy(() -> service.payOrder(42L, List.of(2L), "buyer@test.local", "VN_PAY_SANDBOX"))
+                .isInstanceOf(PaymentException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "PAYMENT_PROVIDER_LOCKED");
+        verifyNoInteractions(issuance);
     }
 
     @Test void confirmMock_validHoldingOrder_paysOrderAndIssuesTickets() {

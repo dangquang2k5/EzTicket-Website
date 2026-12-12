@@ -278,8 +278,8 @@ test.describe("Post-Refactor Audit & Regressions", () => {
     await page.getByLabel("Tăng vé Standard").click();
     await expect(page.getByRole("button", { name: /Đăng nhập đặt vé/ })).toBeVisible();
 
-    // Scroll to bottom instantaneously (html has scroll-behavior: smooth) and assert floating bar does NOT cover footer
-    const clearance = await page.evaluate(() => {
+    // The parent adds bottom padding after selection. Re-scroll when that changes the document height.
+    await expect.poll(() => page.evaluate(() => {
       window.scrollTo({
         top: document.documentElement.scrollHeight,
         behavior: "instant",
@@ -288,13 +288,11 @@ test.describe("Post-Refactor Audit & Regressions", () => {
       const fixedBar = Array.from(document.querySelectorAll("div")).find((d) =>
         d.className.includes("fixed bottom-0")
       );
-      if (!footer || !fixedBar) return null;
+      if (!footer || !fixedBar) return Number.POSITIVE_INFINITY;
       const fr = footer.getBoundingClientRect();
       const br = fixedBar.getBoundingClientRect();
-      return { footerBottom: fr.bottom, barTop: br.top };
-    });
-    expect(clearance).not.toBeNull();
-    expect(clearance!.footerBottom).toBeLessThanOrEqual(clearance!.barTop + 1);
+      return fr.bottom - br.top;
+    }), { message: "The mobile checkout bar must leave the footer visible" }).toBeLessThanOrEqual(1);
     expect(pageErrors).toEqual([]);
   });
 

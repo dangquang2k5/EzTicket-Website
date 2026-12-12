@@ -235,21 +235,19 @@ class VnpayServiceUnitTest {
     }
 
     @Test
-    void createCheckout_switchingPaymentProvider_createsNewVnpayReference() {
+    void createCheckout_existingPayosRequest_rejectsSwitchAndPreservesReference() {
         // Arrange
         order.setPaymentMethod("PAYOS");
         order.setPaymentRequestRef("PAYOS42123456");
         order.setPaymentRequestedAt(NOW.minusMinutes(1));
         when(orders.findByIdForUpdate(42L)).thenReturn(Optional.of(order));
 
-        // Act
-        var result = checkoutService.create(42L, "buyer@example.test", null, "127.0.0.1");
-
-        // Assert
-        assertThat(result.paymentRequestRef()).matches("EZ[A-Fa-f0-9]{32}");
-        assertThat(order.getPaymentMethod()).isEqualTo("VNPAY");
-        assertThat(order.getPaymentStatus()).isEqualTo(PaymentStatus.PENDING);
-        assertThat(order.getPaymentRequestedAt()).isEqualTo(NOW.withNano(0));
+        assertThatThrownBy(() -> checkoutService.create(42L, "buyer@example.test", null, "127.0.0.1"))
+                .isInstanceOf(PaymentException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "PAYMENT_PROVIDER_LOCKED");
+        assertThat(order.getPaymentRequestRef()).isEqualTo("PAYOS42123456");
+        assertThat(order.getPaymentMethod()).isEqualTo("PAYOS");
+        assertThat(order.getPaymentRequestedAt()).isEqualTo(NOW.minusMinutes(1));
     }
 
     @Test

@@ -35,6 +35,7 @@ async function maybeCapture(page: Page, name: string) {
 test.describe("Auth, Customer & Admin E2E Flows", () => {
   test("login handles validation errors, admin routing, and ?next redirect", async ({ page }) => {
     await page.route("**/api/auth/login", async (route) => {
+      expect(new URL(route.request().url()).origin).toBe(new URL(page.url()).origin);
       const body = route.request().postDataJSON() as { email: string; password: string };
       if (body.password === "wrong") {
         await route.fulfill({

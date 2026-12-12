@@ -75,7 +75,7 @@ spring:
     properties:
       mail:
         smtp:
-          auth: true
+          auth: ${MAIL_SMTP_AUTH:false}
           starttls:
             enable: true
 # --- /SCRUM-28 ---
@@ -91,6 +91,7 @@ jwt:
 # --- SCRUM-28: MAIL FROM (gộp chung khối app) ---
 app:
   payment:
+    demo-enabled: ${DEMO_PAYMENT_ENABLED:false}
     vnpay:
       enabled: ${VNPAY_ENABLED:false}
       tmn-code: ${VNPAY_TMN_CODE:}

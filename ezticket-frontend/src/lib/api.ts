@@ -25,7 +25,7 @@ export function refreshAccessToken(): Promise<string | null> {
   const job = { token: previous, promise: Promise.resolve<string | null>(null) };
   job.promise = (async () => {
     try {
-      const response = await fetch(getApiBaseUrl() + "/api/auth/refresh", { method: "POST", credentials: "include" });
+      const response = await fetch("/api/auth/refresh", { method: "POST", credentials: "same-origin" });
       if (sessionToken() !== previous) return sessionToken();
       if (!response.ok) {
         if (response.status === 401 || response.status === 403) clearSession(previous);
@@ -59,14 +59,18 @@ async function fetchWithSession(url: string, init: RequestInit = {}): Promise<Re
   }
   const token = sessionToken();
   const suppliedHeaders = new Headers(init.headers);
-  const authenticationRoute = PUBLIC_AUTH_PATHS.has(new URL(url).pathname);
+  const { pathname, search } = new URL(url);
+  // Login, refresh and logout must use the same cookie host and /api/auth/refresh path.
+  if (PUBLIC_AUTH_PATHS.has(pathname)) {
+    return fetch(pathname + search, { ...init, headers: suppliedHeaders, credentials: "same-origin" });
+  }
   const send = (accessToken: string | null) => {
     const headers = new Headers(suppliedHeaders);
-    if (accessToken && !authenticationRoute && !headers.has("Authorization")) headers.set("Authorization", `Bearer ${accessToken}`);
+    if (accessToken && !headers.has("Authorization")) headers.set("Authorization", `Bearer ${accessToken}`);
     return fetch(url, { ...init, headers, credentials: "include" });
   };
   const response = await send(token);
-  if (response.status !== 401 || !token || authenticationRoute || suppliedHeaders.has("Authorization")) return response;
+  if (response.status !== 401 || !token || suppliedHeaders.has("Authorization")) return response;
   const nextToken = sessionToken() !== token ? sessionToken() : await refreshAccessToken();
   if (!nextToken) return response;
   const retried = await send(nextToken);
