@@ -39,7 +39,35 @@ services:
     networks:
       - ezticket-network
 
-  # Frontend in Docker; backend still runs in IntelliJ on the host.
+  backend:
+    profiles: ["backend"]
+    build: .
+    image: ezticket-backend:local
+    env_file: .env
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/ezticket_db
+      DB_USERNAME: postgres
+      DB_PASSWORD: password
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_SSL: "false"
+      REDIS_USERNAME: ""
+      REDIS_PASSWORD: ""
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      TICKET_PDF_DIR: /app/storage/tickets
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - backend_storage:/app/storage
+    depends_on:
+      - postgres
+      - redis
+      - mailpit
+    restart: on-failure
+    networks:
+      - ezticket-network
+
   frontend:
     build:
       context: ../ezticket-frontend
@@ -63,6 +91,7 @@ services:
 
 # --- ĐỊNH NGHĨA VOLUMES ĐỂ LƯU DỮ LIỆU BỀN VỮNG ---
 volumes:
+  backend_storage:
   postgres_data:
   redis_data:
 
