@@ -8,6 +8,7 @@ import huce.fit.ezticket_backend.support.IntegrationTestSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.TestPropertySource;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * để bảo đảm kiểm chứng đúng luồng người dùng, không chỉ gọi service.
  */
 @DisplayName("SCRUM-35 - Tranh mua dong thoi (chong overbooking)")
+// Let requests take turns acquiring the inventory lock so the tests reach the stock checks.
+@TestPropertySource(properties = "app.booking.lock-wait-seconds=10")
 class ConcurrentBookingTest extends IntegrationTestSupport {
 
     private Map<String, Object> holdBody(Long ticketTypeId, int quantity) {

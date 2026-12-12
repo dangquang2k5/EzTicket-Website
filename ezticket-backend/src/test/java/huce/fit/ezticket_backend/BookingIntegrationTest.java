@@ -187,7 +187,9 @@ class BookingIntegrationTest extends DatabaseTestSupport {
                 jdbc.update("update orders set user_id = -1 where id = ?", call.getArgument(0, Long.class));
                 return null;
             }).when(reservations).create(anyLong(), anyString(), any());
-            assertThat(hold(type.getId(), 1).getStatusCode().is5xxServerError()).isTrue();
+            var response = hold(type.getId(), 1);
+            assertThat(response.getStatusCode().value()).isEqualTo(409);
+            assertThat(response.getBody().path("errorCode").asText()).isEqualTo("DATA_INTEGRITY_VIOLATION");
             assertThat(orders.count()).isZero();
             assertThat(redisson.getKeys().getKeysStreamByPattern("holding:order:*").toList()).isEmpty();
             assertThat(redisson.getLock(TicketInventoryLock.key(type.getId())).isLocked()).isFalse();

@@ -25,7 +25,6 @@ class PaymentRollbackIntegrationTest extends PaymentTestSupport {
         var second = ticketType("Standard", 4);
         Long id = hold(List.of(Map.of("ticketTypeId", first.getId(), "quantity", 2),
                 Map.of("ticketTypeId", second.getId(), "quantity", 1)));
-        checkout(id);
         var notification = success(id);
         AtomicInteger signed = new AtomicInteger();
         doAnswer(call -> {
@@ -48,7 +47,6 @@ class PaymentRollbackIntegrationTest extends PaymentTestSupport {
     void checkedExceptionDuringIssuanceAlsoRollsBack() {
         var type = ticketType("VIP", 3);
         Long id = hold(type, 2);
-        checkout(id);
         AtomicInteger signed = new AtomicInteger();
         doAnswer(call -> {
             if (signed.incrementAndGet() == 2) throw new IOException("Injected checked exception");
@@ -62,7 +60,6 @@ class PaymentRollbackIntegrationTest extends PaymentTestSupport {
     void commitFailureRollsBackAllDatabaseChangesAndDoesNotPublishDocuments() {
         var type = ticketType("VIP", 3);
         Long id = hold(type, 2);
-        checkout(id);
         jdbc.execute("ALTER TABLE orders ALTER CONSTRAINT fk_orders_users DEFERRABLE INITIALLY DEFERRED");
         try {
             doAnswer(call -> {
@@ -84,7 +81,6 @@ class PaymentRollbackIntegrationTest extends PaymentTestSupport {
         var second = ticketType("Standard", 2);
         Long id = hold(List.of(Map.of("ticketTypeId", first.getId(), "quantity", 1),
                 Map.of("ticketTypeId", second.getId(), "quantity", 1)));
-        checkout(id);
         // Simulate external catalog correction after the hold.
         jdbc.update("update ticket_types set sold_quantity = total_quantity where id = ?", second.getId());
         assertThat(responseCode(notify(success(id)))).isEqualTo("00");
@@ -98,7 +94,6 @@ class PaymentRollbackIntegrationTest extends PaymentTestSupport {
     void redisLockFailureBeforeTransactionDoesNotAcknowledgeOrChangePayment() throws Exception {
         var type = ticketType("VIP", 3);
         Long id = hold(type, 1);
-        checkout(id);
         var lock = redisson.getLock(huce.fit.ezticket_backend.service.booking.TicketInventoryLock.key(type.getId()));
         lock.lock(600, java.util.concurrent.TimeUnit.SECONDS);
         try {
@@ -111,7 +106,8 @@ class PaymentRollbackIntegrationTest extends PaymentTestSupport {
     private void assertUnchanged(Long id, Long... typeIds) {
         var order = orders.findById(id).orElseThrow();
         assertThat(order.getStatus()).isEqualTo(OrderStatus.HOLDING);
-        assertThat(order.getPaymentStatus()).isEqualTo(PaymentStatus.PENDING);
+        // Mock checkout starts directly from the hold with no pending payment.
+        assertThat(order.getPaymentStatus()).isNull();
         assertThat(order.getPaymentRef()).isNull();
         assertThat(order.getPaidAt()).isNull();
         assertThat(order.getPaymentResponseCode()).isNull();

@@ -39,6 +39,9 @@ spring:
       hibernate:
         format_sql: ${JPA_FORMAT_SQL:false}
         dialect: org.hibernate.dialect.PostgreSQLDialect
+        type:
+          # Preserve Vietnamese wall-clock values in TIMESTAMP WITHOUT TIME ZONE.
+          java_time_use_direct_jdbc: true
         jdbc:
           time_zone: Asia/Ho_Chi_Minh
 
