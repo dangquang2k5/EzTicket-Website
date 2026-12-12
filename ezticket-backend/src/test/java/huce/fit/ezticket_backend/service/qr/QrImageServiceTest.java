@@ -11,6 +11,9 @@ import org.junit.jupiter.api.Test;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -21,9 +24,11 @@ class QrImageServiceTest {
 
     private final QrImageService qrImageService = new QrImageService();
 
-    @Test
-    void generateQrPng_signedContent_decodesToOriginalContent() throws Exception {
-        String content = new HmacQrPayloadCodec("test-only-roundtrip-secret")
+    @ParameterizedTest
+    @ValueSource(longs = {1797064020L, 1797064021L})
+    void generateQrPng_signedContent_decodesToOriginalContent(long issuedAt) throws Exception {
+        Clock clock = Clock.fixed(Instant.ofEpochSecond(issuedAt), ZoneOffset.UTC);
+        String content = new HmacQrPayloadCodec("test-only-roundtrip-secret", clock)
                 .sign("11111111-1111-4111-8111-111111111111", 101L).qrContent();
         BufferedImage image = ImageIO.read(new ByteArrayInputStream(qrImageService.generateQrPng(content)));
         var bitmap = new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(
