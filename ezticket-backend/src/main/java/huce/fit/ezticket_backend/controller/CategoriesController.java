@@ -35,14 +35,14 @@ public class CategoriesController {
     }
 
     @PostMapping("/api/admin/categories")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('category.create')")
     public ResponseEntity<ApiResponse<CategoryDto>> create(@Valid @RequestBody CategoryReq req) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok("Tạo danh mục thành công", categoriesService.createCategory(req)));
     }
 
     @PutMapping("/api/admin/categories/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('category.update')")
     public ResponseEntity<ApiResponse<CategoryDto>> update(
             @PathVariable Long id,
             @Valid @RequestBody CategoryReq req) {
@@ -50,7 +50,7 @@ public class CategoriesController {
     }
 
     @DeleteMapping("/api/admin/categories/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('category.delete')")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long id) {
         categoriesService.deleteCategory(id);
         return ResponseEntity.ok(ApiResponse.ok("Xóa danh mục thành công", null));

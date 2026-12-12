@@ -67,7 +67,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </button>
             <div className="min-w-0">
               <h1 className="text-sm sm:text-base font-extrabold text-foreground truncate">
-                Trung tâm Vận hành &amp; Quản trị Vé EzTicket
+                <span className="sm:hidden">Quản trị EzTicket</span>
+                <span className="hidden sm:inline">Trung tâm Vận hành &amp; Quản trị Vé EzTicket</span>
               </h1>
               <p className="text-[11px] text-muted-foreground hidden sm:block truncate">
                 Quản lý lịch diễn, hạn mức phát hành vé, đối soát đơn hàng và soát vé QR tại cổng
@@ -75,12 +76,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <Link
               href="/admin/scan"
-              className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-[#E6F4F1] dark:bg-teal-950/60 text-[#0F766E] dark:text-teal-300 text-xs font-bold border border-teal-200/80 dark:border-teal-800/60 hover:bg-[#0F766E] hover:text-white transition-colors"
+              className="inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-xl bg-[#E6F4F1] dark:bg-teal-950/60 text-[#0F766E] dark:text-teal-300 text-xs font-bold border border-teal-200/80 dark:border-teal-800/60 hover:bg-[#0F766E] hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
-              <QrCode className="h-3.5 w-3.5" />
+              <QrCode className="h-3.5 w-3.5 shrink-0" />
               <span>Soát vé</span>
             </Link>
             <ThemeToggle />

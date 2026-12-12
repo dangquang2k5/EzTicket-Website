@@ -2,10 +2,11 @@
 
 import { useId } from "react";
 import type { Showing } from "@/types/events";
+import { normalizeVietnamIso } from "@/lib/utils";
 import { CalendarClock } from "lucide-react";
 
 export function showingTime(showing: Pick<Showing, "startTime" | "endTime">): string {
-  const start = new Date(showing.startTime).toLocaleString("vi-VN", {
+  const start = new Date(normalizeVietnamIso(showing.startTime)).toLocaleString("vi-VN", {
     timeZone: "Asia/Ho_Chi_Minh",
     hour: "2-digit",
     minute: "2-digit",
@@ -14,7 +15,7 @@ export function showingTime(showing: Pick<Showing, "startTime" | "endTime">): st
     year: "numeric",
   });
   const end = showing.endTime
-    ? new Date(showing.endTime).toLocaleString("vi-VN", {
+    ? new Date(normalizeVietnamIso(showing.endTime)).toLocaleString("vi-VN", {
         timeZone: "Asia/Ho_Chi_Minh",
         hour: "2-digit",
         minute: "2-digit",
@@ -72,7 +73,7 @@ export function ShowingSelector({
           value={selectedId ?? ""}
           disabled={disabled}
           onChange={(e) => onChange(Number(e.target.value))}
-          className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E] disabled:opacity-60 disabled:cursor-not-allowed transition-all"
+          className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-base sm:text-sm font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E] disabled:opacity-60 disabled:cursor-not-allowed transition-all"
         >
           {showings.map((s) => (
             <option key={s.id} value={s.id}>

@@ -6,8 +6,10 @@ import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { UserProfileSidebar } from "@/components/user-profile-sidebar";
 import { Button } from "@/components/ui/button";
+import { PaginationBar } from "@/components/ui/pagination-bar";
 import { useAuth } from "@/context/auth-context";
 import { api } from "@/lib/api";
+import { formatPaymentMethodLabel } from "@/lib/payment-labels";
 import {
   ShoppingBag,
   Ticket,
@@ -65,7 +67,8 @@ export default function MyOrdersPage() {
     key: string;
     orders: OrderRecord[];
     totalPages: number;
-  }>({ key: "", orders: [], totalPages: 1 });
+    totalElements: number;
+  }>({ key: "", orders: [], totalPages: 1, totalElements: 0 });
   const [expandedOrders, setExpandedOrders] = useState<Record<string, boolean>>({});
   const [cancellingId, setCancellingId] = useState<number | null>(null);
 
@@ -83,6 +86,7 @@ export default function MyOrdersPage() {
   const loading = auth.isAuthenticated && result.key !== queryKey;
   const orders = auth.isAuthenticated ? result.orders : [];
   const totalPages = result.totalPages;
+  const totalElements = result.totalElements;
 
   useEffect(() => {
     if (!auth.isAuthenticated) return;
@@ -92,15 +96,17 @@ export default function MyOrdersPage() {
       .get<OrderPage>(`/orders/my?page=${page}&size=10&sort=createdAt,desc${statusQuery}`)
       .then((res) => {
         if (!active) return;
+        const content = res?.content ?? [];
         setResult({
           key: queryKey,
-          orders: res?.content ?? [],
+          orders: content,
           totalPages: Math.max(1, res?.totalPages ?? 1),
+          totalElements: res?.totalElements ?? content.length,
         });
       })
       .catch(() => {
         if (!active) return;
-        setResult({ key: queryKey, orders: [], totalPages: 1 });
+        setResult({ key: queryKey, orders: [], totalPages: 1, totalElements: 0 });
       });
     return () => {
       active = false;
@@ -236,7 +242,7 @@ export default function MyOrdersPage() {
               </div>
 
               {/* Filter Pills */}
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
                 {filterTabs.map((tab) => (
                   <button
                     key={tab.value}
@@ -245,7 +251,7 @@ export default function MyOrdersPage() {
                       setFilter(tab.value);
                       setPage(0);
                     }}
-                    className={`h-8 px-3.5 text-xs font-semibold rounded-full transition-colors cursor-pointer ${
+                    className={`h-9 sm:h-8 shrink-0 px-3.5 text-xs font-semibold rounded-full transition-colors cursor-pointer ${
                       filter === tab.value
                         ? "bg-[#0F766E] text-white shadow-xs"
                         : "bg-white dark:bg-[#132220] text-slate-700 dark:text-slate-200 border border-border hover:border-[#0F766E]/50"
@@ -338,7 +344,10 @@ export default function MyOrdersPage() {
                             <CreditCard className="h-3.5 w-3.5 text-slate-400" />
                             Phương thức:{" "}
                             <strong className="text-slate-700 dark:text-slate-300">
-                              {order.paymentMethod || (isHolding ? "Chưa thanh toán" : "Trực tuyến")}
+                              {formatPaymentMethodLabel(
+                                order.paymentMethod,
+                                isHolding ? "Chưa thanh toán" : "Trực tuyến"
+                              )}
                             </strong>
                           </span>
                         </div>
@@ -477,30 +486,25 @@ export default function MyOrdersPage() {
               )}
 
               {/* Pagination */}
-              {totalPages > 1 && (
-                <div className="flex items-center justify-end gap-2 pt-3 border-t border-border text-xs">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="rounded-xl text-xs"
-                    disabled={page === 0 || loading}
-                    onClick={() => setPage((p) => Math.max(0, p - 1))}
-                  >
-                    Trang trước
-                  </Button>
-                  <span className="px-2 font-semibold">
-                    Trang {page + 1} / {totalPages}
-                  </span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="rounded-xl text-xs"
-                    disabled={page + 1 >= totalPages || loading}
-                    onClick={() => setPage((p) => p + 1)}
-                  >
-                    Trang sau
-                  </Button>
-                </div>
+              {(totalPages > 1 || filteredOrders.length > 0) && (
+                <PaginationBar
+                  currentPage={page + 1}
+                  totalPages={totalPages}
+                  totalItems={totalElements}
+                  pageSize={10}
+                  displayedCount={filteredOrders.length}
+                  itemLabel="đơn hàng"
+                  ariaLabel="Phân trang đơn hàng"
+                  disabled={loading}
+                  showRangeSummary={filter === "ALL"}
+                  onPageChange={(nextOneBased) => {
+                    setPage(nextOneBased - 1);
+                    if (typeof window !== "undefined") {
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }
+                  }}
+                  className="pt-3 mt-0"
+                />
               )}
             </div>
           </div>

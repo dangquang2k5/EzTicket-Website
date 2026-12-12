@@ -16,11 +16,16 @@ class HmacQrSecurityTest {
     private final HmacQrPayloadCodec codec = new HmacQrPayloadCodec(SECRET,
             Clock.fixed(Instant.ofEpochSecond(1700000000), ZoneOffset.UTC));
 
-    @Test void signingMatchesAnIndependentKnownVector() {
+    @Test
+    void sign_knownReferenceVector_returnsExpectedSignedContent() throws Exception {
         var signed = codec.sign(CODE, 101L);
         assertThat(signed.payload()).isEqualTo(PAYLOAD);
         assertThat(signed.signature()).isEqualTo(SIGNATURE);
         assertThat(signed.qrContent()).isEqualTo(PAYLOAD + "." + SIGNATURE);
+    }
+
+    @Test
+    void verify_knownReferenceVector_returnsDecodedClaims() throws Exception {
         var decoded = codec.verify(PAYLOAD + "." + SIGNATURE);
         assertThat(decoded.signatureValid()).isTrue();
         assertThat(decoded.ticketCode()).isEqualTo(CODE);
@@ -37,28 +42,37 @@ class HmacQrSecurityTest {
                 valid.replace(CODE, "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"));
     }
     @ParameterizedTest @MethodSource("malformed")
-    void rejectsMalformedOrNonCanonicalQrContent(String content) {
+    void verify_nonCanonicalContent_returnsInvalidSignature(String content) {
         assertThat(codec.verify(content).signatureValid()).isFalse();
     }
 
-    @Test void modifyingTheEventIdOrSignatureInvalidatesTheQr() {
+    @Test
+    void verify_tamperedEventId_returnsInvalidSignature() throws Exception {
         assertThat(codec.verify(PAYLOAD.replace(".101.", ".102.") + "." + SIGNATURE).signatureValid()).isFalse();
+    }
+
+    @Test
+    void verify_tamperedSignature_returnsInvalidSignature() throws Exception {
         assertThat(codec.verify(PAYLOAD + ".0" + SIGNATURE.substring(1)).signatureValid()).isFalse();
+    }
+
+    @Test
+    void verify_wrongSecret_returnsInvalidSignature() throws Exception {
         assertThat(new HmacQrPayloadCodec("another-secret").verify(PAYLOAD + "." + SIGNATURE).signatureValid()).isFalse();
     }
 
     @ParameterizedTest @NullAndEmptySource
     @ValueSource(strings = {"not-a-uuid", "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx", "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA"})
-    void cannotSignInvalidTicketCodes(String code) {
+    void sign_invalidTicketCode_throwsIllegalArgumentException(String code) {
         assertThatThrownBy(() -> codec.sign(code, 101L)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @ParameterizedTest @NullSource @ValueSource(longs = {0, -1, Long.MIN_VALUE})
-    void cannotSignNonPositiveEventIds(Long eventId) {
+    void sign_nonPositiveEventId_throwsIllegalArgumentException(Long eventId) {
         assertThatThrownBy(() -> codec.sign(CODE, eventId)).isInstanceOf(IllegalArgumentException.class);
     }
 
-    @Test void supportsTheLargestPositiveBigintEventId() {
+    @Test void verify_maximumEventId_preservesValidEventId() {
         var signed = codec.sign(CODE, Long.MAX_VALUE);
         assertThat(codec.verify(signed.qrContent()).eventId()).isEqualTo(Long.MAX_VALUE);
         assertThat(codec.verify(signed.qrContent()).signatureValid()).isTrue();

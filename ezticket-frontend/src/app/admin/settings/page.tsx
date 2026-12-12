@@ -73,18 +73,18 @@ export default function AdminSettingsPage() {
   const holdSeconds = settings?.holdTtlSeconds ?? 600;
   const holdMinutes = settings?.countdownMinutes ?? Math.max(1, Math.round(holdSeconds / 60));
   const gateways = settings?.activePaymentGateways ?? [
-    "VietQR Napas 247",
-    "Ví điện tử MoMo",
-    "Thẻ Quốc tế (Visa / MasterCard)",
+    "PayOS VietQR (Ngân hàng 24/7)",
+    "Cổng thanh toán VNPay",
+    "VietQR Ngân hàng",
   ];
 
   return (
     <div className="space-y-6 max-w-4xl">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-xl font-bold text-foreground">Thông số Hệ thống</h2>
-            <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-[11px]">
+            <Badge variant="success" className="text-[11px]">
               {settings?.systemStatus === "OPERATIONAL" || !loading ? "Đang vận hành" : "Đang kiểm tra…"}
             </Badge>
           </div>
@@ -145,11 +145,8 @@ export default function AdminSettingsPage() {
                 Lưu trữ ảnh Cloudinary
               </span>
               <Badge
-                className={
-                  settings?.cloudinaryConfigured
-                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-[10px]"
-                    : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[10px]"
-                }
+                variant={settings?.cloudinaryConfigured ? "success" : "warning"}
+                className="text-[10px]"
               >
                 {settings?.cloudinaryConfigured ? "ĐÃ KẾT NỐI" : "MẶC ĐỊNH"}
               </Badge>

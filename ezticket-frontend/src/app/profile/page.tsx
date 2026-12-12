@@ -206,7 +206,7 @@ export default function ProfilePage() {
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         placeholder="Nhập họ và tên"
-                        className="w-full h-10 px-3 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                        className="w-full h-10 px-3 text-base sm:text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
                       />
                     </div>
 
@@ -218,7 +218,7 @@ export default function ProfilePage() {
                         type="email"
                         disabled
                         value={email}
-                        className="w-full h-10 px-3 text-xs rounded-xl border border-border bg-muted text-muted-foreground cursor-not-allowed"
+                        className="w-full h-10 px-3 text-base sm:text-xs rounded-xl border border-border bg-muted text-muted-foreground cursor-not-allowed"
                       />
                     </div>
 
@@ -231,7 +231,7 @@ export default function ProfilePage() {
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         placeholder="VD: 0901 234 567"
-                        className="w-full h-10 px-3 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                        className="w-full h-10 px-3 text-base sm:text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
                       />
                     </div>
 
@@ -244,7 +244,7 @@ export default function ProfilePage() {
                         value={address}
                         onChange={(e) => setAddress(e.target.value)}
                         placeholder="Số nhà, đường, quận/huyện, tỉnh/thành"
-                        className="w-full h-10 px-3 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                        className="w-full h-10 px-3 text-base sm:text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
                       />
                     </div>
                   </div>
@@ -297,12 +297,12 @@ export default function ProfilePage() {
                         value={currentPassword}
                         onChange={(e) => setCurrentPassword(e.target.value)}
                         placeholder="••••••••"
-                        className="w-full h-10 pl-3 pr-14 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                        className="w-full h-10 pl-3 pr-14 text-base sm:text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
                       />
                       <button
                         type="button"
                         onClick={() => setShowCurrent(!showCurrent)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#0F766E] dark:text-teal-400 hover:underline cursor-pointer"
+                        className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] px-2.5 flex items-center justify-center rounded-lg text-xs font-semibold text-[#0F766E] dark:text-teal-400 hover:underline cursor-pointer"
                       >
                         {showCurrent ? "Ẩn" : "Hiện"}
                       </button>
@@ -321,12 +321,12 @@ export default function ProfilePage() {
                           value={newPassword}
                           onChange={(e) => setNewPassword(e.target.value)}
                           placeholder="••••••••"
-                          className="w-full h-10 pl-3 pr-14 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                          className="w-full h-10 pl-3 pr-14 text-base sm:text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
                         />
                         <button
                           type="button"
                           onClick={() => setShowNew(!showNew)}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#0F766E] dark:text-teal-400 hover:underline cursor-pointer"
+                          className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] px-2.5 flex items-center justify-center rounded-lg text-xs font-semibold text-[#0F766E] dark:text-teal-400 hover:underline cursor-pointer"
                         >
                           {showNew ? "Ẩn" : "Hiện"}
                         </button>
@@ -344,12 +344,12 @@ export default function ProfilePage() {
                           value={confirmPassword}
                           onChange={(e) => setConfirmPassword(e.target.value)}
                           placeholder="••••••••"
-                          className="w-full h-10 pl-3 pr-14 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                          className="w-full h-10 pl-3 pr-14 text-base sm:text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
                         />
                         <button
                           type="button"
                           onClick={() => setShowConfirm(!showConfirm)}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#0F766E] dark:text-teal-400 hover:underline cursor-pointer"
+                          className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] px-2.5 flex items-center justify-center rounded-lg text-xs font-semibold text-[#0F766E] dark:text-teal-400 hover:underline cursor-pointer"
                         >
                           {showConfirm ? "Ẩn" : "Hiện"}
                         </button>

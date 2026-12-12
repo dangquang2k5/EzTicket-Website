@@ -22,21 +22,10 @@ interface PublicEvent {
 }
 
 /**
- * Ảnh dự phòng CHỈ dùng khi banner_url trong PostgreSQL bị trống
+ * Ảnh dự phòng cục bộ CHỈ dùng khi banner_url trong DB bị trống
  * hoặc trỏ tới tên miền mẫu cũ không tồn tại (cdn.ezticket.vn).
  */
-const FALLBACK_SEED_BANNERS: Record<string, string> = {
-  "le-hoi-am-nhac-mua-he":
-    "https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?auto=format&fit=crop&w=1200&q=80",
-  "giai-bong-da-sinh-vien-toan-quoc":
-    "https://images.unsplash.com/photo-1518604666860-9ed391f76460?auto=format&fit=crop&w=1200&q=80",
-  "hoi-thao-cong-nghe-doi-moi-sang-tao":
-    "https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=1200&q=80",
-  "dem-nhac-acoustic-ben-ho":
-    "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=1200&q=80",
-  "workshop-khoi-nghiep-marketing-so":
-    "https://images.unsplash.com/photo-1552664730-d307ca884978?auto=format&fit=crop&w=1200&q=80",
-};
+const LOCAL_EVENT_PLACEHOLDER = "/event-placeholder.svg";
 
 const CATEGORY_NAME_MAP: Record<string, string> = {
   "am-nhac": "Âm nhạc & Concert",
@@ -56,20 +45,11 @@ const CITY_NAME_MAP: Record<string, string> = {
   "Can Tho": "Cần Thơ",
 };
 
-function resolveBannerUrl(url: string | null, slug: string, categorySlug: string): string {
+function resolveBannerUrl(url: string | null): string {
   if (url && url.trim() && !url.includes("cdn.ezticket.vn")) {
     return url.trim();
   }
-  if (FALLBACK_SEED_BANNERS[slug]) {
-    return FALLBACK_SEED_BANNERS[slug];
-  }
-  if (categorySlug.includes("the-thao") || categorySlug.includes("sport")) {
-    return "https://images.unsplash.com/photo-1461896836934-ffe607ba8211?auto=format&fit=crop&w=1200&q=80";
-  }
-  if (categorySlug.includes("workshop") || categorySlug.includes("cong-nghe")) {
-    return "https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&w=1200&q=80";
-  }
-  return "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=1200&q=80";
+  return LOCAL_EVENT_PLACEHOLDER;
 }
 
 export async function publicGet<T>(path: string, signal?: AbortSignal): Promise<T> {
@@ -103,7 +83,7 @@ function eventView(event: PublicEvent): EventView {
     category: { ...event.category, name: categoryName },
     description: shortDesc,
     longDescription: event.description ?? shortDesc,
-    bannerUrl: resolveBannerUrl(event.bannerUrl, event.slug, event.category.slug),
+    bannerUrl: resolveBannerUrl(event.bannerUrl),
     endTime: event.endTime ?? event.startTime,
     minPrice: prices.length ? Math.min(...prices) : 0,
     maxPrice: prices.length ? Math.max(...prices) : 0,

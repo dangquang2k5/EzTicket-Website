@@ -87,7 +87,7 @@ class DataSeederTest {
     }
 
     @Test
-    void run_seedsAdminCategoriesEvents_whenDbEmpty() {
+    void run_emptyDatabase_seedsInitialCatalog() {
         stubEmptyDbForFirstRun();
 
         seeder.run();
@@ -130,7 +130,7 @@ class DataSeederTest {
     }
 
     @Test
-    void run_isIdempotent_secondRunInsertsNothing() {
+    void run_secondExecution_doesNotInsertDuplicates() {
         stubEmptyDbForFirstRun();
         seeder.run();
 
@@ -153,7 +153,7 @@ class DataSeederTest {
     }
 
     @Test
-    void run_reusesExistingAdmin_withoutReEncodingPassword() {
+    void run_existingAdmin_reusesAccountWithoutReencodingPassword() {
         User existing = User.builder().id(7L).email("admin@ezticket.local")
                 .role(UserRole.ADMIN).status(UserStatus.ACTIVE).build();
         when(userRepository.findByEmail("admin@ezticket.local")).thenReturn(Optional.of(existing));
@@ -167,7 +167,7 @@ class DataSeederTest {
     }
 
     @Test
-    void run_continuesOtherSeeds_whenOneCategoryFails() {
+    void run_oneCategoryFails_continuesRemainingSeeds() {
         when(userRepository.findByEmail("admin@ezticket.local")).thenReturn(Optional.empty());
         when(passwordEncoder.encode(anyString())).thenReturn("HASHED");
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -203,7 +203,7 @@ class DataSeederTest {
     }
 
     @Test
-    void run_skipped_whenDisabled() {
+    void run_seedingDisabled_skipsDatabaseWrites() {
         DataSeeder disabled = new DataSeeder(userRepository, categoryRepository, eventRepository,
                 ticketTypeRepository, passwordEncoder, java.time.Clock.system(java.time.ZoneId.of("Asia/Ho_Chi_Minh")),
                 false, "admin@ezticket.local", "Admin12345", "EzTicket Admin");
@@ -216,7 +216,7 @@ class DataSeederTest {
     }
 
     @Test
-    void run_logsErrorAndSeedsNothing_whenAdminConfigMissing() {
+    void run_missingAdminConfiguration_skipsSeeding() {
         DataSeeder noConfig = new DataSeeder(userRepository, categoryRepository, eventRepository,
                 ticketTypeRepository, passwordEncoder, java.time.Clock.system(java.time.ZoneId.of("Asia/Ho_Chi_Minh")),
                 true, "", "", "EzTicket Admin");

@@ -21,7 +21,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Doc/huy don hang (API Spec 8.3, 8.5).
@@ -56,7 +59,15 @@ public class OrderService {
         Page<Order> page = (status != null)
                 ? orderRepository.findByUserEmailAndStatus(email, status, pageable)
                 : orderRepository.findByUserEmail(email, pageable);
-        return page.map(this::toResponse);
+        if (page.isEmpty()) {
+            return page.map(this::toResponse);
+        }
+        List<Long> orderIds = page.getContent().stream()
+                .map(Order::getId)
+                .toList();
+        Map<Long, Order> detailedById = orderRepository.findWithDetailsByIdIn(orderIds).stream()
+                .collect(Collectors.toMap(Order::getId, Function.identity(), (a, b) -> a));
+        return page.map(order -> toResponse(detailedById.getOrDefault(order.getId(), order)));
     }
 
     @Transactional

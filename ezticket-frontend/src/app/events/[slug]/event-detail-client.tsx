@@ -1,16 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
+import { EventImage } from "@/components/ui/event-image";
 import { usePublicEvent } from "@/hooks/use-public-events";
 import { useEventInventory } from "@/hooks/use-event-inventory";
 import { InventoryStatus } from "@/components/events/inventory-status";
 import { OrganizerCard } from "@/components/events/organizer-card";
 import { ShowingSelector, showingTime } from "@/components/events/showing-selector";
-import { SeatMap } from "@/components/events/seat-map";
 import { useAuth } from "@/context/auth-context";
 import {
   applyInventory,
@@ -20,7 +20,6 @@ import {
   forShowing,
   ticketColor,
   type EventView,
-  type TicketTier,
 } from "@/types/events";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { isEventPast, normalizeVietnamIso } from "@/lib/utils";
@@ -34,7 +33,6 @@ import {
   ShieldCheck,
   Clock,
   QrCode,
-  Map as MapIcon,
   CheckCircle2,
   Trash2,
 } from "lucide-react";
@@ -43,9 +41,14 @@ export default function EventDetailClient({ slug }: { slug: string }) {
   const catalog = usePublicEvent(slug);
   const { snapshot, live } = useEventInventory(catalog.event?.id);
   const event = catalog.event ? applyInventory(catalog.event, snapshot) : null;
+  const [hasFloatingBar, setHasFloatingBar] = useState(false);
 
   return (
-    <div className="min-h-screen bg-[#F7F5F0] dark:bg-[#0B1615] text-foreground flex flex-col font-sans transition-colors">
+    <div
+      className={`min-h-screen bg-[#F7F5F0] dark:bg-[#0B1615] text-foreground flex flex-col font-sans transition-colors ${
+        hasFloatingBar ? "pb-24 lg:pb-0" : ""
+      }`}
+    >
       <Navbar />
       {catalog.loading ? (
         <main className="flex-1 container mx-auto max-w-6xl px-4 py-12 space-y-6" role="status">
@@ -63,18 +66,30 @@ export default function EventDetailClient({ slug }: { slug: string }) {
           </Link>
         </main>
       ) : (
-        <EventContent key={event.id} catalog={event} live={live} />
+        <EventContent
+          key={event.id}
+          catalog={event}
+          live={live}
+          onFloatingBarChange={setHasFloatingBar}
+        />
       )}
       <Footer />
     </div>
   );
 }
 
-function EventContent({ catalog, live }: { catalog: EventView; live: boolean }) {
+function EventContent({
+  catalog,
+  live,
+  onFloatingBarChange,
+}: {
+  catalog: EventView;
+  live: boolean;
+  onFloatingBarChange: (visible: boolean) => void;
+}) {
   const router = useRouter();
   const { isAuthenticated } = useAuth();
   const [showingId, setShowingId] = useState(() => defaultShowing(catalog)?.id);
-  const [showSeatMap, setShowSeatMap] = useState(false);
   const event = forShowing(catalog, showingId);
   const showing = event.showings.find((s) => s.id === showingId);
 
@@ -110,22 +125,27 @@ function EventContent({ catalog, live }: { catalog: EventView; live: boolean }) 
     });
   };
 
-  const handleSelectTierFromMap = (tier: TicketTier) => {
-    if (!canSelectTickets(event, tier)) return;
-    const maxAllowed = Math.min(tier.maxPerOrder, availableTickets(tier));
-    handleQuantityChange(tier.id, 1, maxAllowed);
-  };
-
   const selectedTiers = event.ticketTypes
-    .filter((t) => (quantities[t.id] || 0) > 0)
-    .map((t) => ({
-      ...t,
-      count: quantities[t.id],
-      subtotal: (quantities[t.id] || 0) * t.price,
-    }));
+    .map((t) => {
+      const maxAllowed = canSelectTickets(event, t)
+        ? Math.min(t.maxPerOrder, availableTickets(t))
+        : 0;
+      const count = Math.max(0, Math.min(quantities[t.id] || 0, maxAllowed));
+      return {
+        ...t,
+        count,
+        subtotal: count * t.price,
+      };
+    })
+    .filter((t) => t.count > 0);
 
   const totalTickets = selectedTiers.reduce((acc, t) => acc + t.count, 0);
   const totalPrice = selectedTiers.reduce((acc, t) => acc + t.subtotal, 0);
+
+  useEffect(() => {
+    onFloatingBarChange(totalTickets > 0);
+    return () => onFloatingBarChange(false);
+  }, [totalTickets, onFloatingBarChange]);
 
   const handleProceedBooking = () => {
     const params = new URLSearchParams();
@@ -164,14 +184,15 @@ function EventContent({ catalog, live }: { catalog: EventView; live: boolean }) 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-10 items-center">
             {/* Event Poster */}
             <div className="lg:col-span-5">
-              <div className="relative aspect-[16/10] w-full rounded-2xl overflow-hidden border border-white/20 bg-[#072623] shadow-2xl">
-                <img
-                  src={event.bannerUrl || "/event-placeholder.svg"}
+              <div
+                className="relative aspect-[16/10] w-full rounded-2xl overflow-hidden border border-white/20 bg-gradient-to-br from-[#072623] via-[#0B3B36] to-[#0F766E] shadow-2xl"
+                style={{ backgroundImage: "url('/event-placeholder.svg')", backgroundSize: "cover", backgroundPosition: "center" }}
+              >
+                <EventImage
+                  src={event.bannerUrl}
                   alt={event.title}
-                  onError={(e) => {
-                    e.currentTarget.src = "/event-placeholder.svg";
-                  }}
-                  className="w-full h-full object-cover"
+                  priority
+                  className="object-cover"
                 />
               </div>
             </div>
@@ -278,7 +299,7 @@ function EventContent({ catalog, live }: { catalog: EventView; live: boolean }) 
               />
             )}
 
-            {/* Chọn hạng vé & Sơ đồ sân khấu */}
+            {/* Chọn hạng vé */}
             <section
               id="ticket-selection"
               className="scroll-mt-20 bg-white dark:bg-[#132220] rounded-2xl border border-border p-5 sm:p-6 space-y-5 shadow-xs"
@@ -293,35 +314,14 @@ function EventContent({ catalog, live }: { catalog: EventView; live: boolean }) 
                     <InventoryStatus live={live} />
                   </div>
                 </div>
-
-                {event.ticketTypes.length > 0 && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setShowSeatMap((prev) => !prev)}
-                    className="h-8 text-xs gap-1.5 rounded-xl"
-                  >
-                    <MapIcon className="h-3.5 w-3.5 text-[#0F766E] dark:text-teal-400" />
-                    <span>{showSeatMap ? "Ẩn sơ đồ khu vực" : "Xem sơ đồ sân khấu"}</span>
-                  </Button>
-                )}
               </div>
-
-              {showSeatMap && (
-                <SeatMap
-                  ticketTypes={event.ticketTypes}
-                  selectedQuantities={quantities}
-                  onSelectTier={handleSelectTierFromMap}
-                />
-              )}
 
               <div className="space-y-4">
                 {event.ticketTypes.map((tier) => {
                   const available = availableTickets(tier);
                   const selectable = canSelectTickets(event, tier);
-                  const quantity = quantities[tier.id] || 0;
-                  const maxAllowed = Math.min(tier.maxPerOrder, available);
+                  const maxAllowed = selectable ? Math.min(tier.maxPerOrder, available) : 0;
+                  const quantity = Math.max(0, Math.min(quantities[tier.id] || 0, maxAllowed));
                   const soldCount = tier.soldQuantity ?? 0;
                   const totalCount = tier.totalQuantity || available + soldCount;
                   const percentSold =
@@ -438,9 +438,9 @@ function EventContent({ catalog, live }: { catalog: EventView; live: boolean }) 
                             aria-label={"Giảm vé " + tier.name}
                             disabled={quantity === 0}
                             onClick={() => handleQuantityChange(tier.id, -1, maxAllowed)}
-                            className="h-8 w-8 rounded-xl border border-border bg-white dark:bg-slate-800 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:border-[#0F766E] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                            className="h-10 w-10 sm:h-8 sm:w-8 rounded-xl border border-border bg-white dark:bg-slate-800 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:border-[#0F766E] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
                           >
-                            <Minus className="h-3.5 w-3.5" />
+                            <Minus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                           </button>
                           <span className="w-7 text-center text-sm font-extrabold font-mono">
                             {quantity}
@@ -450,9 +450,9 @@ function EventContent({ catalog, live }: { catalog: EventView; live: boolean }) 
                             aria-label={"Tăng vé " + tier.name}
                             disabled={!selectable || quantity >= maxAllowed}
                             onClick={() => handleQuantityChange(tier.id, 1, maxAllowed)}
-                            className="h-8 w-8 rounded-xl border border-border bg-white dark:bg-slate-800 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:border-[#0F766E] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                            className="h-10 w-10 sm:h-8 sm:w-8 rounded-xl border border-border bg-white dark:bg-slate-800 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:border-[#0F766E] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
                           >
-                            <Plus className="h-3.5 w-3.5" />
+                            <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                           </button>
                         </div>
                       </div>
@@ -614,7 +614,7 @@ function EventContent({ catalog, live }: { catalog: EventView; live: boolean }) 
 
       {/* Mobile Floating Checkout Bar */}
       {totalTickets > 0 && (
-        <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#132220]/95 backdrop-blur-md border-t border-border px-4 py-3 shadow-2xl flex items-center justify-between gap-3">
+        <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#132220]/95 backdrop-blur-md border-t border-border px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-2xl flex items-center justify-between gap-3">
           <div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
               Đã chọn <strong>{totalTickets} vé</strong>
@@ -625,7 +625,7 @@ function EventContent({ catalog, live }: { catalog: EventView; live: boolean }) 
           </div>
           <Button
             onClick={handleProceedBooking}
-            className="h-10 px-5 bg-[#0F766E] hover:bg-[#115E59] text-white font-bold text-xs rounded-xl"
+            className="h-11 px-5 bg-[#0F766E] hover:bg-[#115E59] text-white font-bold text-xs rounded-xl"
           >
             {!isAuthenticated ? "Đăng nhập đặt vé" : "Tiến hành đặt vé"}
           </Button>

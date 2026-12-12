@@ -45,6 +45,12 @@ public class InventoryQueryService {
                 revision, offset(now), reason, flatten(showings), showings);
     }
 
+    public InventorySnapshot closedSnapshot(Long id, String streamId, long revision, String reason) {
+        OffsetDateTime now = offset(LocalDateTime.now(bookingClock));
+        return new InventorySnapshot(id, EventStatus.CLOSED, false, streamId,
+                revision, now, reason, List.of(), List.of());
+    }
+
     public List<PublicEventResponse> listEvents(int page, int size) {
         if (page < 0 || size < 1 || size > 100) {
             throw BookingException.invalid("INVALID_PAGE", "Trang phải không âm, số sự kiện mỗi trang từ 1 đến 100.");

@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import {
@@ -26,8 +27,10 @@ import {
   Calendar,
 } from "lucide-react";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
+import { cn, normalizeVietnamIso } from "@/lib/utils";
 import { apiClient, unwrapEnvelope } from "@/lib/api";
+import { AdminPagination } from "@/components/admin/admin-pagination";
+import { useClientPagination } from "@/hooks/use-client-pagination";
 
 interface ShowingOption {
   id: number;
@@ -49,13 +52,15 @@ interface FlattenedTier {
   maxPerOrder: number;
   status: "OPEN" | "SOLD_OUT" | "CLOSED";
   zone: string;
+  description: string;
   color: string;
 }
 
 function formatShowingShort(startTime?: string): string {
   if (!startTime) return "Suất mặc định";
   try {
-    return new Date(startTime).toLocaleString("vi-VN", {
+    return new Date(normalizeVietnamIso(startTime)).toLocaleString("vi-VN", {
+      timeZone: "Asia/Ho_Chi_Minh",
       hour: "2-digit",
       minute: "2-digit",
       day: "2-digit",
@@ -93,6 +98,7 @@ export default function AdminTicketsPage() {
               soldQuantity: number;
               maxPerOrder: number;
               zone?: string;
+              description?: string;
               status: string;
             }>;
           }>
@@ -128,6 +134,7 @@ export default function AdminTicketsPage() {
                 ? t.status
                 : "OPEN") as FlattenedTier["status"],
               zone: t.zone || "Khu vực chính",
+              description: t.description || "",
               color: idx % 4 === 0 ? "amber" : idx % 4 === 1 ? "blue" : idx % 4 === 2 ? "emerald" : "purple",
             };
           });
@@ -154,6 +161,7 @@ export default function AdminTicketsPage() {
     totalQuantity: 200,
     maxPerOrder: 4,
     zone: "Khu vực khán đài",
+    description: "",
     status: "OPEN" as "OPEN" | "SOLD_OUT" | "CLOSED",
     color: "blue",
   });
@@ -171,6 +179,17 @@ export default function AdminTicketsPage() {
       selectedEventId === "ALL" || tier.eventId.toString() === selectedEventId;
     return matchSearch && matchEvent;
   });
+
+  const {
+    currentPage,
+    pageSize,
+    totalItems,
+    totalPages,
+    paginatedItems: paginatedTiers,
+    setPage,
+    setPageSize,
+    resetPage,
+  } = useClientPagination(filteredTiers);
 
   // Calculate Metrics
   const totalTicketsIssued = tiers.reduce((sum, t) => sum + t.totalQuantity, 0);
@@ -192,6 +211,7 @@ export default function AdminTicketsPage() {
       totalQuantity: 200,
       maxPerOrder: 4,
       zone: "Khán đài A",
+      description: "",
       status: "OPEN",
       color: "blue",
     });
@@ -209,6 +229,7 @@ export default function AdminTicketsPage() {
       totalQuantity: tier.totalQuantity,
       maxPerOrder: tier.maxPerOrder,
       zone: tier.zone,
+      description: tier.description,
       status: tier.status,
       color: tier.color,
     });
@@ -231,6 +252,10 @@ export default function AdminTicketsPage() {
       toast.error("Tổng số lượng phát hành phải > 0");
       return;
     }
+    if (!Number.isFinite(formData.maxPerOrder) || formData.maxPerOrder < 1) {
+      toast.error("Giới hạn vé mỗi đơn phải >= 1");
+      return;
+    }
 
     const requestBody = {
       showingId: formData.showingId > 0 ? Number(formData.showingId) : undefined,
@@ -239,6 +264,7 @@ export default function AdminTicketsPage() {
       totalQuantity: Number(formData.totalQuantity),
       maxPerOrder: Number(formData.maxPerOrder),
       zone: formData.zone,
+      description: formData.description.trim(),
       status: formData.status,
     };
 
@@ -267,6 +293,7 @@ export default function AdminTicketsPage() {
           soldQuantity: number;
           maxPerOrder: number;
           zone?: string;
+          description?: string;
           status: string;
         }>(res.data);
 
@@ -285,6 +312,7 @@ export default function AdminTicketsPage() {
                   soldQuantity: saved?.soldQuantity ?? t.soldQuantity,
                   maxPerOrder: saved?.maxPerOrder ?? requestBody.maxPerOrder,
                   zone: saved?.zone ?? requestBody.zone,
+                  description: saved?.description ?? requestBody.description,
                   status: (saved?.status && ["OPEN", "SOLD_OUT", "CLOSED"].includes(saved.status)
                     ? saved.status
                     : requestBody.status) as FlattenedTier["status"],
@@ -317,6 +345,7 @@ export default function AdminTicketsPage() {
           soldQuantity: number;
           maxPerOrder: number;
           zone?: string;
+          description?: string;
           status: string;
         }>(res.data);
 
@@ -337,9 +366,11 @@ export default function AdminTicketsPage() {
             ? saved.status
             : requestBody.status) as FlattenedTier["status"],
           zone: saved?.zone ?? requestBody.zone,
+          description: saved?.description ?? requestBody.description,
           color: formData.color,
         };
         setTiers((prev) => [newTier, ...prev]);
+        resetPage();
         toast.success(`Đã thêm mới hạng vé "${newTier.name}" thành công!`);
       }
 
@@ -437,16 +468,23 @@ export default function AdminTicketsPage() {
           <Input
             placeholder="Tìm theo tên hạng vé, tên sự kiện, khu vực khán đài..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              resetPage();
+            }}
             className="pl-9 h-9 text-xs"
           />
         </div>
 
-        <select
+        <NativeSelect
           aria-label="Lọc theo sự kiện"
           value={selectedEventId}
-          onChange={(e) => setSelectedEventId(e.target.value)}
-          className="h-9 w-full sm:w-64 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground"
+          onChange={(e) => {
+            setSelectedEventId(e.target.value);
+            resetPage();
+          }}
+          wrapperClassName="w-full sm:w-64"
+          className="rounded-lg"
         >
           <option value="ALL">Tất cả sự kiện ({eventOptions.length})</option>
           {eventOptions.map((evt) => (
@@ -454,12 +492,100 @@ export default function AdminTicketsPage() {
               {evt.title}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </div>
 
-      {/* Tiers Table */}
+      {/* Tiers List (Mobile cards) + Table (Desktop) */}
       <div className="rounded-xl border border-border bg-card overflow-hidden shadow-sm">
-        <div className="overflow-x-auto">
+        <div className="md:hidden divide-y divide-border">
+          {paginatedTiers.length === 0 ? (
+            <div className="p-8 text-center text-xs text-muted-foreground">
+              Không tìm thấy hạng vé nào phù hợp.
+            </div>
+          ) : (
+            paginatedTiers.map((tier) => {
+              const percentSold = Math.round(
+                (tier.soldQuantity / (tier.totalQuantity || 1)) * 100
+              );
+              return (
+                <div key={`m-${tier.tierId}`} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={cn(
+                          "h-3 w-3 rounded-full shrink-0",
+                          tier.color === "amber" && "bg-amber-500",
+                          tier.color === "blue" && "bg-blue-500",
+                          tier.color === "emerald" && "bg-emerald-500",
+                          tier.color === "purple" && "bg-purple-500"
+                        )}
+                      />
+                      <div className="min-w-0">
+                        <p className="font-bold text-foreground text-xs truncate">{tier.name}</p>
+                        <p className="text-[11px] text-muted-foreground truncate">Khu: {tier.zone}</p>
+                      </div>
+                    </div>
+                    {tier.status === "OPEN" ? (
+                      <Badge variant="success" className="text-[10px]">
+                        ĐANG MỞ
+                      </Badge>
+                    ) : tier.status === "SOLD_OUT" ? (
+                      <Badge className="bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 text-[10px]">
+                        HẾT VÉ
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="text-[10px]">
+                        TẠM ĐÓNG
+                      </Badge>
+                    )}
+                  </div>
+
+                  <div className="text-[11px] text-muted-foreground space-y-1">
+                    <p className="font-medium text-foreground truncate">{tier.eventTitle}</p>
+                    {tier.showingLabel && (
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-muted text-foreground font-medium text-[10px]">
+                        <Calendar className="h-2.5 w-2.5 text-[#0F766E]" />
+                        {tier.showingLabel}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 pt-1">
+                    <div>
+                      <span className="font-mono font-bold text-foreground text-sm">
+                        {tier.price.toLocaleString("vi-VN")} ₫
+                      </span>
+                      <p className="text-[10px] text-muted-foreground">
+                        Đã bán {tier.soldQuantity}/{tier.totalQuantity} vé ({percentSold}%)
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleOpenEditModal(tier)}
+                        className="h-8 gap-1 text-xs rounded-lg"
+                      >
+                        <Edit3 className="h-3.5 w-3.5 text-primary" /> Sửa
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleDeleteTier(tier.tierId, tier.name)}
+                        className="h-8 px-2 text-destructive hover:text-destructive rounded-lg"
+                        title="Xóa hạng vé"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-muted/50 border-b border-border text-muted-foreground font-semibold">
               <tr>
@@ -473,14 +599,14 @@ export default function AdminTicketsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {filteredTiers.length === 0 ? (
+              {paginatedTiers.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="p-8 text-center text-muted-foreground">
                     Không tìm thấy hạng vé nào phù hợp.
                   </td>
                 </tr>
               ) : (
-                filteredTiers.map((tier) => {
+                paginatedTiers.map((tier) => {
                   const percentSold = Math.round(
                     (tier.soldQuantity / (tier.totalQuantity || 1)) * 100
                   );
@@ -601,6 +727,15 @@ export default function AdminTicketsPage() {
             </tbody>
           </table>
         </div>
+        <AdminPagination
+          currentPage={currentPage}
+          pageSize={pageSize}
+          totalItems={totalItems}
+          totalPages={totalPages}
+          itemLabel="hạng vé"
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
       </div>
 
       {/* CREATE / EDIT MODAL */}
@@ -735,13 +870,12 @@ export default function AdminTicketsPage() {
 
               <div className="space-y-1.5">
                 <Label htmlFor="tier-max-order" className="text-xs font-semibold">
-                  Giới hạn / Đơn hàng
+                  Giới hạn / Đơn hàng <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="tier-max-order"
                   type="number"
                   min="1"
-                  max="20"
                   value={formData.maxPerOrder}
                   onChange={(e) =>
                     setFormData({ ...formData, maxPerOrder: Number(e.target.value) })
@@ -754,7 +888,7 @@ export default function AdminTicketsPage() {
             {/* Status */}
             <div className="space-y-1.5">
               <Label htmlFor="tier-status" className="text-xs font-semibold">
-                Trạng thái bán
+                Trạng thái bán <span className="text-destructive">*</span>
               </Label>
               <select
                 id="tier-status"
@@ -771,6 +905,21 @@ export default function AdminTicketsPage() {
                 <option value="SOLD_OUT">Hết vé (SOLD OUT)</option>
                 <option value="CLOSED">Đóng bán (CLOSED)</option>
               </select>
+            </div>
+
+            {/* Description */}
+            <div className="space-y-1.5">
+              <Label htmlFor="tier-desc" className="text-xs font-semibold">
+                Mô tả chi tiết / Quyền lợi hạng vé
+              </Label>
+              <textarea
+                id="tier-desc"
+                rows={2}
+                placeholder="Mô tả quyền lợi đi kèm, vị trí ghế, quà tặng..."
+                value={formData.description}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                className="w-full rounded-lg border border-border bg-background p-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-primary/20 resize-y"
+              />
             </div>
 
             <DialogFooter className="border-t border-border pt-4">

@@ -1,5 +1,11 @@
 package huce.fit.ezticket_backend.service.qr;
 
+import org.junit.jupiter.params.provider.ValueSource;
+
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+
+import org.junit.jupiter.params.ParameterizedTest;
+
 import org.junit.jupiter.api.Test;
 
 import javax.imageio.ImageIO;
@@ -16,7 +22,7 @@ class QrImageServiceTest {
     private final QrImageService qrImageService = new QrImageService();
 
     @Test
-    void pngCanBeDecodedBackIntoTheExactSignedContent() throws Exception {
+    void generateQrPng_signedContent_decodesToOriginalContent() throws Exception {
         String content = new HmacQrPayloadCodec("test-only-roundtrip-secret")
                 .sign("11111111-1111-4111-8111-111111111111", 101L).qrContent();
         BufferedImage image = ImageIO.read(new ByteArrayInputStream(qrImageService.generateQrPng(content)));
@@ -26,7 +32,7 @@ class QrImageServiceTest {
     }
 
     @Test
-    void qrPngSacNetToiThieu300x300() throws Exception {
+    void generateQrPng_validContent_returnsPngAtLeast300Pixels() throws Exception {
         byte[] png = qrImageService.generateQrPng("ticket-code.101.1729000000.signature");
 
         // Magic bytes PNG: 89 50 4E 47
@@ -45,9 +51,10 @@ class QrImageServiceTest {
         assertTrue(image.getHeight() >= 300, "Cao QR: " + image.getHeight());
     }
 
-    @Test
-    void qrContentRongThiBaoLoi() {
-        assertThrows(IllegalArgumentException.class, () -> qrImageService.generateQrPng("  "));
-        assertThrows(IllegalArgumentException.class, () -> qrImageService.generateQrPng(null));
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"  "})
+    void generateQrPng_blankContent_throwsIllegalArgumentException(String content) {
+        assertThrows(IllegalArgumentException.class, () -> qrImageService.generateQrPng(content));
     }
 }

@@ -7,6 +7,7 @@ import huce.fit.ezticket_backend.dto.event.EventReq;
 import huce.fit.ezticket_backend.dto.inventory.InventorySnapshot;
 import huce.fit.ezticket_backend.dto.inventory.PublicEventResponse;
 import huce.fit.ezticket_backend.service.EventsService;
+import huce.fit.ezticket_backend.security.Permissions;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -56,13 +57,14 @@ public class EventsController {
     }
 
     @GetMapping("/api/admin/events")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<List<EventDto>>> listAdminEvents() {
-        return ResponseEntity.ok(ApiResponse.ok("Lấy danh sách sự kiện thành công", eventsService.listAdminEvents()));
+    @PreAuthorize("hasAuthority('event.read.all')")
+    public ResponseEntity<ApiResponse<List<EventDto>>> listAdminEvents(Authentication authentication) {
+        List<EventDto> events = eventsService.listAdminEvents(Permissions.has(authentication, "showing.read.all"));
+        return ResponseEntity.ok(ApiResponse.ok("Lấy danh sách sự kiện thành công", events));
     }
 
     @PostMapping(value = "/api/admin/events/banner", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('event.banner.upload')")
     public ResponseEntity<ApiResponse<BannerUploadDto>> uploadBanner(
             @RequestParam("file") MultipartFile file,
             @RequestParam(name = "folder", defaultValue = "ticketbox_banners") String folder) {
@@ -74,25 +76,36 @@ public class EventsController {
     }
 
     @PostMapping("/api/admin/events")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("""
+            hasAuthority('event.create')
+            and ((#req.startTime == null and (#req.showings == null or #req.showings.isEmpty()))
+                 or hasAuthority('showing.create'))
+            and (#req.ticketTypes == null or #req.ticketTypes.isEmpty() or hasAuthority('tier.create'))
+            """)
     public ResponseEntity<ApiResponse<EventDto>> create(
             @Valid @RequestBody EventReq req,
             Authentication authentication) {
         String creatorEmail = authentication != null ? authentication.getName() : null;
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok("Tạo sự kiện thành công", eventsService.createEvent(req, creatorEmail)));
+                .body(ApiResponse.ok("Tạo sự kiện thành công", eventsService.createEvent(req, creatorEmail,
+                        Permissions.has(authentication, "showing.read.all"))));
     }
 
     @PutMapping("/api/admin/events/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    // The bulk editor can create a first showing or replace the existing tier list.
+    @PreAuthorize("""
+            hasAuthority('event.update')
+            and (#req.ticketTypes == null
+                 or (hasAuthority('tier.create') and hasAuthority('tier.update') and hasAuthority('tier.delete')))
+            """)
     public ResponseEntity<ApiResponse<EventDto>> update(
             @PathVariable Long id,
-            @Valid @RequestBody EventReq req) {
-        return ResponseEntity.ok(ApiResponse.ok("Cập nhật sự kiện thành công", eventsService.updateEvent(id, req)));
+            @Valid @RequestBody EventReq req, Authentication authentication) {
+        return ResponseEntity.ok(ApiResponse.ok("Cập nhật sự kiện thành công", eventsService.updateEvent(id, req, authentication)));
     }
 
     @DeleteMapping("/api/admin/events/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('event.delete') and hasAuthority('showing.delete') and hasAuthority('tier.delete')")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long id) {
         eventsService.deleteEvent(id);
         return ResponseEntity.ok(ApiResponse.ok("Đã xóa sự kiện thành công", null));

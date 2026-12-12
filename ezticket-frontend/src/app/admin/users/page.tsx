@@ -6,13 +6,19 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   Search,
   Users,
   Lock,
   LockOpen,
   Filter,
-  ChevronLeft,
-  ChevronRight,
   ShieldCheck,
   User,
   CheckCircle2,
@@ -24,6 +30,8 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { apiClient, unwrapEnvelope } from "@/lib/api";
+import { AdminPagination } from "@/components/admin/admin-pagination";
+import { useClientPagination } from "@/hooks/use-client-pagination";
 
 type UserRole = "USER" | "ADMIN";
 type UserStatus = "ACTIVE" | "LOCKED";
@@ -39,14 +47,13 @@ interface AdminUser {
   createdAt: string;
 }
 
-const PAGE_SIZE = 8;
-
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<"ALL" | UserRole>("ALL");
   const [statusFilter, setStatusFilter] = useState<"ALL" | UserStatus>("ALL");
-  const [page, setPage] = useState(1);
+  const [confirmUser, setConfirmUser] = useState<AdminUser | null>(null);
+  const [pendingUserId, setPendingUserId] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -74,7 +81,7 @@ export default function AdminUsersPage() {
             role: u.role === "ADMIN" ? "ADMIN" : "USER",
             status: u.status === "LOCKED" ? "LOCKED" : "ACTIVE",
             orderCount: u.orderCount,
-            createdAt: (u.createdAt || "2026-01-01").slice(0, 10),
+            createdAt: u.createdAt ? u.createdAt.slice(0, 10) : "—",
           }))
         );
       })
@@ -94,35 +101,50 @@ export default function AdminUsersPage() {
     return matchSearch && matchRole && matchStatus;
   });
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const {
+    currentPage,
+    pageSize,
+    totalItems,
+    totalPages,
+    paginatedItems: paginated,
+    setPage,
+    setPageSize,
+    resetPage,
+  } = useClientPagination(filtered);
 
   const handleToggleStatus = async (userId: number, currentStatus: UserStatus) => {
+    if (pendingUserId !== null) return;
     const newStatus: UserStatus = currentStatus === "ACTIVE" ? "LOCKED" : "ACTIVE";
-    const res = await apiClient(`/api/admin/users/${userId}/status`, {
-      method: "PUT",
-      body: JSON.stringify({ status: newStatus }),
-    });
-    if (!res.ok) {
-      toast.error(res.message || "Không thể thay đổi trạng thái tài khoản này");
-      return;
+    setPendingUserId(userId);
+    try {
+      const res = await apiClient(`/api/admin/users/${userId}/status`, {
+        method: "PUT",
+        body: JSON.stringify({ status: newStatus }),
+      });
+      if (!res.ok) {
+        toast.error(res.message || "Không thể thay đổi trạng thái tài khoản này");
+        return;
+      }
+      setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, status: newStatus } : u)));
+      setConfirmUser(null);
+      const action = newStatus === "LOCKED" ? "Đã khoá" : "Đã mở khoá";
+      toast.success(`${action} tài khoản thành công`);
+    } finally {
+      setPendingUserId(null);
     }
-    setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, status: newStatus } : u)));
-    const action = newStatus === "LOCKED" ? "Đã khoá" : "Đã mở khoá";
-    toast.success(`${action} tài khoản thành công`);
   };
 
   const handleSearch = (val: string) => {
     setSearch(val);
-    setPage(1);
+    resetPage();
   };
   const handleRole = (val: "ALL" | UserRole) => {
     setRoleFilter(val);
-    setPage(1);
+    resetPage();
   };
   const handleStat = (val: "ALL" | UserStatus) => {
     setStatusFilter(val);
-    setPage(1);
+    resetPage();
   };
 
   const totalActive = users.filter((u) => u.status === "ACTIVE").length;
@@ -231,9 +253,92 @@ export default function AdminUsersPage() {
         </div>
       </div>
 
-      {/* Table */}
+      {/* Users List (Mobile cards) + Table (Desktop) */}
       <Card className="border-border bg-card shadow-xs rounded-2xl overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="md:hidden divide-y divide-border">
+          {paginated.length === 0 ? (
+            <div className="text-center py-12 text-muted-foreground">
+              <Users className="h-10 w-10 mx-auto mb-2 opacity-30" />
+              <p className="text-sm">Không tìm thấy người dùng nào</p>
+            </div>
+          ) : (
+            paginated.map((u) => (
+              <div key={`m-${u.id}`} className="p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className={cn(
+                        "h-8 w-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0",
+                        u.role === "ADMIN"
+                          ? "bg-[#FEF3C7] text-[#92400E]"
+                          : "bg-[#E6F4F1] text-[#0F766E]"
+                      )}
+                    >
+                      {u.fullName.trim().split(/\s+/).filter(Boolean).slice(-1)[0]?.slice(0, 2).toUpperCase() || "U"}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-semibold text-foreground text-xs truncate">{u.fullName}</p>
+                      <p className="text-[11px] text-muted-foreground truncate">{u.email}</p>
+                    </div>
+                  </div>
+                  <span className="font-mono text-[11px] text-muted-foreground shrink-0">#{u.id}</span>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {u.role === "ADMIN" ? (
+                      <Badge className="bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] gap-1 text-[10px] font-semibold">
+                        <ShieldCheck className="h-3 w-3" /> ADMIN
+                      </Badge>
+                    ) : (
+                      <Badge className="bg-[#E6F4F1] text-[#0F766E] border border-teal-200 gap-1 text-[10px] font-semibold">
+                        <User className="h-3 w-3" /> USER
+                      </Badge>
+                    )}
+                    {u.status === "ACTIVE" ? (
+                      <Badge className="bg-[#D1FAE5] text-[#065F46] border border-[#A7F3D0] gap-1 text-[10px] font-semibold">
+                        <CheckCircle2 className="h-3 w-3" /> Hoạt động
+                      </Badge>
+                    ) : (
+                      <Badge className="bg-[#FEE2E2] text-[#991B1B] border border-[#FCA5A5] gap-1 text-[10px] font-semibold">
+                        <XCircle className="h-3 w-3" /> Bị khoá
+                      </Badge>
+                    )}
+                  </div>
+
+                  {u.role !== "ADMIN" ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={pendingUserId === u.id}
+                      onClick={() => setConfirmUser(u)}
+                      className={cn(
+                        "h-8 px-2.5 text-xs gap-1 font-semibold rounded-lg cursor-pointer",
+                        u.status === "ACTIVE"
+                          ? "border-red-200 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                          : "border-[#A7F3D0] text-[#065F46] hover:bg-[#D1FAE5]"
+                      )}
+                    >
+                      {u.status === "ACTIVE" ? (
+                        <>
+                          <Lock className="h-3 w-3" /> Khoá
+                        </>
+                      ) : (
+                        <>
+                          <LockOpen className="h-3 w-3" /> Mở khoá
+                        </>
+                      )}
+                    </Button>
+                  ) : (
+                    <span className="text-xs text-muted-foreground italic">Bảo vệ</span>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-muted/50 border-b border-border">
               <tr>
@@ -263,7 +368,7 @@ export default function AdminUsersPage() {
                             : "bg-[#E6F4F1] text-[#0F766E]"
                         )}
                       >
-                        {u.fullName.split(" ").slice(-1)[0].slice(0, 2).toUpperCase()}
+                        {u.fullName.trim().split(/\s+/).filter(Boolean).slice(-1)[0]?.slice(0, 2).toUpperCase() || "U"}
                       </div>
                       <div>
                         <span className="font-semibold text-foreground text-xs block">{u.fullName}</span>
@@ -318,7 +423,8 @@ export default function AdminUsersPage() {
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => handleToggleStatus(u.id, u.status)}
+                        disabled={pendingUserId === u.id}
+                        onClick={() => setConfirmUser(u)}
                         className={cn(
                           "h-7 px-2.5 text-xs gap-1 font-semibold rounded-lg cursor-pointer",
                           u.status === "ACTIVE"
@@ -355,49 +461,71 @@ export default function AdminUsersPage() {
         </div>
 
         {/* Pagination */}
-        <div className="border-t border-border px-4 py-3 flex flex-wrap items-center justify-between gap-2 bg-muted/30">
-          <p className="text-xs text-muted-foreground">
-            Hiển thị {filtered.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1}–
-            {Math.min(page * PAGE_SIZE, filtered.length)} /{" "}
-            <span className="font-semibold text-foreground">{filtered.length}</span> người dùng
-          </p>
-          <div className="flex items-center gap-1">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={page === 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="h-7 w-7 p-0 rounded-lg"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => setPage(p)}
-                className={cn(
-                  "h-7 w-7 text-xs rounded-lg font-semibold transition-all cursor-pointer",
-                  p === page
-                    ? "bg-[#0F766E] text-white"
-                    : "text-muted-foreground hover:bg-muted border border-border bg-card"
-                )}
-              >
-                {p}
-              </button>
-            ))}
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={page === totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="h-7 w-7 p-0 rounded-lg"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
+        <AdminPagination
+          currentPage={currentPage}
+          pageSize={pageSize}
+          totalItems={totalItems}
+          totalPages={totalPages}
+          itemLabel="người dùng"
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
       </Card>
+
+      <Dialog open={confirmUser !== null} onOpenChange={(open) => !open && setConfirmUser(null)}>
+        <DialogContent className="max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              {confirmUser?.status === "ACTIVE" ? (
+                <>
+                  <Lock className="h-4 w-4 text-red-600" />
+                  Xác nhận khoá tài khoản
+                </>
+              ) : (
+                <>
+                  <LockOpen className="h-4 w-4 text-[#0F766E]" />
+                  Xác nhận mở khoá tài khoản
+                </>
+              )}
+            </DialogTitle>
+            <DialogDescription className="text-xs leading-relaxed">
+              {confirmUser?.status === "ACTIVE"
+                ? `Bạn có chắc chắn muốn khoá tài khoản "${confirmUser.fullName}" (${confirmUser.email})? Người dùng này sẽ không thể đăng nhập hoặc đặt vé mới cho tới khi được mở lại.`
+                : `Bạn muốn mở khoá lại cho tài khoản "${confirmUser?.fullName}" (${confirmUser?.email})?`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={pendingUserId !== null}
+              onClick={() => setConfirmUser(null)}
+              className="rounded-xl text-xs"
+            >
+              Huỷ bỏ
+            </Button>
+            <Button
+              type="button"
+              disabled={!confirmUser || pendingUserId !== null}
+              onClick={() =>
+                confirmUser && void handleToggleStatus(confirmUser.id, confirmUser.status)
+              }
+              className={cn(
+                "rounded-xl text-xs font-bold text-white cursor-pointer",
+                confirmUser?.status === "ACTIVE"
+                  ? "bg-red-600 hover:bg-red-700"
+                  : "bg-[#0F766E] hover:bg-[#115E59]"
+              )}
+            >
+              {pendingUserId !== null
+                ? "Đang cập nhật…"
+                : confirmUser?.status === "ACTIVE"
+                  ? "Xác nhận khoá"
+                  : "Xác nhận mở khoá"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

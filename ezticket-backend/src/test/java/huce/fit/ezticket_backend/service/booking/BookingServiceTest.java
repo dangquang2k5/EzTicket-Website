@@ -80,7 +80,7 @@ class BookingServiceTest {
 
     @ParameterizedTest(name = "{0} × {1} = {2}")
     @CsvSource({"100000,2,200000", "100000.25,3,300000.75", "0.10,3,0.30", "0,2,0", "9999999999.99,4,39999999999.96"})
-    void moneyUsesExactServerPrices(String price, int quantity, String expected) {
+    void hold_validQuantity_calculatesTotalFromExactServerPrice(String price, int quantity, String expected) {
         var type = tier(2, price, 100, 0);
         available(type);
         saveOrder();
@@ -99,7 +99,7 @@ class BookingServiceTest {
         verify(types, never()).save(any());
     }
 
-    @Test void multipleTiersAreLockedInOrderAndTheirPriceSnapshotsAreIndependent() {
+    @Test void hold_multipleTiers_locksInIdOrderAndSnapshotsPrices() {
         var first = tier(2, "100.25", 10, 0);
         var second = tier(9, "25.10", 10, 0);
         available(first, second);
@@ -116,7 +116,7 @@ class BookingServiceTest {
         assertThat(captured.getValue().getOrderItems().getFirst().getUnitPrice()).isEqualByComparingTo("100.25");
     }
 
-    @Test void activeHoldsAreSubtractedBeforeAcceptingAnOrder() {
+    @Test void hold_quantityExceedsUnreservedStock_throwsSoldOut() {
         var type = tier(2, "100", 10, 3);
         available(type);
         when(items.heldQuantity(2L, NOW)).thenReturn(5L);
@@ -125,7 +125,7 @@ class BookingServiceTest {
         verifyNoInteractions(orders, reservations, events);
     }
 
-    @Test void exactlyTheRemainingStockCanBeHeld() {
+    @Test void hold_quantityEqualsRemainingStock_createsHold() {
         var type = tier(2, "100", 10, 3);
         available(type);
         when(items.heldQuantity(2L, NOW)).thenReturn(5L);
@@ -147,14 +147,14 @@ class BookingServiceTest {
                 Arguments.of(new HoldTicketRequest(List.of(new HoldTicketRequest.Item(1L, 1), new HoldTicketRequest.Item(1L, 2))), "DUPLICATE_TICKET_TYPE"));
     }
     @ParameterizedTest @MethodSource("invalidRequests")
-    void invalidRequestsAreRejectedBeforeAcquiringLocks(HoldTicketRequest request, String code) {
+    void hold_invalidRequest_rejectsBeforeAcquiringLocks(HoldTicketRequest request, String code) {
         assertThatThrownBy(() -> service.hold(buyer.getEmail(), request)).isInstanceOf(BookingException.class)
                 .extracting("errorCode").isEqualTo(code);
         verifyNoInteractions(locks, users, types, orders, reservations);
     }
 
     @ParameterizedTest @EnumSource(value = EventStatus.class, names = {"DRAFT", "CLOSED", "ENDED"})
-    void nonOpenEventsCannotBeBooked(EventStatus status) {
+    void hold_eventNotOpen_rejectsBooking(EventStatus status) {
         var type = tier(2, "100", 10, 0);
         event.setStatus(status);
         available(type);
@@ -163,21 +163,21 @@ class BookingServiceTest {
     }
 
     @ParameterizedTest @EnumSource(value = ShowingStatus.class, names = {"CLOSED", "CANCELLED", "SOLD_OUT"})
-    void unavailableShowingsCannotBeBooked(ShowingStatus status) {
+    void hold_unavailableShowing_rejectsBooking(ShowingStatus status) {
         showing.setStatus(status);
         available(tier(2, "100", 10, 0));
         assertThatThrownBy(() -> service.hold(buyer.getEmail(), request(2, 1))).extracting("errorCode")
                 .isEqualTo(status == ShowingStatus.SOLD_OUT ? "TICKET_SOLD_OUT" : "SHOWING_NOT_OPEN");
     }
 
-    @Test void showingAtTheCurrentInstantHasStoppedSelling() {
+    @Test void hold_showingStartsNow_rejectsBooking() {
         showing.setStartTime(NOW);
         available(tier(2, "100", 10, 0));
         assertThatThrownBy(() -> service.hold(buyer.getEmail(), request(2, 1))).extracting("errorCode").isEqualTo("SHOWING_NOT_OPEN");
     }
 
     @ParameterizedTest @EnumSource(value = TicketTypeStatus.class, names = {"CLOSED", "SOLD_OUT"})
-    void unavailableTicketTypesCannotBeBooked(TicketTypeStatus status) {
+    void hold_unavailableTicketType_rejectsBooking(TicketTypeStatus status) {
         var type = tier(2, "100", 10, 0);
         type.setStatus(status);
         available(type);
@@ -185,12 +185,12 @@ class BookingServiceTest {
                 .isEqualTo(status == TicketTypeStatus.CLOSED ? "TICKET_TYPE_CLOSED" : "TICKET_SOLD_OUT");
     }
 
-    @Test void quantityLimitCannotBeExceeded() {
+    @Test void hold_quantityAbovePerOrderLimit_throwsInvalidQuantity() {
         available(tier(2, "100", 10, 0));
         assertThatThrownBy(() -> service.hold(buyer.getEmail(), request(2, 5))).extracting("errorCode").isEqualTo("INVALID_QUANTITY");
     }
 
-    @Test void oneOrderCannotMixShowings() {
+    @Test void hold_itemsFromDifferentShowings_throwsMixedShowings() {
         var first = tier(2, "100", 10, 0);
         var second = tier(9, "100", 10, 0);
         second.setShowing(EventShowing.builder().id(99L).event(event).startTime(NOW.plusDays(2)).build());
@@ -200,21 +200,21 @@ class BookingServiceTest {
                 .extracting("errorCode").isEqualTo("MIXED_SHOWINGS");
     }
 
-    @Test void lockedBuyerCannotHoldInventory() {
+    @Test void hold_lockedBuyer_throwsAccountUnavailable() {
         buyer.setStatus(UserStatus.LOCKED);
         when(users.findByEmail(buyer.getEmail())).thenReturn(Optional.of(buyer));
         assertThatThrownBy(() -> service.hold(buyer.getEmail(), request(2, 1))).extracting("errorCode").isEqualTo("ACCOUNT_UNAVAILABLE");
         verifyNoInteractions(types, orders, reservations);
     }
 
-    @Test void missingTypeDoesNotCreateAnOrder() {
+    @Test void hold_missingTicketType_rejectsWithoutCreatingOrder() {
         when(users.findByEmail(buyer.getEmail())).thenReturn(Optional.of(buyer));
         when(types.findByIdForUpdateNowait(2L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.hold(buyer.getEmail(), request(2, 1))).extracting("errorCode").isEqualTo("TICKET_TYPE_NOT_FOUND");
         verifyNoInteractions(orders, reservations);
     }
 
-    @Test void reservationFailureRollsBackAndRemovesTheRedisMarker() {
+    @Test void hold_reservationWriteFails_removesMarkerAndSkipsEvents() {
         available(tier(2, "100", 10, 0));
         saveOrder();
         doThrow(new IllegalStateException("reservation unavailable")).when(reservations).create(eq(42L), anyString(), any());

@@ -69,7 +69,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ApiResponse<?>> handleDenied(AccessDeniedException ex, HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                .body(ApiResponse.fail("Bạn không có quyền truy cập Admin Portal.", "FORBIDDEN",
+                .body(ApiResponse.fail("Bạn không có quyền thực hiện thao tác này.", "FORBIDDEN",
                         Map.of("reason", "FORBIDDEN"), request.getRequestURI()));
     }
 

@@ -1,5 +1,11 @@
 package huce.fit.ezticket_backend.service.qr;
 
+import org.junit.jupiter.params.provider.ValueSource;
+
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+
+import org.junit.jupiter.params.ParameterizedTest;
+
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
@@ -14,7 +20,7 @@ class HmacQrPayloadCodecTest {
     private final HmacQrPayloadCodec codec = new HmacQrPayloadCodec("test-secret-123");
 
     @Test
-    void signRoiVerifyDung() {
+    void verify_validSignedQr_returnsOriginalTicketAndEvent() {
         String ticketCode = UUID.randomUUID().toString();
         QrPayloadCodec.SignedQr signed = codec.sign(ticketCode, 101L);
 
@@ -30,7 +36,7 @@ class HmacQrPayloadCodecTest {
     }
 
     @Test
-    void suaMotKyTuPayloadThiChuKySai() {
+    void verify_tamperedPayload_returnsInvalidSignature() {
         QrPayloadCodec.SignedQr signed = codec.sign(UUID.randomUUID().toString(), 101L);
         String tampered = "x" + signed.qrContent().substring(1);
 
@@ -39,7 +45,7 @@ class HmacQrPayloadCodecTest {
     }
 
     @Test
-    void saiSecretThiChuKySai() {
+    void verify_wrongSecret_returnsInvalidSignature() {
         QrPayloadCodec.SignedQr signed = codec.sign(UUID.randomUUID().toString(), 101L);
         HmacQrPayloadCodec otherCodec = new HmacQrPayloadCodec("secret-khac");
 
@@ -47,13 +53,12 @@ class HmacQrPayloadCodecTest {
         assertFalse(result.signatureValid());
     }
 
-    @Test
-    void dauVaoRacKhongNemLoi() {
-        String[] garbage = {null, "", "   ", "abc", "a.b", "a.b.c", "a.b.c.d.e", "..", "x.notanumber.123.sig"};
-        for (String input : garbage) {
-            QrPayloadCodec.QrVerifyResult result = codec.verify(input);
-            assertNotNull(result);
-            assertFalse(result.signatureValid(), "Dau vao rac phai tra signatureValid=false: " + input);
-        }
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   ", "abc", "a.b", "a.b.c", "a.b.c.d.e", "..", "x.notanumber.123.sig"})
+    void verify_malformedContent_returnsInvalidSignature(String input) {
+        QrPayloadCodec.QrVerifyResult result = codec.verify(input);
+        assertNotNull(result);
+        assertFalse(result.signatureValid());
     }
 }

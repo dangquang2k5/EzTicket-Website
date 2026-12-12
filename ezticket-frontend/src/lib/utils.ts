@@ -6,7 +6,9 @@ export function formatVND(amount: number): string {
 
 export function formatDate(dateString: string): string {
   try {
-    const d = new Date(dateString);
+    const normalized = normalizeVietnamIso(dateString);
+    const d = new Date(normalized || dateString);
+    if (Number.isNaN(d.getTime())) return dateString;
     return d.toLocaleDateString("vi-VN", {
       day: "2-digit",
       month: "2-digit",
@@ -22,7 +24,9 @@ export function normalizeVietnamIso(raw?: string | null): string {
   if (!raw || !raw.trim()) return "";
   const trimmed = raw.trim();
   const hasOffset = /[zZ]|[+-]\d{2}:\d{2}$/.test(trimmed);
-  return hasOffset ? trimmed : `${trimmed.replace(" ", "T")}+07:00`;
+  if (hasOffset) return trimmed;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return `${trimmed}T00:00:00+07:00`;
+  return `${trimmed.replace(" ", "T")}+07:00`;
 }
 
 export function normalizeVi(input: string): string {

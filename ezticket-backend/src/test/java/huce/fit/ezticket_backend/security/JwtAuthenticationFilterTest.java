@@ -1,6 +1,5 @@
 package huce.fit.ezticket_backend.security;
 
-import huce.fit.ezticket_backend.entity.User;
 import huce.fit.ezticket_backend.entity.enums.*;
 import huce.fit.ezticket_backend.repository.UserRepository;
 import jakarta.servlet.FilterChain;
@@ -13,7 +12,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
-import java.util.Optional;
+import java.util.List;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -40,34 +39,34 @@ class JwtAuthenticationFilterTest {
     }
 
     @ParameterizedTest @EnumSource(UserRole.class)
-    void authenticationUsesTheCurrentDatabaseRole(UserRole role) throws Exception {
+    void authenticate_activeAccount_usesCurrentDatabaseRole(UserRole role) throws Exception {
         accessToken();
-        when(users.findByEmail("buyer@test.local")).thenReturn(Optional.of(User.builder()
-                .email("buyer@test.local").role(role).status(UserStatus.ACTIVE).build()));
+        when(users.findActiveAuthorities("buyer@test.local"))
+                .thenReturn(List.of("ROLE_" + role.name(), "order.read.own"));
         filter.doFilter(request, response, chain);
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         assertThat(authentication.getName()).isEqualTo("buyer@test.local");
-        assertThat(authentication.getAuthorities()).extracting("authority").containsExactly("ROLE_" + role.name());
+        assertThat(authentication.getAuthorities()).extracting("authority").containsExactlyInAnyOrder("ROLE_" + role.name(), "order.read.own");
         verify(jwt, never()).getRoleFromToken(anyString());
         verify(chain).doFilter(request, response);
     }
 
-    @Test void lockedAccountDoesNotBecomeAuthenticated() throws Exception {
+    @Test void authenticate_lockedAccount_leavesRequestUnauthenticated() throws Exception {
         accessToken();
-        when(users.findByEmail("buyer@test.local")).thenReturn(Optional.of(User.builder().status(UserStatus.LOCKED).build()));
+        when(users.findActiveAuthorities("buyer@test.local")).thenReturn(List.of());
         filter.doFilter(request, response, chain);
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         verify(chain).doFilter(request, response);
     }
 
-    @Test void deletedAccountDoesNotBecomeAuthenticated() throws Exception {
+    @Test void authenticate_deletedAccount_leavesRequestUnauthenticated() throws Exception {
         accessToken();
-        when(users.findByEmail("buyer@test.local")).thenReturn(Optional.empty());
+        when(users.findActiveAuthorities("buyer@test.local")).thenReturn(List.of());
         filter.doFilter(request, response, chain);
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
     }
 
-    @Test void refreshTokenCannotAuthenticateAnApiRequest() throws Exception {
+    @Test void authenticate_refreshToken_leavesRequestUnauthenticated() throws Exception {
         request.addHeader("Authorization", "Bearer refresh-token");
         when(jwt.isTokenType("refresh-token", "access")).thenReturn(false);
         filter.doFilter(request, response, chain);
@@ -75,7 +74,7 @@ class JwtAuthenticationFilterTest {
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
     }
 
-    @Test void aTokenThatExpiresBetweenParsingStepsDoesNotProduceHttp500() throws Exception {
+    @Test void authenticate_tokenExpiresDuringParsing_continuesWithoutServerError() throws Exception {
         request.addHeader("Authorization", "Bearer signed-token");
         when(jwt.isTokenType("signed-token", "access")).thenReturn(true);
         when(jwt.getEmailFromToken("signed-token")).thenThrow(new io.jsonwebtoken.MalformedJwtException("invalid during reparse"));
@@ -85,7 +84,7 @@ class JwtAuthenticationFilterTest {
         verifyNoInteractions(users);
     }
 
-    @Test void anonymousRequestsDoNotQueryTheDatabase() throws Exception {
+    @Test void authenticate_missingToken_skipsDatabaseLookup() throws Exception {
         filter.doFilter(request, response, chain);
         verifyNoInteractions(jwt, users);
         verify(chain).doFilter(request, response);

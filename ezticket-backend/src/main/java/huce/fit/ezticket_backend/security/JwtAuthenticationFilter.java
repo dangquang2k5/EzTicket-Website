@@ -1,6 +1,5 @@
 package huce.fit.ezticket_backend.security;
 
-import huce.fit.ezticket_backend.entity.enums.UserStatus;
 import huce.fit.ezticket_backend.repository.UserRepository;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
@@ -17,7 +16,6 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.Collections;
 
 @Component
 @RequiredArgsConstructor
@@ -36,14 +34,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try {
                 String email = jwtUtils.getEmailFromToken(token);
                 if (StringUtils.hasText(email) && SecurityContextHolder.getContext().getAuthentication() == null) {
-                    // Current account state is authoritative, including role changes after token issuance.
-                    users.findByEmail(email).filter(user -> user.getStatus() == UserStatus.ACTIVE).ifPresent(user -> {
-                        var authority = new SimpleGrantedAuthority("ROLE_" + user.getRole().name());
-                        var authentication = new UsernamePasswordAuthenticationToken(
-                                email, null, Collections.singletonList(authority));
+                    var authorities = users.findActiveAuthorities(email).stream()
+                            .map(SimpleGrantedAuthority::new)
+                            .toList();
+                    if (!authorities.isEmpty()) {
+                        var authentication = new UsernamePasswordAuthenticationToken(email, null, authorities);
                         authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                         SecurityContextHolder.getContext().setAuthentication(authentication);
-                    });
+                    }
                 }
             } catch (JwtException | IllegalArgumentException expiredDuringParsing) {
                 SecurityContextHolder.clearContext();

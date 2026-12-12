@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { type AdminOrder } from "@/data/mock-admin-data";
 import { apiClient, unwrapEnvelope } from "@/lib/api";
+import { formatPaymentMethodLabel, normalizePaymentMethod } from "@/lib/payment-labels";
 import {
   Calendar,
   Ticket,
@@ -110,13 +111,7 @@ export default function AdminPage() {
               price: i.unitPrice,
             })),
             totalAmount: Number(o.totalAmount || 0),
-            paymentMethod: o.paymentMethod?.includes("MOMO")
-              ? "MOMO"
-              : o.paymentMethod?.includes("CARD")
-                ? "CREDIT_CARD"
-                : o.paymentMethod?.includes("QR")
-                  ? "VIETQR"
-                  : "DIRECT",
+            paymentMethod: normalizePaymentMethod(o.paymentMethod),
             status: (["PAID", "HOLDING", "EXPIRED", "CANCELLED"].includes(o.status)
               ? o.status
               : "HOLDING") as AdminOrder["status"],
@@ -252,10 +247,10 @@ export default function AdminPage() {
       barClass: string;
       textClass: string;
     }> = [
-      { key: "VIETQR", name: "VietQR Ngân hàng", barClass: "bg-[#0F766E]", textClass: "text-[#0F766E] dark:text-teal-400" },
-      { key: "DIRECT", name: "Thanh toán trực tiếp / Miễn phí", barClass: "bg-emerald-500", textClass: "text-emerald-600 dark:text-emerald-400" },
-      { key: "MOMO", name: "Ví điện tử MoMo", barClass: "bg-pink-500", textClass: "text-pink-600 dark:text-pink-400" },
-      { key: "CREDIT_CARD", name: "Thẻ Quốc tế (Visa/JCB)", barClass: "bg-amber-500", textClass: "text-amber-600 dark:text-amber-400" },
+      { key: "PAYOS", name: "PayOS VietQR", barClass: "bg-[#0F766E]", textClass: "text-[#0F766E] dark:text-teal-400" },
+      { key: "VNPAY", name: "Cổng VNPay", barClass: "bg-sky-500", textClass: "text-sky-600 dark:text-sky-400" },
+      { key: "VIETQR", name: "VietQR Ngân hàng", barClass: "bg-indigo-500", textClass: "text-indigo-600 dark:text-indigo-400" },
+      { key: "DIRECT", name: "Miễn phí / Đối soát", barClass: "bg-emerald-500", textClass: "text-emerald-600 dark:text-emerald-400" },
     ];
     return defs.map((d) => {
       const matching = paidOrders.filter((o) => o.paymentMethod === d.key);
@@ -311,7 +306,7 @@ export default function AdminPage() {
     {
       title: "Tài khoản trên hệ thống",
       value: `${displayedUserCount.toLocaleString("vi-VN")} Thành viên`,
-      change: "Xác thực JWT & bảo mật tài khoản",
+      change: "Xác thực JWT & bảo mật",
       icon: Users,
       iconBg: "bg-amber-500 text-white shadow-xs shadow-amber-500/30",
       cardBorder: "border-t-4 border-t-amber-500",
@@ -411,9 +406,9 @@ export default function AdminPage() {
                 <div className="text-xl sm:text-2xl font-extrabold text-foreground font-mono">
                   {stat.value}
                 </div>
-                <p className={`text-xs font-semibold mt-1.5 flex items-center gap-1 ${stat.trendColor}`}>
-                  <TrendingUp className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">{stat.change}</span>
+                <p className={`text-xs font-semibold mt-1.5 flex items-start gap-1 ${stat.trendColor}`}>
+                  <TrendingUp className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                  <span className="leading-snug">{stat.change}</span>
                 </p>
               </CardContent>
             </Card>
@@ -652,7 +647,7 @@ export default function AdminPage() {
                 Phân bổ Kênh Thanh toán Vé
               </CardTitle>
               <CardDescription className="text-xs">
-                Tỷ trọng giao dịch thực tế qua VietQR, Ví điện tử và Thẻ quốc tế
+                Tỷ trọng giao dịch thực tế qua PayOS VietQR, VNPay và đối soát trực tiếp
               </CardDescription>
             </div>
           </div>
@@ -753,7 +748,7 @@ export default function AdminPage() {
                     {order.totalAmount.toLocaleString("vi-VN")} ₫
                   </p>
                   <p className="text-[10px] text-muted-foreground font-semibold">
-                    {order.paymentMethod}
+                    {formatPaymentMethodLabel(order.paymentMethod, "Miễn phí / Đối soát")}
                   </p>
                 </div>
               </div>

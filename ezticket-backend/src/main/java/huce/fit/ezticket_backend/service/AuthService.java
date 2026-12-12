@@ -67,12 +67,19 @@ public class AuthService {
             throw new AuthException(HttpStatus.CONFLICT, "EMAIL_EXISTS", "Email đã được sử dụng");
         }
 
+        String normalizedPhone = (request.getPhone() != null && !request.getPhone().isBlank())
+                ? request.getPhone().trim()
+                : null;
+        String normalizedAddress = (request.getAddress() != null && !request.getAddress().isBlank())
+                ? request.getAddress().trim()
+                : null;
+
         User user = User.builder()
                 .fullName(request.getFullName() != null ? request.getFullName().trim() : "")
                 .email(normalizedEmail)
                 .passwordHash(passwordEncoder.encode(request.getPassword()))
-                .phone(request.getPhone())
-                .address(request.getAddress())
+                .phone(normalizedPhone)
+                .address(normalizedAddress)
                 .role(UserRole.USER)
                 .status(UserStatus.ACTIVE)
                 .build();
@@ -96,7 +103,8 @@ public class AuthService {
             throw new AuthException(HttpStatus.FORBIDDEN, "ACCOUNT_LOCKED", "Tài khoản của bạn đã bị khóa");
         }
 
-        String accessToken = jwtUtils.generateAccessToken(user.getEmail(), user.getRole().name());
+        String role = requireRole(user);
+        String accessToken = jwtUtils.generateAccessToken(user.getEmail(), role);
         String refreshToken = jwtUtils.generateRefreshToken(user.getEmail(), user.getPasswordHash());
 
         ResponseCookie cookie = ResponseCookie.from("refreshToken", refreshToken)
@@ -112,7 +120,7 @@ public class AuthService {
                 .tokenType("Bearer")
                 .expiresIn(jwtUtils.getAccessTokenExpiration() / 1000)
                 .email(user.getEmail())
-                .role(user.getRole().name())
+                .role(role)
                 .fullName(user.getFullName())
                 .phone(user.getPhone())
                 .address(user.getAddress())
@@ -121,6 +129,13 @@ public class AuthService {
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookie.toString())
                 .body(body);
+    }
+
+    private String requireRole(User user) {
+        if (user.getRole() == null) {
+            throw new AuthException(HttpStatus.FORBIDDEN, "ROLE_REQUIRED", "Tài khoản chưa được gán vai trò");
+        }
+        return user.getRole().name();
     }
 
     // Tiêu chuẩn 3: Endpoint /api/auth/refresh cấp Access Token mới (kiểm tra cả vân tay mật khẩu pwd_fp)
@@ -143,14 +158,15 @@ public class AuthService {
                     "Phiên đăng nhập đã hết hiệu lực do mật khẩu thay đổi. Vui lòng đăng nhập lại.");
         }
 
-        String newAccessToken = jwtUtils.generateAccessToken(user.getEmail(), user.getRole().name());
+        String role = requireRole(user);
+        String newAccessToken = jwtUtils.generateAccessToken(user.getEmail(), role);
 
         AuthResponse body = AuthResponse.builder()
                 .accessToken(newAccessToken)
                 .tokenType("Bearer")
                 .expiresIn(jwtUtils.getAccessTokenExpiration() / 1000)
                 .email(user.getEmail())
-                .role(user.getRole().name())
+                .role(role)
                 .fullName(user.getFullName())
                 .phone(user.getPhone())
                 .address(user.getAddress())

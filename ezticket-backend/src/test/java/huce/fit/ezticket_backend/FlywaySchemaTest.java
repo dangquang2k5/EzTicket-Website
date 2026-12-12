@@ -14,7 +14,7 @@ class FlywaySchemaTest {
             var jdbc = new JdbcTemplate(datasource);
             var flyway = Flyway.configure().dataSource(datasource).load();
             flyway.migrate();
-            assertThat(jdbc.queryForObject("select count(*) from information_schema.tables where table_schema='public' and table_type='BASE TABLE' and table_name <> 'flyway_schema_history'", Integer.class)).isEqualTo(9);
+            assertThat(jdbc.queryForObject("select count(*) from information_schema.tables where table_schema='public' and table_type='BASE TABLE' and table_name <> 'flyway_schema_history'", Integer.class)).isEqualTo(14);
             assertThat(jdbc.queryForObject("select count(*) from categories", Integer.class)).isEqualTo(3);
 
             Long event = jdbc.queryForObject("insert into events(category_id,title,slug,venue,start_time) values (1,'Schema test','schema-test','HN','2099-01-01') returning id", Long.class);
@@ -41,7 +41,14 @@ class FlywaySchemaTest {
             assertThatThrownBy(() -> jdbc.update("update events set status='OPEN' where id=?", draft))
                     .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
 
-            Long buyer = jdbc.queryForObject("insert into users(full_name,email,password_hash) values ('Buyer','schema@example.test','hash') returning id", Long.class);
+            Long buyer = jdbc.queryForObject("""
+                    with account as (
+                        insert into users(full_name,email,password_hash) values ('Buyer','schema@example.test','hash') returning id
+                    )
+                    insert into user_roles (user_id, role_code) select id, 'USER' from account returning user_id
+                    """, Long.class);
+            assertThatThrownBy(() -> jdbc.update("delete from user_roles where user_id=?", buyer))
+                    .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
             Long order = jdbc.queryForObject("insert into orders(user_id,order_code) values (?,'ORDER-SCHEMA') returning id", Long.class, buyer);
             Long tier = jdbc.queryForObject("select id from ticket_types where showing_id=?", Long.class, first);
             assertThatThrownBy(() -> jdbc.update("insert into order_items(order_id,ticket_type_id,quantity,unit_price,subtotal) values (?,?,1,-1,0)", order, tier))
@@ -53,7 +60,7 @@ class FlywaySchemaTest {
             // Re-running Flyway does not reapply migrations already recorded as successful.
             assertThat(flyway.migrate().migrationsExecuted).isZero();
             flyway.validate();
-            assertThat(jdbc.queryForObject("select version from flyway_schema_history where success order by installed_rank desc limit 1", String.class)).isEqualTo("10");
+            assertThat(jdbc.queryForObject("select version from flyway_schema_history where success order by installed_rank desc limit 1", String.class)).isEqualTo("12");
         }
     }
 }

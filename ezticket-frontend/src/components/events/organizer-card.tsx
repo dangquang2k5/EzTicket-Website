@@ -1,5 +1,6 @@
 import type { Organizer } from "@/types/events";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EventImage } from "@/components/ui/event-image";
 import { Building2, Mail, Phone, BadgeCheck } from "lucide-react";
 
 export function OrganizerCard({ organizer }: { organizer: Organizer }) {
@@ -13,12 +14,12 @@ export function OrganizerCard({ organizer }: { organizer: Organizer }) {
       </CardHeader>
       <CardContent className="pt-4 space-y-4">
         <div className="flex items-center gap-4">
-          <img
-            src={organizer.logoUrl || "/event-placeholder.svg"}
+          <EventImage
+            src={organizer.logoUrl}
             alt={organizer.name}
-            onError={(e) => {
-              e.currentTarget.src = "/event-placeholder.svg";
-            }}
+            fill={false}
+            width={64}
+            height={64}
             className="h-16 w-16 shrink-0 rounded-2xl border border-border bg-white p-1 object-contain shadow-xs"
           />
           <div className="space-y-1 min-w-0">

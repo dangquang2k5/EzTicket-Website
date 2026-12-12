@@ -1,19 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { EventImage } from "@/components/ui/event-image";
 import { CountdownTimer } from "@/components/booking/countdown-timer";
 import { InventoryStatus } from "@/components/events/inventory-status";
 import { ShowingSelector, showingTime } from "@/components/events/showing-selector";
 import { useAuth } from "@/context/auth-context";
 import { usePublicEvent } from "@/hooks/use-public-events";
 import { useEventInventory } from "@/hooks/use-event-inventory";
-import { api } from "@/lib/api";
-import { normalizeVietnamIso } from "@/lib/utils";
+import { ApiError, api } from "@/lib/api";
+import { cn, normalizeVietnamIso } from "@/lib/utils";
 import {
   applyInventory,
   availableTickets,
@@ -42,6 +43,9 @@ import {
   Minus,
   Plus,
   UserCheck,
+  Landmark,
+  ExternalLink,
+  Download,
 } from "lucide-react";
 
 interface Hold {
@@ -57,6 +61,29 @@ interface Payment {
   paymentStatus: string | null;
   totalAmount: number;
   message: string;
+}
+
+interface VnpayCheckout {
+  orderId: number;
+  orderCode: string;
+  paymentRequestRef: string;
+  paymentUrl: string;
+  expiresAt: string;
+}
+
+interface PayosCheckout {
+  orderId: number;
+  orderCode: string;
+  payosOrderCode: number;
+  paymentLinkId: string;
+  bin: string;
+  accountNumber: string;
+  accountName: string;
+  amount: number;
+  description: string;
+  checkoutUrl: string;
+  qrCode: string;
+  expiresAt: string | null;
 }
 
 interface StoredBooking {
@@ -241,15 +268,45 @@ function BookingForm({
   const [expired, setExpired] = useState(false);
   const [busy, setBusy] = useState(false);
   const requestRunning = useRef(false);
+  const qrContainerRef = useRef<HTMLDivElement>(null);
 
   // Buyer & ticket holder info state (cleanly initialized from authenticated user)
   const [buyerName, setBuyerName] = useState(userFullname || "");
   const [buyerEmail, setBuyerEmail] = useState(owner || "");
   const [buyerPhone, setBuyerPhone] = useState(userPhone || "");
   const [buyerAddress, setBuyerAddress] = useState(userAddress || "");
-  const [paymentMethod, setPaymentMethod] = useState<"QRPAY" | "WALLET" | "CARD">("QRPAY");
+  const [paymentMethod, setPaymentMethod] = useState<"VNPAY" | "QRPAY" | "WALLET" | "CARD">("QRPAY");
+  const [vnpayBankCode, setVnpayBankCode] = useState<string>("NCB");
+  const [vnpayEnabled, setVnpayEnabled] = useState<boolean>(false);
+  const [payosEnabled, setPayosEnabled] = useState<boolean>(false);
+  const [payosQr, setPayosQr] = useState<PayosCheckout | null>(null);
 
   const [holderNames, setHolderNames] = useState<Record<number, string>>({});
+
+  useEffect(() => {
+    let active = true;
+    api
+      .get<{ vnpayEnabled?: boolean; payosEnabled?: boolean }>("/payments/config")
+      .then((cfg) => {
+        if (!active) return;
+        const vnpay = Boolean(cfg?.vnpayEnabled);
+        const payos = Boolean(cfg?.payosEnabled);
+        setVnpayEnabled(vnpay);
+        setPayosEnabled(payos);
+        if (vnpay) {
+          setPaymentMethod((prev) => (prev === "QRPAY" ? "VNPAY" : prev));
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setVnpayEnabled(false);
+          setPayosEnabled(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Restore active HOLDING order if navigated from /orders?order=<id>
   useEffect(() => {
@@ -319,22 +376,67 @@ function BookingForm({
     toast.success(`Đã sao chép ${label}: ${text}`);
   };
 
+  const downloadPayosQrImage = () => {
+    const svg = qrContainerRef.current?.querySelector("svg");
+    if (!svg || !payosQr) return;
+    const serialized = new XMLSerializer().serializeToString(svg);
+    const svgBlob = new Blob([serialized], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(svgBlob);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const size = 512;
+        const pad = 32;
+        const canvas = document.createElement("canvas");
+        canvas.width = size + pad * 2;
+        canvas.height = size + pad * 2;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.fillStyle = "#FFFFFF";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, pad, pad, size, size);
+          const pngUrl = canvas.toDataURL("image/png");
+          const a = document.createElement("a");
+          a.href = pngUrl;
+          a.download = `vietqr-${payosQr.orderCode}.png`;
+          a.click();
+          toast.success("Đã lưu ảnh mã VietQR");
+        }
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    };
+    img.onerror = () => {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `vietqr-${payosQr.orderCode}.svg`;
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  };
+
   useEffect(() => {
     if (!hold || !owner) return;
     let disposed = false;
     let checking = false;
+    let complete = false;
+    const stopPolling = () => {
+      complete = true;
+      clearInterval(timer);
+    };
     const check = async () => {
-      if (checking || disposed) return;
+      if (checking || disposed || complete) return;
       checking = true;
       try {
         const result = await api.get<Payment>("/payments/orders/" + hold.orderId);
         if (!disposed) {
-          if (
-            result.orderStatus === "PAID" ||
-            result.orderStatus === "CANCELLED" ||
-            result.orderStatus === "EXPIRED"
-          ) {
+          const isTerminal =
+            ["PAID", "CANCELLED", "EXPIRED"].includes(result.orderStatus) ||
+            ["FAILED", "REVIEW_REQUIRED"].includes(result.paymentStatus ?? "");
+          if (isTerminal) {
             saveBooking(storageKey, null);
+            stopPolling();
           }
           setPayment((current) => {
             if (
@@ -350,18 +452,20 @@ function BookingForm({
               : result;
           });
         }
-      } catch {
-        /* Keep reservation visible */
+      } catch (error) {
+        if (error instanceof ApiError && [400, 401, 403, 404].includes(error.status)) {
+          stopPolling();
+        }
       } finally {
         checking = false;
       }
     };
-    const first = window.setTimeout(() => {
-      void check();
-    }, 0);
     const timer = window.setInterval(() => {
       void check();
     }, 2000);
+    const first = window.setTimeout(() => {
+      void check();
+    }, 0);
     return () => {
       disposed = true;
       clearTimeout(first);
@@ -433,9 +537,12 @@ function BookingForm({
     }
   };
 
-  const allTicketSlots = event.ticketTypes.flatMap((tier) =>
-    Array.from({ length: quantities[tier.id] || 0 }, () => tier)
-  );
+  const handleHoldExpire = useCallback(() => setExpired(true), []);
+
+  // Align slot order by ticketType.id ASC so holderNames matches BookingService/OrderItemRepository ordering.
+  const allTicketSlots = [...event.ticketTypes]
+    .sort((a, b) => a.id - b.id)
+    .flatMap((tier) => Array.from({ length: quantities[tier.id] || 0 }, () => tier));
   const ticketSlots = allTicketSlots;
 
   const checkout = async () => {
@@ -476,13 +583,33 @@ function BookingForm({
         }
         setPayment(confirmed);
         toast.success("Đặt vé miễn phí thành công! Vé điện tử đã được phát hành.");
+      } else if (paymentMethod === "VNPAY") {
+        const vnpay = await api.post<VnpayCheckout>(
+          `/payments/vnpay/orders/${hold.orderId}/checkout`,
+          {
+            ...(vnpayBankCode ? { bankCode: vnpayBankCode } : {}),
+            locale: "vn",
+            ...checkoutDetails,
+          }
+        );
+        if (!vnpay?.paymentUrl) {
+          throw new Error("Không nhận được liên kết thanh toán từ VNPay.");
+        }
+        toast.info("Đang chuyển hướng sang cổng thanh toán VNPay…");
+        window.location.assign(vnpay.paymentUrl);
+        return;
+      } else if (paymentMethod === "QRPAY") {
+        const qr = await api.post<PayosCheckout>(
+          `/payments/payos/orders/${hold.orderId}/checkout`,
+          checkoutDetails
+        );
+        if (!qr?.qrCode) {
+          throw new Error("Không nhận được mã QR thanh toán từ PayOS.");
+        }
+        setPayosQr(qr);
+        toast.success("Đã tạo mã QR VietQR. Vui lòng quét mã để thanh toán.");
       } else {
-        const methodParam =
-          paymentMethod === "QRPAY"
-            ? "VIETQR"
-            : paymentMethod === "WALLET"
-              ? "MOMO"
-              : "CREDIT_CARD";
+        const methodParam = paymentMethod === "WALLET" ? "MOMO" : "CREDIT_CARD";
         const confirmed = await api.post<Payment>(
           `/payments/orders/${hold.orderId}/checkout?method=${encodeURIComponent(methodParam)}`,
           checkoutDetails
@@ -525,13 +652,14 @@ function BookingForm({
     saveBooking(storageKey, null);
     setHold(null);
     setPayment(null);
+    setPayosQr(null);
     setExpired(false);
     setQuantities({});
     void refresh().catch(() => {});
   };
 
   return (
-    <div className="space-y-6">
+    <div className={cn("space-y-6", !paid && "pb-24 lg:pb-0")}>
       {/* Breadcrumb */}
       <nav className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-1.5">
         <Link href="/" className="hover:text-[#0F766E]">
@@ -550,19 +678,19 @@ function BookingForm({
       </nav>
 
       {/* Visual 3-Step Booking Stepper */}
-      <div className="bg-white dark:bg-[#132220] rounded-2xl border border-border p-4 sm:px-6 shadow-xs">
-        <div className="grid grid-cols-3 gap-2 sm:gap-4">
+      <div className="bg-white dark:bg-[#132220] rounded-2xl border border-border p-3 sm:p-4 sm:px-6 shadow-xs">
+        <div className="grid grid-cols-3 gap-1.5 sm:gap-4">
           {[
-            { step: 1, title: "Chọn vé & Giữ chỗ", subtitle: "Chọn suất & số lượng" },
-            { step: 2, title: "Thông tin & Thanh toán", subtitle: "Khóa chỗ trong 10 phút" },
-            { step: 3, title: "Nhận vé điện tử", subtitle: "Mã QR & PDF tức thì" },
+            { step: 1, shortTitle: "Chọn vé", title: "Chọn vé & Giữ chỗ", subtitle: "Chọn suất & số lượng" },
+            { step: 2, shortTitle: "Thanh toán", title: "Thông tin & Thanh toán", subtitle: "Khóa chỗ trong 10 phút" },
+            { step: 3, shortTitle: "Nhận vé", title: "Nhận vé điện tử", subtitle: "Mã QR & PDF tức thì" },
           ].map((item) => {
             const done = currentStep > item.step;
             const active = currentStep === item.step;
             return (
-              <div key={item.step} className="flex items-center gap-2.5 sm:gap-3">
+              <div key={item.step} className="flex items-center gap-1.5 sm:gap-3">
                 <span
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-extrabold transition-colors ${
+                  className={`flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-full text-[11px] sm:text-xs font-extrabold transition-colors ${
                     done
                       ? "bg-emerald-600 text-white"
                       : active
@@ -574,13 +702,14 @@ function BookingForm({
                 </span>
                 <div className="min-w-0">
                   <p
-                    className={`text-xs font-bold truncate ${
+                    className={`text-[11px] sm:text-xs font-bold leading-tight ${
                       active || done
                         ? "text-slate-900 dark:text-white"
                         : "text-slate-400 dark:text-slate-500"
                     }`}
                   >
-                    {item.title}
+                    <span className="sm:hidden">{item.shortTitle}</span>
+                    <span className="hidden sm:inline truncate block">{item.title}</span>
                   </p>
                   <p className="text-[11px] text-slate-400 hidden sm:block truncate">
                     {item.subtitle}
@@ -615,7 +744,7 @@ function BookingForm({
             <CountdownTimer
               key={hold.orderId}
               expiresAt={hold.expiresAt}
-              onExpire={() => setExpired(true)}
+              onExpire={handleHoldExpire}
             />
           </div>
         </div>
@@ -767,7 +896,7 @@ function BookingForm({
                     value={buyerName}
                     onChange={(e) => setBuyerName(e.target.value)}
                     placeholder="Nhập họ và tên người mua"
-                    className="w-full h-10 px-3 text-xs rounded-xl border border-border bg-background focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                    className="w-full h-10 px-3 text-base sm:text-xs rounded-xl border border-border bg-background focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
                   />
                 </div>
 
@@ -780,7 +909,7 @@ function BookingForm({
                     value={buyerEmail}
                     onChange={(e) => setBuyerEmail(e.target.value)}
                     placeholder="email@domain.com"
-                    className="w-full h-10 px-3 text-xs rounded-xl border border-border bg-background focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                    className="w-full h-10 px-3 text-base sm:text-xs rounded-xl border border-border bg-background focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
                   />
                 </div>
 
@@ -793,7 +922,7 @@ function BookingForm({
                     value={buyerPhone}
                     onChange={(e) => setBuyerPhone(e.target.value)}
                     placeholder="VD: 0901 234 567 (tùy chọn)"
-                    className="w-full h-10 px-3 text-xs rounded-xl border border-border bg-background focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                    className="w-full h-10 px-3 text-base sm:text-xs rounded-xl border border-border bg-background focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
                   />
                 </div>
 
@@ -806,7 +935,7 @@ function BookingForm({
                     value={buyerAddress}
                     onChange={(e) => setBuyerAddress(e.target.value)}
                     placeholder="Quận/Huyện, Tỉnh/Thành phố"
-                    className="w-full h-10 px-3 text-xs rounded-xl border border-border bg-background focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                    className="w-full h-10 px-3 text-base sm:text-xs rounded-xl border border-border bg-background focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
                   />
                 </div>
               </div>
@@ -863,7 +992,7 @@ function BookingForm({
                         setHolderNames((prev) => ({ ...prev, [idx]: e.target.value }))
                       }
                       placeholder="Họ tên người tham dự (khớp CCCD)"
-                      className="w-full h-9 px-3 text-xs rounded-lg border border-border bg-white dark:bg-[#132220] focus:outline-none focus:border-[#0F766E]"
+                      className="w-full h-10 sm:h-9 px-3 text-base sm:text-xs rounded-lg border border-border bg-white dark:bg-[#132220] focus:outline-none focus:border-[#0F766E]"
                     />
                   </div>
                 ))}
@@ -899,24 +1028,42 @@ function BookingForm({
               ) : (
                 <>
                   {/* Payment Method Selector */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {[
+                      {
+                        id: "VNPAY" as const,
+                        title: "Cổng VNPay",
+                        desc: vnpayEnabled
+                          ? "ATM nội địa · VNPAY-QR · Visa/Master"
+                          : "Cần cấu hình TMN Code & Hash Secret (.env)",
+                        badge: vnpayEnabled ? "Sandbox" : "Chưa bật",
+                        badgeReady: vnpayEnabled,
+                        icon: Landmark,
+                      },
                       {
                         id: "QRPAY" as const,
                         title: "VietQR Ngân hàng",
-                        desc: "Quét QR chuyển khoản 24/7",
+                        desc: payosEnabled
+                          ? "Quét QR chuyển khoản 24/7 qua PayOS"
+                          : "Cần cấu hình Client ID, API Key & Checksum Key (.env)",
+                        badge: payosEnabled ? "PayOS" : "Chưa bật",
+                        badgeReady: payosEnabled,
                         icon: QrCode,
                       },
                       {
                         id: "WALLET" as const,
                         title: "Ví điện tử",
                         desc: "MoMo · ZaloPay · ShopeePay",
+                        badge: null,
+                        badgeReady: true,
                         icon: Wallet,
                       },
                       {
                         id: "CARD" as const,
                         title: "Thẻ quốc tế",
                         desc: "Visa · MasterCard · JCB",
+                        badge: null,
+                        badgeReady: true,
                         icon: CreditCard,
                       },
                     ].map((pm) => {
@@ -937,6 +1084,17 @@ function BookingForm({
                             <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                               <Icon className="h-4 w-4 text-[#0F766E] dark:text-teal-400 shrink-0" />
                               {pm.title}
+                              {pm.badge && (
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                    pm.badgeReady
+                                      ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300"
+                                      : "bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300"
+                                  }`}
+                                >
+                                  {pm.badge}
+                                </span>
+                              )}
                             </span>
                             {active && (
                               <span className="h-2 w-2 rounded-full bg-[#0F766E] dark:bg-teal-400" />
@@ -948,71 +1106,213 @@ function BookingForm({
                     })}
                   </div>
 
-                  {/* VietQR Box */}
-                  {paymentMethod === "QRPAY" && (
-                    <div className="p-5 rounded-2xl border border-teal-200/80 dark:border-teal-800/60 bg-[#F7F5F0]/70 dark:bg-[#0B1615]/60 space-y-4">
-                      <div className="grid grid-cols-1 md:grid-cols-[170px_1fr] gap-5 items-center">
-                        <div className="flex flex-col items-center justify-center p-3 bg-white rounded-2xl border border-border shadow-xs mx-auto md:mx-0">
-                          <QRCodeSVG
-                            value={`00020101021238580010A0000007270128000697041501101019283847565303704540${hold.totalAmount}5802VN62130809${hold.orderCode}6304`}
-                            size={140}
-                          />
-                          <p className="text-[10px] text-slate-600 mt-2 font-mono font-bold">
-                            VietQR • Napas 247
+                  {/* VNPay Box */}
+                  {paymentMethod === "VNPAY" && (
+                    <div className="p-5 rounded-2xl border border-teal-200/80 dark:border-teal-800/60 bg-[#F7F5F0]/70 dark:bg-[#0B1615]/60 space-y-4 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="font-bold text-sm text-slate-900 dark:text-white">
+                            Thanh toán trực tuyến qua cổng VNPay
+                          </p>
+                          <p className="text-slate-500 mt-0.5">
+                            Bạn sẽ được chuyển hướng sang trang thanh toán an toàn của VNPay và quay lại EzTicket sau khi xác nhận.
                           </p>
                         </div>
+                        <span
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                            vnpayEnabled
+                              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                              : "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                          }`}
+                        >
+                          {vnpayEnabled ? "Cổng VNPay sẵn sàng" : "VNPay chưa bật"}
+                        </span>
+                      </div>
 
-                        <div className="space-y-2 text-xs">
-                          <div className="flex justify-between items-center py-1.5 border-b border-border/70">
-                            <span className="text-slate-500">Ngân hàng thụ hưởng</span>
-                            <span className="font-bold text-slate-900 dark:text-white">
-                              VietinBank (Napas 247)
-                            </span>
+                      {!vnpayEnabled && (
+                        <div className="p-3 rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/80 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 text-[11px] leading-relaxed">
+                          Cổng VNPay đang tắt trên backend (<code className="font-mono font-bold">VNPAY_ENABLED=false</code>). Hãy điền <code className="font-mono font-bold">VNPAY_TMN_CODE</code>, <code className="font-mono font-bold">VNPAY_HASH_SECRET</code> và đặt <code className="font-mono font-bold">VNPAY_ENABLED=true</code> trong <code className="font-mono">ezticket-backend/.env</code> rồi khởi động lại backend.
+                        </div>
+                      )}
+
+                      <div className="space-y-2">
+                        <label
+                          htmlFor="vnpay-bank-code"
+                          className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 block"
+                        >
+                          Kênh thanh toán VNPay
+                        </label>
+                        <select
+                          id="vnpay-bank-code"
+                          value={vnpayBankCode}
+                          onChange={(e) => setVnpayBankCode(e.target.value)}
+                          className="w-full sm:max-w-sm h-10 sm:h-9 px-3 text-base sm:text-xs rounded-xl border border-border bg-white dark:bg-[#132220] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
+                        >
+                          <option value="NCB">Thẻ nội địa NCB (Dùng thẻ test Sandbox)</option>
+                          <option value="">Chọn tất cả phương thức tại cổng VNPay</option>
+                          <option value="VNPAYQR">Quét mã VNPAY-QR</option>
+                          <option value="INTCARD">Thẻ thanh toán quốc tế (Visa / MasterCard / JCB)</option>
+                        </select>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* VietQR (PayOS) Box */}
+                  {paymentMethod === "QRPAY" && (
+                    <div className="p-5 rounded-2xl border border-teal-200/80 dark:border-teal-800/60 bg-[#F7F5F0]/70 dark:bg-[#0B1615]/60 space-y-4 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="font-bold text-sm text-slate-900 dark:text-white">
+                            Chuyển khoản ngân hàng VietQR qua PayOS
+                          </p>
+                          <p className="text-slate-500 mt-0.5">
+                            Quét mã QR bằng ứng dụng ngân hàng bất kỳ, hệ thống tự động đối soát và phát hành vé ngay sau khi chuyển khoản.
+                          </p>
+                        </div>
+                        <span
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                            payosEnabled
+                              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                              : "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                          }`}
+                        >
+                          {payosEnabled ? "PayOS VietQR sẵn sàng" : "PayOS chưa bật"}
+                        </span>
+                      </div>
+
+                      {!payosEnabled ? (
+                        <div className="p-3 rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/80 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 text-[11px] leading-relaxed">
+                          Cổng PayOS VietQR đang tắt trên backend (<code className="font-mono font-bold">PAYOS_ENABLED=false</code>). Hãy điền <code className="font-mono font-bold">PAYOS_CLIENT_ID</code>, <code className="font-mono font-bold">PAYOS_API_KEY</code>, <code className="font-mono font-bold">PAYOS_CHECKSUM_KEY</code> và đặt <code className="font-mono font-bold">PAYOS_ENABLED=true</code> trong <code className="font-mono">ezticket-backend/.env</code> rồi khởi động lại backend.
+                        </div>
+                      ) : hold.totalAmount > 0 && hold.totalAmount < 2000 ? (
+                        <div className="p-3 rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/80 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 text-[11px] leading-relaxed">
+                          PayOS VietQR yêu cầu giá trị giao dịch tối thiểu <strong>2.000 ₫</strong>. Vui lòng chọn thêm vé hoặc phương thức khác.
+                        </div>
+                      ) : !payosQr ? (
+                        <div className="p-4 rounded-xl border border-dashed border-teal-300 dark:border-teal-800 bg-white/80 dark:bg-[#132220]/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="space-y-1 text-slate-600 dark:text-slate-300">
+                            <p className="font-semibold text-slate-900 dark:text-white">
+                              Sẵn sàng tạo mã QR chuyển khoản ({money(hold.totalAmount)})
+                            </p>
+                            <p className="text-[11px]">
+                              Kiểm tra thông tin người nhận vé phía trên rồi bấm{" "}
+                              <strong>&ldquo;Tạo mã VietQR&rdquo;</strong> để hiển thị mã QR ngân hàng.
+                            </p>
                           </div>
-                          <div className="flex justify-between items-center py-1.5 border-b border-border/70">
-                            <span className="text-slate-500">Số tài khoản</span>
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono font-bold text-slate-900 dark:text-white">
-                                1019 2838 4756
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => copyToClipboard("101928384756", "Số tài khoản")}
-                                className="text-[11px] text-[#0F766E] dark:text-teal-400 hover:underline flex items-center gap-0.5 cursor-pointer font-semibold"
-                              >
-                                <Copy className="h-3 w-3" /> Sao chép
-                              </button>
+                        </div>
+                      ) : (
+                        <div className="space-y-4">
+                          <div className="grid grid-cols-1 md:grid-cols-[180px_1fr] gap-5 items-center">
+                            <div
+                              ref={qrContainerRef}
+                              className="flex flex-col items-center justify-center p-3 bg-white rounded-2xl border border-border shadow-xs mx-auto md:mx-0"
+                            >
+                              <QRCodeSVG value={payosQr.qrCode} size={152} />
+                              <p className="text-[10px] text-slate-600 mt-2 font-mono font-bold">
+                                VietQR • Napas 247 • PayOS
+                              </p>
+                            </div>
+
+                            <div className="space-y-2 text-xs">
+                              <div className="flex justify-between items-center py-1.5 border-b border-border/70">
+                                <span className="text-slate-500">Ngân hàng (BIN)</span>
+                                <span className="font-bold text-slate-900 dark:text-white">
+                                  {payosQr.bin ? `Napas BIN ${payosQr.bin}` : "Napas 247"}
+                                </span>
+                              </div>
+                              <div className="flex justify-between items-center py-1.5 border-b border-border/70">
+                                <span className="text-slate-500">Số tài khoản</span>
+                                <div className="flex items-center gap-2">
+                                  <span className="font-mono font-bold text-slate-900 dark:text-white">
+                                    {payosQr.accountNumber}
+                                  </span>
+                                  {payosQr.accountNumber && (
+                                    <button
+                                      type="button"
+                                      onClick={() => copyToClipboard(payosQr.accountNumber, "Số tài khoản")}
+                                      className="text-[11px] text-[#0F766E] dark:text-teal-400 hover:underline flex items-center gap-0.5 cursor-pointer font-semibold"
+                                    >
+                                      <Copy className="h-3 w-3" /> Sao chép
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="flex justify-between items-center py-1.5 border-b border-border/70">
+                                <span className="text-slate-500">Chủ tài khoản</span>
+                                <span className="font-bold text-slate-900 dark:text-white text-right">
+                                  {payosQr.accountName || "Tài khoản PayOS"}
+                                </span>
+                              </div>
+                              <div className="flex justify-between items-center py-1.5 border-b border-border/70">
+                                <span className="text-slate-500">Số tiền chính xác</span>
+                                <span className="font-extrabold font-mono text-[#0F766E] dark:text-teal-400 text-sm">
+                                  {money(payosQr.amount)}
+                                </span>
+                              </div>
+                              <div className="flex justify-between items-center py-1.5">
+                                <span className="text-slate-500">Nội dung chuyển khoản</span>
+                                <div className="flex items-center gap-2">
+                                  <span className="font-mono font-bold text-[#0F766E] dark:text-teal-300 bg-[#E6F4F1] dark:bg-teal-950/70 px-2 py-0.5 rounded">
+                                    {payosQr.description}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => copyToClipboard(payosQr.description, "Nội dung CK")}
+                                    className="text-[11px] text-[#0F766E] dark:text-teal-400 hover:underline flex items-center gap-0.5 cursor-pointer font-semibold"
+                                  >
+                                    <Copy className="h-3 w-3" /> Sao chép
+                                  </button>
+                                </div>
+                              </div>
                             </div>
                           </div>
-                          <div className="flex justify-between items-center py-1.5 border-b border-border/70">
-                            <span className="text-slate-500">Chủ tài khoản</span>
-                            <span className="font-bold text-slate-900 dark:text-white">
-                              CONG TY EZTICKET VIET NAM
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60 text-[11px]">
+                            <span className="inline-flex items-center gap-1.5 text-[#0F766E] dark:text-teal-400 font-semibold">
+                              <span className="h-2 w-2 rounded-full bg-[#0F766E] animate-pulse" />
+                              Đang chờ quét mã — tự động phát hành vé ngay sau khi nhận tiền
                             </span>
-                          </div>
-                          <div className="flex justify-between items-center py-1.5 border-b border-border/70">
-                            <span className="text-slate-500">Số tiền chính xác</span>
-                            <span className="font-extrabold font-mono text-[#0F766E] dark:text-teal-400 text-sm">
-                              {money(hold.totalAmount)}
-                            </span>
-                          </div>
-                          <div className="flex justify-between items-center py-1.5">
-                            <span className="text-slate-500">Nội dung chuyển khoản</span>
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono font-bold text-[#0F766E] dark:text-teal-300 bg-[#E6F4F1] dark:bg-teal-950/70 px-2 py-0.5 rounded">
-                                {hold.orderCode}
-                              </span>
+                            <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
                               <button
                                 type="button"
-                                onClick={() => copyToClipboard(hold.orderCode, "Nội dung CK")}
-                                className="text-[11px] text-[#0F766E] dark:text-teal-400 hover:underline flex items-center gap-0.5 cursor-pointer font-semibold"
+                                onClick={async () => {
+                                  try {
+                                    const statusRes = await api.get<Payment>(`/payments/orders/${hold.orderId}`);
+                                    setPayment(statusRes);
+                                    if (statusRes.orderStatus === "PAID") {
+                                      saveBooking(storageKey, null);
+                                      toast.success("Thanh toán thành công! Vé điện tử đã được phát hành.");
+                                      void refresh().catch(() => {});
+                                    } else {
+                                      toast.info(statusRes.message || "Chưa ghi nhận chuyển khoản, hệ thống vẫn đang kiểm tra.");
+                                    }
+                                  } catch (err) {
+                                    toast.error(err instanceof Error ? err.message : "Không thể kiểm tra trạng thái.");
+                                  }
+                                }}
+                                className="h-10 sm:h-auto px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg bg-[#0F766E]/10 hover:bg-[#0F766E]/20 text-[#0F766E] dark:text-teal-300 font-semibold cursor-pointer transition-colors"
                               >
-                                <Copy className="h-3 w-3" /> Sao chép
+                                Kiểm tra thanh toán ngay
                               </button>
+                              <button
+                                type="button"
+                                onClick={downloadPayosQrImage}
+                                className="inline-flex items-center justify-center gap-1.5 h-10 sm:h-auto px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg border border-border hover:border-[#0F766E] text-slate-700 dark:text-slate-200 font-semibold cursor-pointer transition-colors"
+                              >
+                                <Download className="h-3.5 w-3.5 sm:h-3 sm:w-3" /> Lưu ảnh QR
+                              </button>
+                              <a
+                                href={payosQr.checkoutUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center justify-center gap-1.5 h-10 sm:h-auto px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg border border-border hover:border-[#0F766E] text-slate-700 dark:text-slate-200 font-semibold transition-colors"
+                              >
+                                <ExternalLink className="h-3.5 w-3.5 sm:h-3 sm:w-3" /> Mở trang PayOS
+                              </a>
                             </div>
                           </div>
                         </div>
-                      </div>
+                      )}
                     </div>
                   )}
 
@@ -1154,19 +1454,37 @@ function BookingForm({
               </div>
 
               <div className="space-y-2.5 pt-1">
-                <Button
+                  <Button
                   type="button"
                   variant="default"
                   onClick={checkout}
-                  disabled={busy}
+                  disabled={
+                    busy ||
+                    (hold.totalAmount > 0 && paymentMethod === "VNPAY" && !vnpayEnabled) ||
+                    (hold.totalAmount > 0 &&
+                      paymentMethod === "QRPAY" &&
+                      (!payosEnabled || hold.totalAmount < 2000))
+                  }
                   className="w-full h-11 bg-[#0F766E] hover:bg-[#115E59] text-white font-bold text-xs sm:text-sm rounded-xl shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all"
                 >
-                  <Zap className="h-4 w-4 text-amber-300 fill-amber-300" />
+                  {hold.totalAmount > 0 && paymentMethod === "VNPAY" ? (
+                    <ExternalLink className="h-4 w-4 text-amber-300" />
+                  ) : hold.totalAmount > 0 && paymentMethod === "QRPAY" ? (
+                    <QrCode className="h-4 w-4 text-amber-300" />
+                  ) : (
+                    <Zap className="h-4 w-4 text-amber-300 fill-amber-300" />
+                  )}
                   {busy
                     ? "Đang xử lý…"
                     : hold.totalAmount === 0
                       ? "Xác nhận vé miễn phí"
-                      : `Thanh toán ngay (${money(hold.totalAmount)})`}
+                      : paymentMethod === "VNPAY"
+                        ? `Thanh toán qua VNPay (${money(hold.totalAmount)})`
+                        : paymentMethod === "QRPAY"
+                          ? payosQr
+                            ? `Hiển thị lại mã VietQR (${money(hold.totalAmount)})`
+                            : `Tạo mã VietQR (${money(hold.totalAmount)})`
+                          : `Thanh toán ngay (${money(hold.totalAmount)})`}
                 </Button>
 
                 <Button
@@ -1294,7 +1612,7 @@ function BookingForm({
                           size="sm"
                           aria-label={"Giảm vé " + tier.name}
                           disabled={quantity === 0}
-                          className="h-9 w-9 p-0 rounded-xl"
+                          className="h-10 w-10 sm:h-9 sm:w-9 p-0 rounded-xl"
                           onClick={() =>
                             setQuantities((current) => ({
                               ...current,
@@ -1302,7 +1620,7 @@ function BookingForm({
                             }))
                           }
                         >
-                          <Minus className="h-3.5 w-3.5" />
+                          <Minus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                         </Button>
                         <span className="w-7 text-center font-extrabold font-mono text-sm">
                           {quantity}
@@ -1312,7 +1630,7 @@ function BookingForm({
                           size="sm"
                           aria-label={"Tăng vé " + tier.name}
                           disabled={!selectable || quantity >= maximum}
-                          className="h-9 w-9 p-0 rounded-xl"
+                          className="h-10 w-10 sm:h-9 sm:w-9 p-0 rounded-xl"
                           onClick={() =>
                             setQuantities((current) => ({
                               ...current,
@@ -1320,7 +1638,7 @@ function BookingForm({
                             }))
                           }
                         >
-                          <Plus className="h-3.5 w-3.5" />
+                          <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                         </Button>
                       </div>
                     </div>
@@ -1340,13 +1658,13 @@ function BookingForm({
 
               <div className="p-5 space-y-4">
                 <div className="flex items-center gap-3 pb-3 border-b border-border">
-                  <img
-                    src={catalog.bannerUrl || "/event-placeholder.svg"}
-                    alt=""
-                    onError={(e) => {
-                      e.currentTarget.src = "/event-placeholder.svg";
-                    }}
-                    className="h-12 w-16 rounded-lg object-cover border border-border shrink-0"
+                  <EventImage
+                    src={catalog.bannerUrl}
+                    alt={catalog.title}
+                    fill={false}
+                    width={64}
+                    height={48}
+                    className="h-12 w-16 rounded-lg object-cover border border-border shrink-0 bg-muted"
                   />
                   <div className="min-w-0">
                     <p className="font-bold text-xs text-slate-900 dark:text-white line-clamp-2">
@@ -1404,6 +1722,71 @@ function BookingForm({
               </div>
             </aside>
           </div>
+        </div>
+      )}
+
+      {/* Mobile & Tablet Sticky Bottom Bar for Phase 1 & Phase 2 */}
+      {!paid && (
+        <div
+          data-testid="mobile-booking-bar"
+          className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#132220]/95 backdrop-blur-md border-t border-border px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-2xl flex items-center justify-between gap-3"
+        >
+          {hold && holding ? (
+            <>
+              <div className="min-w-0">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  Giữ chỗ <strong className="font-mono">{hold.orderCode}</strong>
+                </p>
+                <p className="text-base font-extrabold font-mono text-[#0F766E] dark:text-teal-400">
+                  {money(hold.totalAmount)}
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="default"
+                onClick={checkout}
+                disabled={
+                  busy ||
+                  (hold.totalAmount > 0 && paymentMethod === "VNPAY" && !vnpayEnabled) ||
+                  (hold.totalAmount > 0 &&
+                    paymentMethod === "QRPAY" &&
+                    (!payosEnabled || hold.totalAmount < 2000))
+                }
+                className="h-11 px-4 bg-[#0F766E] hover:bg-[#115E59] text-white font-bold text-xs rounded-xl shrink-0"
+              >
+                {busy
+                  ? "Đang xử lý…"
+                  : hold.totalAmount === 0
+                    ? "Xác nhận vé miễn phí"
+                    : paymentMethod === "VNPAY"
+                      ? "Thanh toán VNPay"
+                      : paymentMethod === "QRPAY"
+                        ? payosQr
+                          ? "Hiện lại VietQR"
+                          : "Tạo mã VietQR"
+                        : "Thanh toán ngay"}
+              </Button>
+            </>
+          ) : (
+            <>
+              <div className="min-w-0">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Đã chọn <strong>{count} vé</strong>
+                </p>
+                <p className="text-base font-extrabold font-mono text-[#0F766E] dark:text-teal-400">
+                  {money(total)}
+                </p>
+              </div>
+              <Button
+                type="button"
+                className="h-11 px-5 bg-[#0F766E] hover:bg-[#115E59] text-white font-bold text-xs rounded-xl shrink-0"
+                disabled={!owner || !selectionValid || busy}
+                onClick={createHold}
+              >
+                {busy ? "Đang giữ vé…" : "Giữ vé 10 phút"}
+              </Button>
+            </>
+          )}
         </div>
       )}
     </div>
