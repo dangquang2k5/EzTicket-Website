@@ -9,6 +9,7 @@ Sau khi thiết lập lần đầu, mỗi lần dùng bạn chỉ cần bật Do
 | Frontend Next.js | Container `ezticket-frontend` | http://localhost:3000 |
 | PostgreSQL | Container `ezticket-postgres` | localhost:5432 |
 | Redis | Container `ezticket-redis` | localhost:6379 |
+| Mailpit | Container `ezticket-mailpit` | http://localhost:8025 |
 | Backend Spring Boot | IntelliJ trên Windows | http://localhost:8080 |
 
 Frontend được build sẵn trong image nên lúc mở Docker không cần chạy `npm run dev` hoặc giữ một Terminal Node.js trên Windows.
@@ -27,7 +28,7 @@ Frontend được build sẵn trong image nên lúc mở Docker không cần ch�
 
    Lần đầu cần Internet để tải image Node.js, các npm dependency và font dùng khi build Next.js. Những lần khởi động container sau dùng lại image đã build.
 
-4. Kiểm tra ba container đang chạy; frontend sẽ chuyển sang `healthy` khi trang đăng nhập phản hồi.
+4. Kiểm tra bốn container đang chạy. Frontend chuyển sang `healthy` khi trang đăng nhập phản hồi.
 5. Chuẩn bị `ezticket-backend/.env` theo `.env.example`. Khi dùng compose local, các biến kết nối là:
 
    ```dotenv
@@ -37,6 +38,10 @@ Frontend được build sẵn trong image nên lúc mở Docker không cần ch�
    REDIS_HOST=localhost
    REDIS_PORT=6379
    REDIS_SSL=false
+   MAIL_HOST=localhost
+   MAIL_PORT=1025
+   MAIL_SMTP_AUTH=false
+   DEMO_PAYMENT_ENABLED=false
    ```
 
    `JWT_SECRET` phải có giá trị Base64 phù hợp với mã JWT của dự án. Trên máy Quang, `.env` local đã được tạo; giữ lại khóa hiện có. Các file `.env` không được đưa vào image frontend và không được commit.
@@ -45,6 +50,20 @@ Frontend được build sẵn trong image nên lúc mở Docker không cần ch�
 7. Mở [http://localhost:3000](http://localhost:3000). Có thể đăng ký rồi đăng nhập để kiểm tra kết nối frontend/backend.
 
 Nếu bạn mới mở dự án trong IntelliJ nhưng chưa bấm Run thì backend chưa hoạt động. Trang web có thể vẫn mở, còn đăng nhập và các thao tác gọi API cần backend chạy.
+
+## Kiểm tra đăng nhập, thanh toán và email
+
+Frontend gửi đăng nhập, gia hạn và đăng xuất qua đường dẫn `/api/auth/...` cùng tên miền web. Next.js chuyển yêu cầu tới backend. Cookie gia hạn vẫn dùng `HttpOnly` và `SameSite=Strict`. WebSocket và các API nghiệp vụ tiếp tục dùng `NEXT_PUBLIC_API_URL`.
+
+- Khi chạy Next.js trên máy, đích chuyển tiếp mặc định là `NEXT_PUBLIC_API_URL` hoặc `http://localhost:8080`.
+- Docker Compose dùng `http://host.docker.internal:8080` để frontend gọi backend IntelliJ trên máy. Khi chạy cả hai container trên cùng mạng, có thể đặt `API_PROXY_TARGET=http://backend:8080` trong `ezticket-backend/.env`. Bỏ dòng này khi quay lại IntelliJ. Sau khi đổi đích, build lại frontend.
+- Trong DevTools → Network, kiểm tra đăng nhập và gia hạn trả `200`, đăng xuất trả `204`. Sau khi đăng xuất, gia hạn phải trả `401`.
+
+Thanh toán giả lập mặc định tắt. Vé miễn phí vẫn có thể được phát hành. Nếu chưa bật VNPay hoặc PayOS thì vé có giá chưa thể thanh toán. Khi cần demo riêng trên máy, đặt `DEMO_PAYMENT_ENABLED=true` trong `ezticket-backend/.env` và khởi động lại backend. Các lựa chọn ví và thẻ sẽ có nhãn **Demo**. Đặt lại `false` sau khi thử. Profile `prod` và `production` luôn chặn thanh toán giả lập.
+
+Sau khi tạo liên kết VNPay hoặc mã PayOS, mỗi đơn chỉ dùng một cổng. Nếu chưa trả tiền, chọn **Hủy giữ chỗ & chọn lại**, sau đó tạo đơn mới để đổi cổng. Nếu đã chuyển tiền, giữ mã đơn và kiểm tra lịch sử thanh toán trước khi thao tác tiếp.
+
+Với Mailpit, mở [hộp thư cục bộ](http://localhost:8025) để kiểm tra thư xác nhận cùng PDF hoặc thư đặt lại mật khẩu. SMTP có tài khoản cần `MAIL_SMTP_AUTH=true` và thông tin của dịch vụ gửi thư.
 
 ## Những lần sử dụng tiếp theo
 

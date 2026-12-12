@@ -17,6 +17,7 @@ import huce.fit.ezticket_backend.exception.PaymentException;
 import huce.fit.ezticket_backend.repository.OrderRepository;
 import huce.fit.ezticket_backend.service.payment.FreeOrderService;
 import huce.fit.ezticket_backend.service.payment.MockPaymentService;
+import huce.fit.ezticket_backend.service.payment.DemoPaymentPolicy;
 import huce.fit.ezticket_backend.service.payment.PayosCheckoutService;
 import huce.fit.ezticket_backend.service.payment.PayosWebhookService;
 import huce.fit.ezticket_backend.service.payment.VnpayCheckoutService;
@@ -46,6 +47,7 @@ public class PaymentsService {
     private final PayosCheckoutService payosCheckout;
     private final PayosWebhookService payosWebhooks;
     private final PayosProperties payosProperties;
+    private final DemoPaymentPolicy demoPayments;
 
     public PaymentsService(
             MockPaymentService mockPayments,
@@ -55,13 +57,14 @@ public class PaymentsService {
             VnpayNotificationService vnpayNotifications,
             VnpayProperties vnpayProperties) {
         this(mockPayments, freeOrders, orderRepository, vnpayCheckout, vnpayNotifications, vnpayProperties,
-                null, null, null);
+                null, null, null, new DemoPaymentPolicy(false));
     }
 
     public PaymentConfigResponse getPaymentConfig() {
         return new PaymentConfigResponse(
                 vnpayProperties.isReady(),
-                payosProperties != null && payosProperties.isReady());
+                payosProperties != null && payosProperties.isReady(),
+                demoPayments.enabled());
     }
 
     public PayosCheckoutResponse createPayosCheckout(

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { apiClient, getApiBaseUrl, refreshAccessToken } from "@/lib/api";
+import { apiClient, refreshAccessToken } from "@/lib/api";
 import { clearSession, saveSession, tokenExpiresAt, SESSION_EVENT, TOKEN_KEY, USER_KEY } from "@/lib/session";
 
 export interface UserSession {
@@ -85,7 +85,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
   const logout = () => {
     clearSession();
-    void fetch(getApiBaseUrl() + "/api/auth/logout", { method: "POST", credentials: "include" }).catch(() => {});
+    void fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).catch(() => {});
   };
   return <AuthContext.Provider value={{ user, token, isAuthenticated: !!user, isLoading: !hydrated || pending, login, register, logout }}>
     {children}

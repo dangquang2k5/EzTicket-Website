@@ -192,7 +192,7 @@ class OrdersAndPaymentsControllersUnitTest {
 
     @Test
     void paymentConfig_gatewaysEnabled_returnsEnabledFlags() throws Exception {
-        when(paymentsService.getPaymentConfig()).thenReturn(new PaymentConfigResponse(true, true));
+        when(paymentsService.getPaymentConfig()).thenReturn(new PaymentConfigResponse(true, true, false));
         mockMvc.perform(get("/api/payments/config"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.vnpayEnabled").value(true))

@@ -55,6 +55,7 @@ services:
       REDIS_PASSWORD: ""
       MAIL_HOST: mailpit
       MAIL_PORT: 1025
+      MAIL_SMTP_AUTH: "false"
       TICKET_PDF_DIR: /app/storage/tickets
     ports:
       - "127.0.0.1:8080:8080"
@@ -74,6 +75,9 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_API_URL: http://localhost:8080
+        API_PROXY_TARGET: ${API_PROXY_TARGET:-http://host.docker.internal:8080}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     image: ezticket-frontend:local
     container_name: ezticket-frontend
     restart: always

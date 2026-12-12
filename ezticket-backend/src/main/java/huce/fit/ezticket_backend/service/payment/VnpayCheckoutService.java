@@ -60,22 +60,17 @@ public class VnpayCheckoutService {
             throw new PaymentException(HttpStatus.CONFLICT, "HOLD_EXPIRED",
                     "Thời gian giữ vé đã hết. Vui lòng đặt lại.");
         }
+        if (order.getPaymentRequestRef() != null && !"VNPAY".equals(order.getPaymentMethod())) {
+            throw PaymentException.providerLocked();
+        }
         VnpayGateway.amountInMinorUnits(order.getTotalAmount());
         if (order.getPaymentRequestRef() == null) {
             order.setPaymentRequestRef("EZ" + UUID.randomUUID().toString().replace("-", ""));
             order.setPaymentRequestedAt(now.truncatedTo(ChronoUnit.SECONDS));
             order.setPaymentMethod("VNPAY");
             order.setPaymentStatus(PaymentStatus.PENDING);
-        } else {
-            if (order.getPaymentRequestedAt() == null) {
-                order.setPaymentRequestedAt(now.truncatedTo(ChronoUnit.SECONDS));
-            }
-            if (!"VNPAY".equals(order.getPaymentMethod())) {
-                order.setPaymentRequestRef("EZ" + UUID.randomUUID().toString().replace("-", ""));
-                order.setPaymentRequestedAt(now.truncatedTo(ChronoUnit.SECONDS));
-                order.setPaymentMethod("VNPAY");
-                order.setPaymentStatus(PaymentStatus.PENDING);
-            }
+        } else if (order.getPaymentRequestedAt() == null) {
+            order.setPaymentRequestedAt(now.truncatedTo(ChronoUnit.SECONDS));
         }
         CheckoutDetailsRequest details = request == null ? null : request.toCheckoutDetails();
         if (details != null) {

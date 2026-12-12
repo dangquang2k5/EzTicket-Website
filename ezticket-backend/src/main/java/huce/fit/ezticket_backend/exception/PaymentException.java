@@ -28,4 +28,9 @@ public class PaymentException extends RuntimeException {
         return new PaymentException(HttpStatus.SERVICE_UNAVAILABLE, "PAYMENT_UNAVAILABLE",
                 "VNPay chưa được cấu hình hoặc tạm thời không khả dụng.");
     }
+
+    public static PaymentException providerLocked() {
+        return new PaymentException(HttpStatus.CONFLICT, "PAYMENT_PROVIDER_LOCKED",
+                "Đơn đã có yêu cầu thanh toán. Nếu chưa trả tiền và muốn đổi cổng, hãy hủy đơn và đặt lại.");
+    }
 }

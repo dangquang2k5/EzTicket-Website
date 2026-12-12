@@ -13,7 +13,7 @@ function eventFixture(id = 1, free = false) {
     ticketTypes: [tier], showings: [showing] };
 }
 
-async function backend(context: BrowserContext, options: { admin?: boolean; free?: boolean; paged?: boolean; vnpayEnabled?: boolean; payosEnabled?: boolean } = {}) {
+async function backend(context: BrowserContext, options: { admin?: boolean; free?: boolean; paged?: boolean; vnpayEnabled?: boolean; payosEnabled?: boolean; demoEnabled?: boolean } = {}) {
   const event = eventFixture(1, options.free);
   const state = { paid: false, held: false, refreshes: 0, denyRefresh: false, blockRefresh: false,
     releaseRefresh: () => {}, checkInFails: false, verifies: [] as unknown[], checkIns: [] as unknown[], checkoutCalls: 0,
@@ -24,7 +24,7 @@ async function backend(context: BrowserContext, options: { admin?: boolean; free
   }, { admin: !!options.admin });
   const ticket = (index: number) => ({ code: "TICKET-" + index, showingId: 11, eventTitle: "Ticket " + index,
     eventTime: "2099-12-01T19:00:00+07:00", venue: "Hà Nội", ticketType: "VIP", status: "VALID" });
-  await context.route("http://localhost:8080/**", async route => {
+  await context.route(url => url.origin === "http://localhost:8080" || url.pathname.startsWith("/api/auth/"), async route => {
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname;
@@ -60,7 +60,7 @@ async function backend(context: BrowserContext, options: { admin?: boolean; free
       await success({ orderId: 17, orderCode: "ORD-REGRESSION", totalAmount: options.free ? 0 : 100000,
         serverTime: new Date().toISOString(), expiresAt: new Date(Date.now() + 600000).toISOString() });
     } else if (path === "/api/payments/config") {
-      await success({ vnpayEnabled: !!options.vnpayEnabled, payosEnabled: !!options.payosEnabled });
+      await success({ vnpayEnabled: !!options.vnpayEnabled, payosEnabled: !!options.payosEnabled, demoEnabled: options.demoEnabled });
     } else if (path === "/api/payments/vnpay/orders/17/checkout") {
       state.vnpayCheckouts.push(request.postDataJSON());
       await success({
@@ -198,7 +198,9 @@ test("a late refresh cannot restore a logged-out session", async ({ page, contex
   await page.getByRole("menuitem", { name: "Đăng xuất" }).click();
   const response = page.waitForResponse(response => response.url().endsWith("/api/auth/refresh"));
   state.releaseRefresh();
-  await (await response).finished();
+  const refresh = await response;
+  expect(new URL(refresh.url()).origin).toBe(new URL(page.url()).origin);
+  await refresh.finished();
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
   expect(await page.evaluate(() => localStorage.getItem("ezticket_token"))).toBeNull();
 });
@@ -262,6 +264,37 @@ test("vnpay checkout sends details and redirects to gateway paymentUrl when enab
     buyerEmail: "buyer@example.test",
     holderNames: ["Test Buyer"],
   });
+});
+
+test("checkout hides demo payments when the server does not enable them", async ({ page, context }) => {
+  await backend(context, { payosEnabled: true });
+  await page.goto("/booking/regression-1?tier=1");
+  await page.getByRole("button", { name: "Giữ vé 10 phút", exact: true }).click();
+  await expect(page.getByText("PayOS VietQR sẵn sàng")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Ví điện tử|Thẻ quốc tế|thanh toán thử/i })).toHaveCount(0);
+});
+
+test("checkout labels local demo payments when explicitly enabled", async ({ page, context }) => {
+  await backend(context, { demoEnabled: true });
+  await page.goto("/booking/regression-1?tier=1");
+  await page.getByRole("button", { name: "Giữ vé 10 phút", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Ví điện tử.*Demo/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Xác nhận thanh toán thử/ })).toBeEnabled();
+});
+
+test("issued PayOS link locks the provider even after reloading the hold", async ({ page, context }) => {
+  await backend(context, { vnpayEnabled: true, payosEnabled: true });
+  await page.goto("/booking/regression-1?tier=1");
+  await page.getByRole("button", { name: "Giữ vé 10 phút", exact: true }).click();
+  const vnpay = page.getByRole("button", { name: /Cổng VNPay/ });
+  await expect(vnpay).toBeEnabled();
+  await page.getByRole("button", { name: /VietQR Ngân hàng/ }).click();
+  await page.getByRole("button", { name: /Tạo mã VietQR/ }).click();
+  await expect(page.getByText(/Đơn này đang chờ thanh toán qua PayOS/)).toBeVisible();
+  await expect(vnpay).toBeDisabled();
+  await page.reload();
+  await expect(page.getByText("PayOS VietQR sẵn sàng")).toBeVisible();
+  await expect(vnpay).toBeDisabled();
 });
 
 test("payos vietqr checkout renders dynamic QR and issues tickets when bank transfer succeeds", async ({ page, context }) => {

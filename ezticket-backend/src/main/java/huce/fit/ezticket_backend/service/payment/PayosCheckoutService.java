@@ -81,22 +81,24 @@ public class PayosCheckoutService {
             throw new PaymentException(HttpStatus.CONFLICT, "HOLD_EXPIRED",
                     "Thời gian giữ vé đã hết. Vui lòng đặt lại.");
         }
+        if (order.getPaymentRequestRef() != null && !METHOD_PAYOS.equals(order.getPaymentMethod())) {
+            throw PaymentException.providerLocked();
+        }
         long expectedAmount = PayosGateway.amountInVnd(order.getTotalAmount());
+        if (order.getPaymentRequestRef() != null) {
+            // Losing the Redis link must not orphan the original reference used by the webhook.
+            return payosLinkStore.get(order.getId())
+                    .filter(link -> toRequestRef(link.payosOrderCode()).equals(order.getPaymentRequestRef())
+                            && link.amount() == expectedAmount)
+                    .orElseThrow(() -> new PaymentException(HttpStatus.CONFLICT, "PAYMENT_LINK_UNAVAILABLE",
+                            "Không thể tải lại mã QR. Hãy kiểm tra trạng thái đơn trước khi hủy và đặt lại."));
+        }
 
         CheckoutDetailsRequest details = request == null ? null : request.toCheckoutDetails();
         if (details != null) {
             checkoutDetailsStore.save(order.getId(), details);
         } else {
             details = checkoutDetailsStore.get(order.getId()).orElse(null);
-        }
-
-        if (METHOD_PAYOS.equals(order.getPaymentMethod()) && order.getPaymentRequestRef() != null) {
-            Optional<PayosCheckoutResponse> cached = payosLinkStore.get(order.getId());
-            if (cached.isPresent()
-                    && toRequestRef(cached.get().payosOrderCode()).equals(order.getPaymentRequestRef())
-                    && cached.get().amount() == expectedAmount) {
-                return cached.get();
-            }
         }
 
         long payosOrderCode = generatePayosOrderCode(order.getId());

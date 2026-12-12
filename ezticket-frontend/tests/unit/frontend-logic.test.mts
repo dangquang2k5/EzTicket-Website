@@ -202,6 +202,8 @@ describe("frontend session & api client", () => {
     globalAny.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/api/auth/refresh")) {
+        assert.equal(url, "/api/auth/refresh");
+        assert.equal(init?.credentials, "same-origin");
         refreshCount += 1;
         return new Response(
           JSON.stringify({ accessToken: "fresh-tok", email: "a@b.vn", role: "ROLE_USER" }),

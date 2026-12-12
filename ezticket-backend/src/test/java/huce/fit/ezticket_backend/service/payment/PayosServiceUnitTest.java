@@ -119,7 +119,7 @@ class PayosServiceUnitTest {
                 vnpayProperties,
                 checkoutService,
                 webhookService,
-                payosProperties);
+                payosProperties, new DemoPaymentPolicy(false));
 
         mockMvc = MockMvcBuilders.standaloneSetup(new PaymentsController(paymentsService))
                 .setControllerAdvice(new GlobalExceptionHandler())
@@ -244,6 +244,34 @@ class PayosServiceUnitTest {
         verify(httpClient).send(reqCaptor.capture(), any());
         assertThat(reqCaptor.getValue().headers().firstValue("x-client-id")).contains("client-id-test");
         assertThat(reqCaptor.getValue().headers().firstValue("x-api-key")).contains("api-key-test");
+    }
+
+    @Test
+    void createCheckout_existingVnpayRequest_rejectsSwitchAndPreservesReference() throws Exception {
+        when(orders.findByIdForUpdate(42L)).thenReturn(Optional.of(order));
+        order.setPaymentMethod("VNPAY");
+        order.setPaymentRequestRef("EZ123");
+
+        assertThatThrownBy(() -> checkoutService.create(42L, "buyer@example.test", null))
+                .isInstanceOf(PaymentException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "PAYMENT_PROVIDER_LOCKED");
+        assertThat(order.getPaymentRequestRef()).isEqualTo("EZ123");
+        assertThat(order.getPaymentMethod()).isEqualTo("VNPAY");
+        verify(httpClient, never()).send(any(), any());
+    }
+
+    @Test
+    void createCheckout_lostPayosCache_preservesOriginalReferenceForWebhook() throws Exception {
+        when(orders.findByIdForUpdate(42L)).thenReturn(Optional.of(order));
+        order.setPaymentMethod("PAYOS");
+        order.setPaymentRequestRef("PAYOS42123456");
+        when(linkStore.get(42L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> checkoutService.create(42L, "buyer@example.test", null))
+                .isInstanceOf(PaymentException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "PAYMENT_LINK_UNAVAILABLE");
+        assertThat(order.getPaymentRequestRef()).isEqualTo("PAYOS42123456");
+        verify(httpClient, never()).send(any(), any());
     }
 
     @Test

@@ -37,6 +37,8 @@ spring:
             enable: false
 
 app:
+  payment:
+    demo-enabled: true
   seed:
     enabled: false
   booking:

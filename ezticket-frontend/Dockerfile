@@ -11,7 +11,9 @@ FROM dependencies AS builder
 # NEXT_PUBLIC_* is embedded in browser JavaScript during next build.
 # The browser runs on the host, where the IntelliJ backend listens on port 8080.
 ARG NEXT_PUBLIC_API_URL=http://localhost:8080
+ARG API_PROXY_TARGET
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} \
+    API_PROXY_TARGET=${API_PROXY_TARGET} \
     NEXT_STANDALONE=true
 
 COPY . .

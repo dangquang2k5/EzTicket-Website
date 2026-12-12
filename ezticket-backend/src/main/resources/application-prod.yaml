@@ -1,5 +1,10 @@
 # Production profile: tat SQL console, tat seed mac dinh, bat buoc secret tu moi truong.
 spring:
+  mail:
+    properties:
+      mail:
+        smtp:
+          auth: ${MAIL_SMTP_AUTH:true}
   jpa:
     show-sql: false
     properties:
