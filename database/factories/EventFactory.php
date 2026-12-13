@@ -18,7 +18,7 @@ class EventFactory extends Factory
     public function definition(): array
     {
         $title = fake()->unique()->sentence(4);
-        $startTime = fake()->dateTimeBetween('+1 days', '+1 months');
+        $startTime = fake()->dateTimeBetween('+15 days', '+2 months');
         $endTime = (clone $startTime)->modify('+4 hours');
 
         return [

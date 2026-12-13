@@ -16,6 +16,10 @@ class CheckActive
      */
     public function handle(Request $request, Closure $next): Response
     {
+        if ($request->routeIs('logout')) {
+            return $next($request);
+        }
+
         if (Auth::check() && ! Auth::user()->is_active) {
             Auth::logout();
             $request->session()->invalidate();

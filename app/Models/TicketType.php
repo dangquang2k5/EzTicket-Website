@@ -54,7 +54,7 @@ class TicketType extends Model
         $now = now();
 
         return $this->event->isPublished()
-            && $this->event->start_time > $now
+            && $this->event->end_time > $now
             && $now->gte($this->sale_start)
             && $now->lte($this->sale_end)
             && $this->remaining > 0;

@@ -1,0 +1,58 @@
+@startuml
+title Sơ đồ Hoạt động - Quy trình Đặt vé và Thanh toán
+
+start
+:Khách hàng xem chi tiết sự kiện & chọn số lượng vé;
+:Gửi yêu cầu đặt vé (POST /events/{slug}/checkout);
+
+if (Tài khoản là Admin hoặc BTC của sự kiện?) then (Có)
+  :Từ chối đặt vé;
+  stop
+else (Không)
+endif
+
+:Mở giao dịch DB & khóa dòng (lockForUpdate);
+if (Sự kiện hợp lệ & đã có đơn PENDING trùng?) then (Có đơn trùng / Không hợp lệ)
+  :Rollback & thông báo lỗi;
+  stop
+else (Hợp lệ)
+endif
+
+if (Đủ tồn kho & trong thời hạn bán & trong giới hạn max_per_order?) then (Không)
+  :Rollback & thông báo lỗi tồn kho;
+  stop
+else (Đủ điều kiện)
+endif
+
+:Cộng dồn TicketType.sold;
+
+if (Tổng tiền đơn hàng == 0 đ?) then (Miễn phí)
+  :Tạo Order trạng thái PAID (payment_method = 'free');
+  :Sinh vé điện tử & mã QR ký số HMAC-SHA256;
+  :Gửi email OrderPaidMail kèm vé PDF;
+  :Hiển thị chi tiết đơn hàng & vé QR;
+  stop
+else (Có phí > 0 đ)
+  :Tạo Order trạng thái PENDING (expires_at = now + 15 phút);
+  :Hiển thị trang thanh toán giữ chỗ;
+endif
+
+if (Khách hàng thao tác gì?) then (Hủy đơn)
+  :Hoàn trả TicketType.sold & chuyển Order -> CANCELLED;
+  stop
+elseif (Quá 15 phút không thanh toán) then (Hết hạn)
+  :Scheduler / Lazy-check hủy đơn & hoàn TicketType.sold;
+  stop
+else (Chọn phương thức & Thanh toán)
+  if (Đơn vẫn còn hạn & sự kiện còn mở bán?) then (Không)
+    :Hủy đơn nếu quá hạn & báo lỗi;
+    stop
+  else (Hợp lệ)
+    :Cập nhật Order -> PAID, paid_at = now(), expires_at = NULL;
+    :Sinh từng Ticket (VALID) kèm qr_payload & qr_signature;
+    :Gửi email OrderPaidMail đính kèm vé PDF khổ A5;
+    :Hiển thị vé QR & cho phép tải PDF;
+    stop
+  endif
+endif
+@enduml

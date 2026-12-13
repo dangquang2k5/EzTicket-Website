@@ -1,0 +1,53 @@
+@startuml
+title Sơ đồ Hoạt động - Vòng đời Sự kiện
+
+start
+:Ban tổ chức tạo sự kiện mới;
+:Trạng thái: Bản nháp (DRAFT);
+
+repeat
+  :Chỉnh sửa thông tin sự kiện & thêm/sửa loại vé;
+  if (Ban tổ chức xóa sự kiện nháp?) then (Có)
+    :Xóa mềm (SoftDelete) -> đưa vào Thùng rác;
+    if (Admin xử lý thùng rác?) then (Khôi phục)
+      :Khôi phục về trạng thái DRAFT;
+    else (Xóa vĩnh viễn / Dọn thùng rác)
+      :Xóa vĩnh viễn bản ghi & file ảnh banner;
+      stop
+    endif
+  else (Không)
+  endif
+repeat while (Chưa gửi duyệt?) is (Ở lại DRAFT)
+
+:Ban tổ chức bấm Gửi duyệt (submit);
+if (Có >= 1 loại vé, start_time > now,\ntổng vé <= sức chứa & không trùng lịch?) then (Không đạt)
+  :Báo lỗi & giữ nguyên trạng thái DRAFT;
+  stop
+else (Đạt)
+  :Chuyển trạng thái: Chờ duyệt (PENDING);
+endif
+
+if (Hành động tiếp theo?) then (BTC thu hồi duyệt)
+  :Chuyển về DRAFT để chỉnh sửa;
+  stop
+elseif (Admin từ chối duyệt) then (Từ chối)
+  :Lưu rejection_reason & chuyển về DRAFT;
+  stop
+else (Admin phê duyệt)
+  if (Sự kiện chưa kết thúc, BTC hoạt động,\nđủ sức chứa & không trùng lịch?) then (Không đạt)
+    :Báo lỗi kiểm duyệt;
+    stop
+  else (Đạt)
+    :Chuyển trạng thái: Đã duyệt / Công khai (PUBLISHED);
+  endif
+endif
+
+if (Admin thực hiện Hủy sự kiện?) then (Có)
+  :Chuyển trạng thái: Đã hủy (CANCELLED);
+  :Hủy đơn PENDING (hoàn vé), chuyển đơn PAID -> REFUNDED,\nhủy vé VALID & gửi email EventCancelledMail;
+  stop
+else (Không)
+  :Sự kiện diễn ra và kết thúc theo end_time;
+  stop
+endif
+@enduml

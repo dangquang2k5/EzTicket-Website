@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\EventStatus;
 use App\Support\TextFormatter;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -29,6 +31,7 @@ class Event extends Model
         'start_time',
         'end_time',
         'status',
+        'rejection_reason',
     ];
 
     protected function casts(): array
@@ -59,7 +62,7 @@ class Event extends Model
 
     public static function generateUniqueSlug(string $title, ?int $ignoreId = null): string
     {
-        $baseSlug = Str::slug($title);
+        $baseSlug = Str::limit(Str::slug($title) ?: 'su-kien', 240, '');
         $slug = $baseSlug;
         $count = 1;
 
@@ -123,11 +126,48 @@ class Event extends Model
 
     public function scopeSearch(Builder $query, ?string $search): Builder
     {
-        if ($search) {
-            return $query->where('title', 'like', "%{$search}%");
+        $trimmed = trim((string) $search);
+        if ($trimmed === '') {
+            return $query;
         }
 
-        return $query;
+        $escaped = addcslashes($trimmed, '%_\\');
+
+        return $query->where(function (Builder $sub) use ($escaped) {
+            $sub->where('title', 'like', "%{$escaped}%")
+                ->orWhere('description', 'like', "%{$escaped}%")
+                ->orWhereHas('venue', function (Builder $venueQuery) use ($escaped) {
+                    $venueQuery->where('name', 'like', "%{$escaped}%")
+                        ->orWhere('city', 'like', "%{$escaped}%");
+                })
+                ->orWhereHas('organizer', function (Builder $organizerQuery) use ($escaped) {
+                    $organizerQuery->where('name', 'like', "%{$escaped}%");
+                });
+        });
+    }
+
+    /**
+     * @param  array<int, EventStatus>|null  $statuses
+     */
+    public static function findVenueScheduleConflict(
+        int $venueId,
+        CarbonInterface|string $startTime,
+        CarbonInterface|string $endTime,
+        ?int $ignoreEventId = null,
+        ?array $statuses = null
+    ): ?self {
+        $start = $startTime instanceof CarbonInterface ? $startTime : Carbon::parse($startTime);
+        $end = $endTime instanceof CarbonInterface ? $endTime : Carbon::parse($endTime);
+        $targetStatuses = $statuses ?? [EventStatus::PENDING, EventStatus::PUBLISHED];
+
+        return static::query()
+            ->where('venue_id', $venueId)
+            ->whereIn('status', $targetStatuses)
+            ->when($ignoreEventId, fn (Builder $q) => $q->where('id', '!=', $ignoreEventId))
+            ->where('start_time', '<', $end)
+            ->where('end_time', '>', $start)
+            ->orderByRaw("CASE WHEN status = 'published' THEN 0 ELSE 1 END")
+            ->first();
     }
 
     // Helper status methods
@@ -151,16 +191,40 @@ class Event extends Model
         return $this->status === EventStatus::CANCELLED;
     }
 
+    public function hasEnded(): bool
+    {
+        return $this->end_time !== null && $this->end_time->lte(now());
+    }
+
+    public function hasSoldTickets(): bool
+    {
+        if ($this->relationLoaded('ticketTypes')) {
+            return $this->ticketTypes->contains(fn (TicketType $type): bool => $type->sold > 0);
+        }
+
+        return $this->ticketTypes()->where('sold', '>', 0)->exists();
+    }
+
     public function canBeEdited(): bool
     {
-        return $this->isDraft();
+        return $this->isDraft() || ($this->isPublished() && ! $this->hasEnded());
     }
 
     public function canBeSubmitted(): bool
     {
-        return $this->isDraft()
-            && $this->ticketTypes()->count() > 0
-            && $this->start_time > now();
+        if (! $this->isDraft() || $this->start_time <= now()) {
+            return false;
+        }
+
+        if (array_key_exists('ticket_types_count', $this->getAttributes())) {
+            return (int) $this->getAttribute('ticket_types_count') > 0;
+        }
+
+        if ($this->relationLoaded('ticketTypes')) {
+            return $this->ticketTypes->isNotEmpty();
+        }
+
+        return $this->ticketTypes()->exists();
     }
 
     public function statusLabel(): string

@@ -5,7 +5,7 @@
 @section('content')
 <div class="row justify-content-center">
     <div class="col-lg-9">
-        <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2 no-print">
             <div>
                 <a href="{{ route('orders.index') }}" class="text-decoration-none small text-muted mb-1 d-inline-block">
                     <i class="bi bi-arrow-left me-1"></i> Quay lại danh sách đơn hàng
@@ -21,14 +21,32 @@
             </div>
         </div>
 
+        <div class="no-print">
+            @include('partials.form-errors')
+        </div>
+
         <!-- Conditional Alerts based on Status -->
         @if ($order->isPending())
-            <div class="card border-warning bg-warning bg-opacity-10 mb-4 shadow-sm">
+            @php
+                $remainingSeconds = $order->expires_at ? max(0, (int) now()->diffInSeconds($order->expires_at, false)) : 0;
+                $initialMins = str_pad((string) intdiv($remainingSeconds, 60), 2, '0', STR_PAD_LEFT);
+                $initialSecs = str_pad((string) ($remainingSeconds % 60), 2, '0', STR_PAD_LEFT);
+            @endphp
+            <div class="card border-warning bg-warning bg-opacity-10 mb-4 shadow-sm no-print">
                 <div class="card-body p-4 d-flex align-items-start gap-3">
                     <i class="bi bi-clock-history fs-3 text-warning"></i>
                     <div class="flex-grow-1">
-                        <h5 class="fw-bold text-dark mb-1">Đơn hàng đang chờ thanh toán</h5>
-                        <p class="small text-secondary mb-2">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+                            <h5 class="fw-bold text-dark mb-0">Đơn hàng đang chờ thanh toán</h5>
+                            @if ($order->expires_at)
+                                <span id="orderCountdownBadge"
+                                      data-remaining-sec="{{ $remainingSeconds }}"
+                                      class="badge bg-danger fs-6 px-3 py-1">
+                                    <i class="bi bi-hourglass-split me-1"></i><span id="orderCountdownText">{{ $initialMins }}:{{ $initialSecs }}</span>
+                                </span>
+                            @endif
+                        </div>
+                        <p class="small text-secondary mb-0">
                             Vé của bạn đang được tạm giữ trong vòng 15 phút. Vui lòng thanh toán trước
                             <strong class="text-danger">{{ $order->expires_at?->format('H:i:s d/m/Y') }}</strong>
                             để tránh bị hủy tự động và giải phóng vé cho người khác.
@@ -37,19 +55,31 @@
                 </div>
             </div>
         @elseif ($order->isPaid())
-            <div class="card border-success bg-success bg-opacity-10 mb-4 shadow-sm">
+            <div class="card border-success bg-success bg-opacity-10 mb-4 shadow-sm no-print">
                 <div class="card-body p-3 d-flex align-items-center gap-3">
                     <i class="bi bi-check-circle-fill fs-3 text-success"></i>
                     <div>
-                        <h6 class="fw-bold text-success mb-1">Thanh toán hoàn tất!</h6>
+                        <h6 class="fw-bold text-success mb-1">
+                            {{ $order->payment_method === 'free' ? 'Đăng ký vé miễn phí hoàn tất!' : 'Thanh toán hoàn tất!' }}
+                        </h6>
                         <small class="text-muted">
-                            Đã thanh toán qua phương thức <strong>{{ strtoupper($order->payment_method ?? 'MOCK') }}</strong> vào lúc {{ $order->paid_at?->format('H:i - d/m/Y') }}.
+                            Hình thức: <strong>{{ $order->paymentMethodLabel() }}</strong> &bull; Thời gian: {{ $order->paid_at?->format('H:i - d/m/Y') }}.
                         </small>
                     </div>
                 </div>
             </div>
+        @elseif ($order->isRefunded())
+            <div class="card border-info bg-info bg-opacity-10 mb-4 shadow-sm no-print">
+                <div class="card-body p-3 d-flex align-items-center gap-3">
+                    <i class="bi bi-arrow-counterclockwise fs-3 text-info"></i>
+                    <div>
+                        <h6 class="fw-bold text-dark mb-1">Đơn hàng đã chuyển hoàn tiền (Sự kiện bị hủy)</h6>
+                        <small class="text-secondary">Sự kiện của đơn hàng này đã bị hủy, các vé đã được vô hiệu hóa và giao dịch được ghi nhận hoàn tiền.</small>
+                    </div>
+                </div>
+            </div>
         @elseif ($order->isCancelled())
-            <div class="card border-danger bg-danger bg-opacity-10 mb-4 shadow-sm">
+            <div class="card border-danger bg-danger bg-opacity-10 mb-4 shadow-sm no-print">
                 <div class="card-body p-3 d-flex align-items-center gap-3">
                     <i class="bi bi-x-circle-fill fs-3 text-danger"></i>
                     <div>
@@ -60,7 +90,7 @@
             </div>
         @endif
 
-        <div class="row g-4 mb-4">
+        <div class="row g-4 mb-4 no-print">
             <!-- Order Summary & Items -->
             <div class="col-md-7">
                 <div class="card card-custom border-0 shadow-sm p-4 h-100">
@@ -107,10 +137,10 @@
                     @php $firstEvent = $order->orderItems->first()?->ticketType?->event; @endphp
                     @if ($firstEvent)
                         <div class="p-3 bg-light rounded-3 mt-auto">
-                            <h6 class="fw-bold text-dark mb-1"><i class="bi bi-geo-alt me-1 text-danger"></i> {{ $firstEvent->venue->name }}</h6>
-                            <small class="text-muted d-block">{{ $firstEvent->venue->address }}, {{ $firstEvent->venue->city }}</small>
+                            <h6 class="fw-bold text-dark mb-1"><i class="bi bi-geo-alt me-1 text-danger"></i> {{ $firstEvent->venue?->name ?? 'Không xác định' }}</h6>
+                            <small class="text-muted d-block">{{ $firstEvent->venue?->address }}, {{ $firstEvent->venue?->city }}</small>
                             <small class="text-primary fw-semibold d-block mt-1">
-                                <i class="bi bi-calendar-event me-1"></i> Bắt đầu: {{ $firstEvent->start_time->format('H:i - d/m/Y') }}
+                                <i class="bi bi-calendar-event me-1"></i> Bắt đầu: {{ $firstEvent->start_time?->format('H:i - d/m/Y') }}
                             </small>
                         </div>
                     @endif
@@ -130,8 +160,9 @@
                     </ul>
                 </div>
 
-                <!-- Payment Form (If Pending) -->
+                <!-- Payment Form (If Pending & Owner) -->
                 @if ($order->isPending())
+                    @can('pay', $order)
                     <div class="card card-custom border-0 shadow-sm p-4">
                         <h5 class="fw-bold text-dark mb-3"><i class="bi bi-credit-card me-2 text-primary"></i>Thanh toán giả lập</h5>
 
@@ -142,19 +173,19 @@
                                 <label class="form-label small fw-semibold text-muted">Chọn phương thức:</label>
                                 <div class="d-flex flex-column gap-2">
                                     <div class="form-check p-3 border rounded-3 bg-light">
-                                        <input class="form-check-input" type="radio" name="payment_method" id="pay_bank" value="bank_transfer" checked>
+                                        <input class="form-check-input" type="radio" name="payment_method" id="pay_bank" value="bank_transfer" {{ old('payment_method', 'bank_transfer') === 'bank_transfer' ? 'checked' : '' }}>
                                         <label class="form-check-label fw-semibold text-dark" for="pay_bank">
                                             <i class="bi bi-bank text-primary me-1"></i> Chuyển khoản ngân hàng (QR Fast)
                                         </label>
                                     </div>
                                     <div class="form-check p-3 border rounded-3 bg-light">
-                                        <input class="form-check-input" type="radio" name="payment_method" id="pay_momo" value="momo">
+                                        <input class="form-check-input" type="radio" name="payment_method" id="pay_momo" value="momo" {{ old('payment_method') === 'momo' ? 'checked' : '' }}>
                                         <label class="form-check-label fw-semibold text-dark" for="pay_momo">
                                             <i class="bi bi-wallet2 text-danger me-1"></i> Ví điện tử MoMo
                                         </label>
                                     </div>
                                     <div class="form-check p-3 border rounded-3 bg-light">
-                                        <input class="form-check-input" type="radio" name="payment_method" id="pay_card" value="card">
+                                        <input class="form-check-input" type="radio" name="payment_method" id="pay_card" value="card" {{ old('payment_method') === 'card' ? 'checked' : '' }}>
                                         <label class="form-check-label fw-semibold text-dark" for="pay_card">
                                             <i class="bi bi-credit-card text-success me-1"></i> Thẻ quốc tế Visa / MasterCard
                                         </label>
@@ -162,7 +193,7 @@
                                 </div>
                             </div>
 
-                            <button type="submit" class="btn btn-primary-custom w-100 py-2 fw-bold">
+                            <button type="submit" id="paySubmitButton" class="btn btn-primary-custom w-100 py-2 fw-bold">
                                 <i class="bi bi-check2-circle me-1"></i> Xác Nhận Thanh Toán ({{ number_format($order->total_amount, 0, ',', '.') }} đ)
                             </button>
                         </form>
@@ -175,12 +206,13 @@
                             </button>
                         </form>
                     </div>
+                    @endcan
                 @endif
             </div>
         </div>
 
-        <!-- Generated Tickets List (When Paid) -->
-        @if ($order->isPaid() && $order->tickets->count() > 0)
+        <!-- Generated Tickets List (When Paid or Refunded) -->
+        @if (($order->isPaid() || $order->isRefunded()) && $order->tickets->count() > 0)
             <div class="card card-custom border-0 shadow-sm p-4 mb-4">
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <h5 class="fw-bold text-dark mb-0"><i class="bi bi-ticket-perforated-fill me-2 text-primary"></i>Danh Sách Vé Điện Tử ({{ $order->tickets->count() }} vé)</h5>
@@ -207,7 +239,7 @@
 
                                 <div class="p-3 bg-white rounded border text-center my-2">
                                     <div class="mb-2">
-                                        <img src="{{ ($qrTicketService ?? app(\App\Services\QrTicketService::class))->svgDataUri($ticket) }}" alt="QR Code {{ $ticket->ticket_code }}" class="img-fluid bg-white p-1 rounded border shadow-sm" style="max-width: 130px; aspect-ratio: 1/1;" />
+                                        <img src="{{ ($qrTicketService ?? app(\App\Services\QrTicketService::class))->svgDataUri($ticket) }}" alt="QR Code {{ $ticket->ticket_code }}" class="img-fluid bg-white p-1 rounded border shadow-sm {{ $ticket->isCancelled() ? 'opacity-25' : '' }}" style="max-width: 130px; aspect-ratio: 1/1;" />
                                     </div>
                                     <small class="text-muted d-block text-uppercase letter-spacing-1 mb-1" style="font-size: 0.75rem;">Mã vé điểm danh</small>
                                     <span class="ticket-code-font fs-4 text-primary fw-bold letter-spacing-1 d-block">
@@ -243,9 +275,11 @@
                                             <i class="bi bi-check2-circle me-1"></i> Sẵn sàng sử dụng
                                         </small>
                                     @endif
-                                    <a href="{{ route('tickets.pdf', $ticket) }}" class="btn btn-sm btn-outline-danger rounded-pill px-3">
-                                        <i class="bi bi-file-earmark-pdf me-1"></i> Tải PDF
-                                    </a>
+                                    @if (! $ticket->isCancelled() && ! $ticketEvent?->isCancelled())
+                                        <a href="{{ route('tickets.pdf', $ticket) }}" class="btn btn-sm btn-outline-danger rounded-pill px-3">
+                                            <i class="bi bi-file-earmark-pdf me-1"></i> Tải PDF
+                                        </a>
+                                    @endif
                                 </div>
                             </div>
                         </div>
@@ -256,3 +290,49 @@
     </div>
 </div>
 @endsection
+
+@if ($order->isPending() && $order->expires_at)
+    @push('scripts')
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const badge = document.getElementById('orderCountdownBadge');
+            const text = document.getElementById('orderCountdownText');
+            const payButton = document.getElementById('paySubmitButton');
+            if (!badge || !text) {
+                return;
+            }
+
+            const initialRemainingSec = parseInt(badge.dataset.remainingSec || '0', 10);
+            const startedAt = performance.now();
+            let timer = null;
+
+            const tick = function () {
+                const elapsedSec = Math.floor((performance.now() - startedAt) / 1000);
+                const diffSec = Math.max(0, initialRemainingSec - elapsedSec);
+                const mins = String(Math.floor(diffSec / 60)).padStart(2, '0');
+                const secs = String(diffSec % 60).padStart(2, '0');
+                text.textContent = mins + ':' + secs;
+
+                if (diffSec <= 0) {
+                    text.textContent = 'Đã hết hạn';
+                    if (payButton) {
+                        payButton.disabled = true;
+                        payButton.textContent = 'Đơn hàng đã hết thời gian giữ chỗ';
+                    }
+                    if (timer !== null) {
+                        clearInterval(timer);
+                    }
+                    setTimeout(function () {
+                        window.location.reload();
+                    }, 1500);
+                }
+            };
+
+            tick();
+            if (initialRemainingSec > 0) {
+                timer = setInterval(tick, 1000);
+            }
+        });
+    </script>
+    @endpush
+@endif

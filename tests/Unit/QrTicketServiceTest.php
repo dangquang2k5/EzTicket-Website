@@ -20,15 +20,25 @@ class QrTicketServiceTest extends TestCase
     public function test_payload_is_built_from_ticket_code_when_missing(): void
     {
         $ticket = new Ticket(['ticket_code' => 'TKT-ABCDEFGHIJ']);
+        $payload = $this->qrTicketService->payloadFor($ticket);
 
         $this->assertSame(
-            ['v' => 1, 'ticket_code' => 'TKT-ABCDEFGHIJ'],
-            $this->qrTicketService->decodePayload($this->qrTicketService->payloadFor($ticket)),
+            [
+                'v' => 2,
+                'ticket_code' => 'TKT-ABCDEFGHIJ',
+                'sig' => Ticket::signTicketCode('TKT-ABCDEFGHIJ'),
+            ],
+            $this->qrTicketService->decodePayload($payload),
         );
+        $this->assertTrue($this->qrTicketService->hasValidEmbeddedSignature($payload));
     }
 
     public function test_png_data_uri_contains_a_valid_png_image(): void
     {
+        if (! extension_loaded('gd')) {
+            $this->markTestSkipped('Cần bật PHP extension gd để render mã QR định dạng PNG.');
+        }
+
         $ticket = new Ticket(['ticket_code' => 'TKT-PNG1234567']);
 
         $dataUri = $this->qrTicketService->pngDataUri($ticket);
@@ -108,9 +118,6 @@ class QrTicketServiceTest extends TestCase
     {
         $ticket = new Ticket(['ticket_code' => 'TKT-FORMAT1234']);
 
-        $pngBinary = $this->qrTicketService->png($ticket);
-        $this->assertSame("\x89PNG", substr($pngBinary, 0, 4));
-
         $svgDataUri = $this->qrTicketService->svgDataUri($ticket);
         $this->assertStringStartsWith('data:image/svg+xml;base64,', $svgDataUri);
 
@@ -118,6 +125,13 @@ class QrTicketServiceTest extends TestCase
         $this->assertNotFalse($decodedSvg);
         $this->assertStringContainsString('<svg', $decodedSvg);
         $this->assertStringContainsString('</svg>', $decodedSvg);
+
+        if (! extension_loaded('gd')) {
+            return;
+        }
+
+        $pngBinary = $this->qrTicketService->png($ticket);
+        $this->assertSame("\x89PNG", substr($pngBinary, 0, 4));
     }
 
     public function test_signature_is_rejected_when_app_key_changes(): void
@@ -157,9 +171,11 @@ class QrTicketServiceTest extends TestCase
     public function test_decode_payload_handles_whitespace_and_rejects_non_string_ticket_code(): void
     {
         $this->assertSame(
-            ['v' => 1, 'ticket_code' => 'TKT-TRIMMED123'],
+            ['v' => 1, 'ticket_code' => 'TKT-TRIMMED123', 'sig' => null],
             $this->qrTicketService->decodePayload("  {\"ticket_code\":\"TKT-TRIMMED123\"} \n "),
         );
+        $this->assertFalse($this->qrTicketService->hasValidEmbeddedSignature('{"v":1,"ticket_code":"TKT-FORGED1234"}'));
+        $this->assertFalse($this->qrTicketService->hasValidEmbeddedSignature('{"v":2,"ticket_code":"TKT-FORGED1234","sig":"bad"}'));
 
         $this->assertNull($this->qrTicketService->decodePayload('{"v":1,"ticket_code":123456}'));
         $this->assertNull($this->qrTicketService->decodePayload('{"v":1,"ticket_code":["TKT-ARRAY"]}'));

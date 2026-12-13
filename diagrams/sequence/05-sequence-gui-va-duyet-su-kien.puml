@@ -1,0 +1,46 @@
+@startuml
+autonumber
+
+title Sơ đồ Tuần tự - Gửi duyệt và Phê duyệt / Từ chối Sự kiện
+
+actor "Ban tổ chức" as Organizer
+participant "Organizer\\EventController" as OrgCtrl
+participant "EventPolicy" as Policy
+actor "Quản trị viên" as Admin
+participant "Admin\\EventController" as AdmCtrl
+database "CSDL (MySQL)" as DB
+
+== Ban tổ chức gửi duyệt sự kiện ==
+Organizer -> OrgCtrl : POST /organizer/events/{event}/submit
+OrgCtrl -> Policy : authorize('submit', event)
+Policy --> OrgCtrl : Hợp lệ (chủ sở hữu & draft & có >= 1 loại vé & start_time > now)
+
+OrgCtrl -> DB : Kiểm tra tổng vé phát hành <= venue.capacity
+OrgCtrl -> DB : Event::findVenueScheduleConflict() (kiểm tra trùng lịch tại địa điểm)
+OrgCtrl -> OrgCtrl : Kiểm tra sale_end của mọi loại vé <= event.end_time
+
+alt Có vi phạm điều kiện
+  OrgCtrl --> Organizer : Quay lại kèm thông báo lỗi chi tiết
+else Đủ điều kiện gửi duyệt
+  OrgCtrl -> DB : UPDATE events SET status = 'pending', rejection_reason = NULL
+  OrgCtrl --> Organizer : Thông báo "Đã gửi duyệt sự kiện thành công"
+end
+
+== Quản trị viên phê duyệt hoặc từ chối ==
+alt Phê duyệt sự kiện
+  Admin -> AdmCtrl : POST /admin/events/{event}/approve
+  AdmCtrl -> Policy : authorize('approve', event)
+  AdmCtrl -> DB : Kiểm tra chưa kết thúc, BTC is_active, sức chứa venue & không trùng lịch
+  alt Đủ điều kiện
+    AdmCtrl -> DB : UPDATE events SET status = 'published', rejection_reason = NULL
+    AdmCtrl --> Admin : Thông báo "Đã phê duyệt sự kiện"
+  else Không đủ điều kiện
+    AdmCtrl --> Admin : Báo lỗi tương ứng
+  end
+else Từ chối sự kiện
+  Admin -> AdmCtrl : POST /admin/events/{event}/reject (rejection_reason)
+  AdmCtrl -> Policy : authorize('reject', event)
+  AdmCtrl -> DB : UPDATE events SET status = 'draft', rejection_reason = reason
+  AdmCtrl --> Admin : Thông báo "Đã từ chối duyệt sự kiện"
+end
+@enduml

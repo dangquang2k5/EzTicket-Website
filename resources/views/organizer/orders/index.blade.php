@@ -8,26 +8,38 @@
     <div class="card-body p-4">
         <!-- Filter Bar -->
         <form method="GET" action="{{ route('organizer.orders.index') }}" class="mb-4">
-            <div class="row g-3 align-items-center">
-                <div class="col-md-5">
+            <div class="row g-2 align-items-center">
+                <div class="col-md-4">
                     <div class="input-group">
                         <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
-                        <input type="text" class="form-control border-start-0" name="q" value="{{ request('q') }}" placeholder="Mã đơn hàng, tên khách, email, SĐT...">
+                        <input type="text" class="form-control border-start-0" name="q" value="{{ request('q') }}" placeholder="Mã đơn, tên khách, email, SĐT...">
                     </div>
                 </div>
 
                 <div class="col-md-4">
+                    <select class="form-select" name="event_id" onchange="this.form.submit()">
+                        <option value="">Tất cả sự kiện của tôi</option>
+                        @foreach (($organizerEvents ?? []) as $ev)
+                            <option value="{{ $ev->id }}" {{ (string) request('event_id') === (string) $ev->id ? 'selected' : '' }}>
+                                {{ $ev->title }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="col-md-2">
                     <select class="form-select" name="status" onchange="this.form.submit()">
-                        <option value="">Tất cả trạng thái</option>
+                        <option value="">Mọi trạng thái</option>
                         <option value="pending" {{ request('status') === 'pending' ? 'selected' : '' }}>Chờ thanh toán</option>
                         <option value="paid" {{ request('status') === 'paid' ? 'selected' : '' }}>Đã thanh toán</option>
+                        <option value="refunded" {{ request('status') === 'refunded' ? 'selected' : '' }}>Đã hoàn tiền</option>
                         <option value="cancelled" {{ request('status') === 'cancelled' ? 'selected' : '' }}>Đã hủy</option>
                     </select>
                 </div>
 
-                <div class="col-md-3 d-flex justify-content-md-end">
-                    <button type="submit" class="btn btn-outline-secondary">
-                        <i class="bi bi-filter"></i> Lọc đơn hàng
+                <div class="col-md-2 d-flex justify-content-md-end">
+                    <button type="submit" class="btn btn-outline-secondary w-100">
+                        <i class="bi bi-filter"></i> Lọc
                     </button>
                 </div>
             </div>

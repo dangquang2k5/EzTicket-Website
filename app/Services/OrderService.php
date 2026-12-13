@@ -16,19 +16,31 @@ use Illuminate\Support\Facades\DB;
 class OrderService
 {
     /**
-     * Create a pending order with 15-minute reservation and pessimistic locking.
+     * Create an order with 15-minute reservation (or immediate confirmation for free 0 VND orders)
+     * and pessimistic locking.
      *
-     * @param  array<int, int>  $ticketQuantities  [ticket_type_id => quantity]
+     * @param  array<int, int>  $ticketQuantities
+     * @param  array{customer_name?: string|null, customer_email?: string|null, customer_phone?: string|null}  $customerData
      *
      * @throws BusinessException
      */
     public function createOrder(User $user, Event $event, array $ticketQuantities, array $customerData): Order
     {
-        if (! $event->isPublished() || $event->start_time <= now()) {
-            throw new BusinessException('Sự kiện này hiện không mở bán vé hoặc đã bắt đầu.');
+        if ($user->isAdmin()) {
+            throw new BusinessException('Tài khoản Quản trị viên không dùng để đặt mua vé sự kiện.');
         }
 
-        // Normalize positive quantities and sort by ticket_type_id to avoid lock-order deadlocks
+        if ($event->organizer_id === $user->id) {
+            throw new BusinessException('Ban tổ chức không thể tự đặt mua vé cho sự kiện do chính mình quản lý.');
+        }
+
+        $this->expirePendingOrders(eventId: $event->id);
+
+        $event->loadMissing('organizer');
+        if (! $event->isPublished() || $event->hasEnded() || ($event->organizer && ! $event->organizer->is_active)) {
+            throw new BusinessException('Sự kiện này hiện không mở bán vé hoặc đã kết thúc.');
+        }
+
         $quantities = [];
         foreach ($ticketQuantities as $ticketTypeId => $qty) {
             $intQty = (int) $qty;
@@ -45,13 +57,41 @@ class OrderService
         ksort($quantities, SORT_NUMERIC);
 
         return DB::transaction(function () use ($user, $event, $quantities, $customerData) {
-            /** @var Event|null $lockedEvent */
-            $lockedEvent = Event::where('id', $event->id)
+            /** @var User $lockedUser */
+            $lockedUser = User::where('id', $user->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedUser->isAdmin() || ! $lockedUser->is_active) {
+                throw new BusinessException('Tài khoản hiện không đủ điều kiện đặt mua vé sự kiện.');
+            }
+
+            /** @var Event|null $freshEvent */
+            $freshEvent = Event::with('organizer')
+                ->where('id', $event->id)
+                ->first();
+
+            if (! $freshEvent || ! $freshEvent->isPublished() || $freshEvent->hasEnded() || ($freshEvent->organizer && ! $freshEvent->organizer->is_active)) {
+                throw new BusinessException('Sự kiện này hiện không mở bán vé hoặc đã kết thúc.');
+            }
+
+            if ($freshEvent->organizer_id === $user->id) {
+                throw new BusinessException('Ban tổ chức không thể tự đặt mua vé cho sự kiện do chính mình quản lý.');
+            }
+
+            /** @var Order|null $existingPending */
+            $existingPending = Order::where('user_id', $user->id)
+                ->where('status', OrderStatus::PENDING)
+                ->where(function ($query) {
+                    $query->whereNull('expires_at')
+                        ->orWhere('expires_at', '>=', now());
+                })
+                ->whereHas('orderItems.ticketType', function ($query) use ($freshEvent) {
+                    $query->where('event_id', $freshEvent->id);
+                })
                 ->lockForUpdate()
                 ->first();
 
-            if (! $lockedEvent || ! $lockedEvent->isPublished() || $lockedEvent->start_time <= now()) {
-                throw new BusinessException('Sự kiện này hiện không mở bán vé hoặc đã bắt đầu.');
+            if ($existingPending) {
+                throw new BusinessException("Bạn đang có đơn hàng chờ thanh toán ({$existingPending->order_code}) cho sự kiện này. Vui lòng hoàn tất thanh toán hoặc hủy đơn cũ trước khi đặt thêm.");
             }
 
             $totalAmount = 0;
@@ -60,7 +100,7 @@ class OrderService
             foreach ($quantities as $ticketTypeId => $qty) {
                 /** @var TicketType|null $ticketType */
                 $ticketType = TicketType::where('id', $ticketTypeId)
-                    ->where('event_id', $lockedEvent->id)
+                    ->where('event_id', $freshEvent->id)
                     ->lockForUpdate()
                     ->first();
 
@@ -74,7 +114,18 @@ class OrderService
                 }
 
                 if ($qty > $ticketType->max_per_order) {
-                    throw new BusinessException("Số lượng vé '{$ticketType->name}' vượt quá giới hạn cho phép ({$ticketType->max_per_order} vé/đơn).");
+                    throw new BusinessException("Số lượng vé '{$ticketType->name}' vượt quá giới hạn cho phép ({$ticketType->max_per_order} vé/tài khoản).");
+                }
+
+                $alreadyHeldOrPaid = (int) OrderItem::where('ticket_type_id', $ticketType->id)
+                    ->whereHas('order', function ($query) use ($user) {
+                        $query->where('user_id', $user->id)
+                            ->whereIn('status', [OrderStatus::PAID, OrderStatus::PENDING]);
+                    })
+                    ->sum('quantity');
+
+                if (($alreadyHeldOrPaid + $qty) > $ticketType->max_per_order) {
+                    throw new BusinessException("Tổng số vé '{$ticketType->name}' của bạn vượt quá giới hạn tối đa {$ticketType->max_per_order} vé/tài khoản (bạn đã mua/giữ {$alreadyHeldOrPaid} vé).");
                 }
 
                 $remaining = $ticketType->quantity - $ticketType->sold;
@@ -82,7 +133,6 @@ class OrderService
                     throw new BusinessException("Loại vé '{$ticketType->name}' không còn đủ số lượng (còn lại: {$remaining} vé).");
                 }
 
-                // Reserve tickets by incrementing sold count
                 $ticketType->increment('sold', $qty);
 
                 $subtotal = $qty * $ticketType->price;
@@ -96,7 +146,8 @@ class OrderService
                 ];
             }
 
-            // Create Order
+            $isFreeOrder = ((int) $totalAmount) === 0;
+
             $order = Order::create([
                 'user_id' => $user->id,
                 'order_code' => Order::generateUniqueOrderCode(),
@@ -104,15 +155,20 @@ class OrderService
                 'customer_email' => $customerData['customer_email'] ?? $user->email,
                 'customer_phone' => $customerData['customer_phone'] ?? $user->phone,
                 'total_amount' => $totalAmount,
-                'status' => OrderStatus::PENDING,
-                'payment_method' => null,
-                'paid_at' => null,
-                'expires_at' => now()->addMinutes(15),
+                'status' => $isFreeOrder ? OrderStatus::PAID : OrderStatus::PENDING,
+                'payment_method' => $isFreeOrder ? 'free' : null,
+                'paid_at' => $isFreeOrder ? now() : null,
+                'expires_at' => $isFreeOrder ? null : now()->addMinutes(15),
             ]);
 
+            $createdItems = [];
             foreach ($itemsToCreate as $itemData) {
                 $itemData['order_id'] = $order->id;
-                OrderItem::create($itemData);
+                $createdItems[] = OrderItem::create($itemData);
+            }
+
+            if ($isFreeOrder) {
+                $this->generateTicketsForItems($createdItems);
             }
 
             return $order;
@@ -121,7 +177,6 @@ class OrderService
 
     /**
      * Process mock payment for a pending order.
-     *
      *
      * @throws BusinessException
      */
@@ -144,37 +199,29 @@ class OrderService
                 return true;
             }
 
-            $lockedOrder->loadMissing('orderItems.ticketType.event');
+            $lockedOrder->loadMissing('orderItems.ticketType.event.organizer');
             foreach ($lockedOrder->orderItems as $item) {
                 $event = $item->ticketType?->event;
-                if (! $event || $event->isCancelled()) {
-                    throw new BusinessException('Sự kiện của đơn hàng này đã bị hủy hoặc không còn tồn tại.');
+                if (! $event || $event->isCancelled() || ! $event->isPublished()) {
+                    throw new BusinessException('Sự kiện của đơn hàng này đã bị hủy hoặc không còn mở bán.');
+                }
+                if ($event->hasEnded()) {
+                    throw new BusinessException('Sự kiện của đơn hàng này đã kết thúc, không thể hoàn tất thanh toán.');
+                }
+                if ($event->organizer && ! $event->organizer->is_active) {
+                    throw new BusinessException('Ban tổ chức của sự kiện này hiện đang bị tạm khóa hoạt động.');
                 }
             }
 
+            $effectiveMethod = ((int) $lockedOrder->total_amount) === 0 ? 'free' : $paymentMethod;
+
             $lockedOrder->status = OrderStatus::PAID;
-            $lockedOrder->payment_method = $paymentMethod;
+            $lockedOrder->payment_method = $effectiveMethod;
             $lockedOrder->paid_at = now();
             $lockedOrder->expires_at = null;
             $lockedOrder->save();
 
-            // Generate unique tickets for each item
-            foreach ($lockedOrder->orderItems as $item) {
-                for ($i = 0; $i < $item->quantity; $i++) {
-                    $ticketCode = Ticket::generateUniqueTicketCode();
-                    $qrPayload = Ticket::buildQrPayload($ticketCode);
-
-                    Ticket::create([
-                        'order_item_id' => $item->id,
-                        'ticket_code' => $ticketCode,
-                        'qr_payload' => $qrPayload,
-                        'qr_signature' => Ticket::generateQrSignature($qrPayload),
-                        'status' => TicketStatus::VALID,
-                        'checked_in_at' => null,
-                        'checked_in_by' => null,
-                    ]);
-                }
-            }
+            $this->generateTicketsForItems($lockedOrder->orderItems);
 
             $paidOrder = $lockedOrder;
 
@@ -186,6 +233,31 @@ class OrderService
         }
 
         return $paidOrder;
+    }
+
+    /**
+     * Issue unique signed tickets for each OrderItem.
+     *
+     * @param  iterable<int, OrderItem>  $items
+     */
+    private function generateTicketsForItems(iterable $items): void
+    {
+        foreach ($items as $item) {
+            for ($i = 0; $i < $item->quantity; $i++) {
+                $ticketCode = Ticket::generateUniqueTicketCode();
+                $qrPayload = Ticket::buildQrPayload($ticketCode);
+
+                Ticket::create([
+                    'order_item_id' => $item->id,
+                    'ticket_code' => $ticketCode,
+                    'qr_payload' => $qrPayload,
+                    'qr_signature' => Ticket::generateQrSignature($qrPayload),
+                    'status' => TicketStatus::VALID,
+                    'checked_in_at' => null,
+                    'checked_in_by' => null,
+                ]);
+            }
+        }
     }
 
     /**
@@ -248,14 +320,18 @@ class OrderService
     }
 
     /**
-     * Expire all pending orders past their expiration time.
-     *
-     * @return int Number of cancelled orders
+     * Expire pending orders past their expiration time, optionally scoped by user or event.
      */
-    public function expireAllPendingOrders(): int
+    public function expirePendingOrders(?int $userId = null, ?int $eventId = null): int
     {
         $expiredOrders = Order::where('status', OrderStatus::PENDING)
             ->where('expires_at', '<', now())
+            ->when($userId !== null, fn ($query) => $query->where('user_id', $userId))
+            ->when($eventId !== null, function ($query) use ($eventId) {
+                $query->whereHas('orderItems.ticketType', function ($sub) use ($eventId) {
+                    $sub->where('event_id', $eventId);
+                });
+            })
             ->orderBy('id')
             ->get();
 
@@ -270,5 +346,15 @@ class OrderService
         }
 
         return $count;
+    }
+
+    /**
+     * Expire all pending orders past their expiration time.
+     *
+     * @return int Number of cancelled orders
+     */
+    public function expireAllPendingOrders(): int
+    {
+        return $this->expirePendingOrders();
     }
 }

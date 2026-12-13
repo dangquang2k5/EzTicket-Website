@@ -4,6 +4,7 @@
 @section('page_title', 'Quản Lý Sự Kiện Toàn Sàn')
 
 @section('content')
+@include('partials.form-errors')
 <div class="card border-0 shadow-sm rounded-3 mb-4">
     <div class="card-body p-4">
         <!-- Filter & Search Bar -->
@@ -18,21 +19,34 @@
 
                 <div class="col-md-4">
                     <select class="form-select" name="status" onchange="this.form.submit()">
-                        <option value="">Tất cả trạng thái sự kiện</option>
+                        <option value="">Tất cả sự kiện đang hoạt động</option>
                         <option value="pending" {{ request('status') === 'pending' ? 'selected' : '' }}>Chờ duyệt (Pending)</option>
                         <option value="published" {{ request('status') === 'published' ? 'selected' : '' }}>Đã duyệt / Công khai (Published)</option>
                         <option value="draft" {{ request('status') === 'draft' ? 'selected' : '' }}>Bản nháp (Draft)</option>
                         <option value="cancelled" {{ request('status') === 'cancelled' ? 'selected' : '' }}>Đã hủy (Cancelled)</option>
+                        <option value="trashed" {{ request('status') === 'trashed' ? 'selected' : '' }}>Thùng rác / Đã xóa mềm ({{ $trashedCount ?? 0 }})</option>
                     </select>
                 </div>
 
-                <div class="col-md-3 d-flex justify-content-md-end">
+                <div class="col-md-3 d-flex justify-content-md-end gap-2">
                     <button type="submit" class="btn btn-outline-secondary">
                         <i class="bi bi-filter"></i> Lọc
                     </button>
+                    @if (!empty($showingTrash) && ($trashedCount ?? 0) > 0)
+                        <button type="submit" form="empty-trash-form" class="btn btn-danger text-nowrap">
+                            <i class="bi bi-trash3 me-1"></i> Dọn thùng rác
+                        </button>
+                    @endif
                 </div>
             </div>
         </form>
+
+        @if (!empty($showingTrash) && ($trashedCount ?? 0) > 0)
+            <form id="empty-trash-form" method="POST" action="{{ route('admin.events.empty-trash') }}" onsubmit="return confirm('Xóa vĩnh viễn toàn bộ {{ $trashedCount }} sự kiện trong thùng rác? Hành động này không thể hoàn tác.');">
+                @csrf
+                @method('DELETE')
+            </form>
+        @endif
 
         @if ($events->count() > 0)
             <div class="table-responsive">
@@ -61,9 +75,14 @@
                                     </div>
                                 </td>
                                 <td>
-                                    <a href="{{ route('admin.events.show', $event) }}" class="fw-bold text-dark text-decoration-none">
-                                        {{ $event->title }}
-                                    </a>
+                                    @if ($event->trashed())
+                                        <span class="fw-bold text-secondary">{{ $event->title }}</span>
+                                        <span class="badge bg-dark ms-1">Đã xóa mềm</span>
+                                    @else
+                                        <a href="{{ route('admin.events.show', $event) }}" class="fw-bold text-dark text-decoration-none">
+                                            {{ $event->title }}
+                                        </a>
+                                    @endif
                                     <div class="small text-muted">{{ $event->category->name }} &bull; {{ $event->venue->city }}</div>
                                 </td>
                                 <td>
@@ -85,33 +104,50 @@
                                     </span>
                                 </td>
                                 <td class="text-end pe-3 text-nowrap">
-                                    <a href="{{ route('admin.events.show', $event) }}" class="btn btn-sm btn-outline-info" title="Xem chi tiết">
-                                        <i class="bi bi-eye"></i>
-                                    </a>
-
-                                    @if ($event->isPending())
-                                        <form method="POST" action="{{ route('admin.events.approve', $event) }}" class="d-inline" onsubmit="return confirm('Bạn có chắc chắn muốn phê duyệt sự kiện này?');">
+                                    @if ($event->trashed())
+                                        <form method="POST" action="{{ route('admin.events.restore', $event->id) }}" class="d-inline">
                                             @csrf
-                                            <button type="submit" class="btn btn-sm btn-success" title="Phê duyệt sự kiện">
-                                                <i class="bi bi-check-lg"></i>
+                                            <button type="submit" class="btn btn-sm btn-outline-success" title="Khôi phục bản nháp">
+                                                <i class="bi bi-arrow-counterclockwise"></i> Khôi phục
                                             </button>
                                         </form>
-
-                                        <form method="POST" action="{{ route('admin.events.reject', $event) }}" class="d-inline" onsubmit="return confirm('Bạn có chắc muốn từ chối sự kiện này? Trạng thái sẽ về Bản nháp.');">
+                                        <form method="POST" action="{{ route('admin.events.force-destroy', $event->id) }}" class="d-inline" onsubmit="return confirm('Xóa vĩnh viễn sự kiện này và xóa ảnh banner khỏi máy chủ?');">
                                             @csrf
-                                            <button type="submit" class="btn btn-sm btn-warning text-dark" title="Từ chối duyệt">
-                                                <i class="bi bi-x-lg"></i>
+                                            @method('DELETE')
+                                            <button type="submit" class="btn btn-sm btn-danger" title="Xóa vĩnh viễn">
+                                                <i class="bi bi-trash-fill"></i> Xóa hẳn
                                             </button>
                                         </form>
-                                    @endif
+                                    @else
+                                        <a href="{{ route('admin.events.show', $event) }}" class="btn btn-sm btn-outline-info" title="Xem chi tiết">
+                                            <i class="bi bi-eye"></i>
+                                        </a>
 
-                                    @if (! $event->isCancelled())
-                                        <form method="POST" action="{{ route('admin.events.cancel', $event) }}" class="d-inline" onsubmit="return confirm('CẢNH BÁO: Hủy sự kiện sẽ tự động hủy các đơn hàng chờ thanh toán (hoàn vé) và vô hiệu hóa toàn bộ vé hợp lệ đã phát hành. Bạn có chắc chắn muốn HỦY sự kiện này không?');">
-                                            @csrf
-                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Hủy sự kiện">
-                                                <i class="bi bi-slash-circle"></i>
-                                            </button>
-                                        </form>
+                                        @if ($event->isPending())
+                                            <form method="POST" action="{{ route('admin.events.approve', $event) }}" class="d-inline" onsubmit="return confirm('Bạn có chắc chắn muốn phê duyệt sự kiện này?');">
+                                                @csrf
+                                                <button type="submit" class="btn btn-sm btn-success" title="Phê duyệt sự kiện">
+                                                    <i class="bi bi-check-lg"></i>
+                                                </button>
+                                            </form>
+
+                                            <form method="POST" action="{{ route('admin.events.reject', $event) }}" class="d-inline" onsubmit="const r = prompt('Nhập lý do từ chối sự kiện (gửi cho Ban tổ chức):', 'Vui lòng bổ sung đầy đủ thông tin sự kiện và kiểm tra lại cấu hình vé.'); if (r === null) return false; this.querySelector('[name=rejection_reason]').value = r; return true;">
+                                                @csrf
+                                                <input type="hidden" name="rejection_reason" value="">
+                                                <button type="submit" class="btn btn-sm btn-warning text-dark" title="Từ chối duyệt">
+                                                    <i class="bi bi-x-lg"></i>
+                                                </button>
+                                            </form>
+                                        @endif
+
+                                        @can('cancel', $event)
+                                            <form method="POST" action="{{ route('admin.events.cancel', $event) }}" class="d-inline" onsubmit="return confirm('CẢNH BÁO: Hủy sự kiện sẽ tự động hủy các đơn chờ thanh toán, hoàn tiền các đơn đã thanh toán và vô hiệu hóa toàn bộ vé hợp lệ. Bạn có chắc chắn muốn HỦY sự kiện này không?');">
+                                                @csrf
+                                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Hủy sự kiện">
+                                                    <i class="bi bi-slash-circle"></i>
+                                                </button>
+                                            </form>
+                                        @endcan
                                     @endif
                                 </td>
                             </tr>

@@ -1,0 +1,33 @@
+@startuml
+autonumber
+
+title Sơ đồ Tuần tự - Tải Vé điện tử PDF khổ A5
+
+actor "Khách hàng" as Customer
+participant "Storefront\\TicketController" as Ctrl
+participant "OrderPolicy" as Policy
+participant "TicketPdfService" as PdfSvc
+participant "QrTicketService" as QrSvc
+participant "DomPDF" as DomPdf
+
+Customer -> Ctrl : GET /my-tickets/{ticket_code}/pdf
+Ctrl -> Ctrl : Load orderItem.order & orderItem.ticketType.event
+Ctrl -> Policy : authorize('view', order)
+Policy --> Ctrl : Cho phép (chủ đơn / Admin / BTC sở hữu sự kiện)
+
+alt Vé đã bị hủy hoặc sự kiện đã bị hủy
+  Ctrl --> Customer : Quay lại kèm lỗi "Vé điện tử này đã bị hủy hiệu lực"
+else Vé hợp lệ hoặc đã sử dụng
+  Ctrl -> PdfSvc : render(ticket)
+  alt Extension gd được bật
+    PdfSvc -> QrSvc : pngDataUri(ticket)
+  else Không có gd
+    PdfSvc -> QrSvc : svgDataUri(ticket)
+  end
+  QrSvc --> PdfSvc : Chuỗi Data URI ảnh QR
+  PdfSvc -> DomPdf : Pdf::loadView('pdf.ticket', ...)->setPaper('a5', 'portrait')
+  DomPdf --> PdfSvc : Đối tượng PDF trong RAM (không lưu đĩa)
+  PdfSvc --> Ctrl : Trả về DomPdf
+  Ctrl --> Customer : Tải xuống file ve-{ticket_code}.pdf
+end
+@enduml

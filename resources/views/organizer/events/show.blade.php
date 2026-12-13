@@ -13,16 +13,36 @@
         <h4 class="fw-bold mb-0 text-dark">{{ $event->title }}</h4>
     </div>
 
-    <div class="d-flex gap-2 align-items-center">
+    <div class="d-flex gap-2 align-items-center flex-wrap">
         <span class="badge {{ $event->statusBadgeClass() }} fs-6 px-3 py-2">
             {{ $event->statusLabel() }}
         </span>
 
-        @if ($event->isDraft())
+        @if ($event->isPublished())
+            <a href="{{ route('organizer.orders.index', ['event_id' => $event->id]) }}" class="btn btn-sm btn-outline-dark">
+                <i class="bi bi-receipt me-1"></i> Đơn hàng sự kiện
+            </a>
+            <a href="{{ route('organizer.checkin.form', ['event_id' => $event->id]) }}" class="btn btn-sm btn-outline-info">
+                <i class="bi bi-qr-code-scan me-1"></i> Soát vé ({{ $checkedInTicketsCount ?? 0 }}/{{ $issuedTicketsCount ?? 0 }})
+            </a>
+        @endif
+
+        @if ($event->canBeEdited())
             <a href="{{ route('organizer.events.edit', $event) }}" class="btn btn-sm btn-outline-primary">
                 <i class="bi bi-pencil me-1"></i> Sửa sự kiện
             </a>
+        @endif
 
+        @if ($event->isPending())
+            <form method="POST" action="{{ route('organizer.events.withdraw', $event) }}" onsubmit="return confirm('Bạn muốn thu hồi yêu cầu gửi duyệt để quay về Bản nháp chỉnh sửa?');">
+                @csrf
+                <button type="submit" class="btn btn-sm btn-warning text-dark fw-semibold">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i> Thu hồi về Bản nháp
+                </button>
+            </form>
+        @endif
+
+        @if ($event->isDraft())
             @if ($event->canBeSubmitted())
                 <form method="POST" action="{{ route('organizer.events.submit', $event) }}" onsubmit="return confirm('Bạn có chắc chắn muốn gửi duyệt sự kiện này đến Ban Quản Trị?');">
                     @csrf
@@ -39,6 +59,17 @@
     </div>
 </div>
 
+@if ($event->isDraft() && $event->rejection_reason)
+    <div class="alert alert-warning border-warning shadow-sm d-flex align-items-start gap-3 mb-4" role="alert">
+        <i class="bi bi-exclamation-triangle-fill fs-4 text-warning"></i>
+        <div>
+            <div class="fw-bold text-dark">Sự kiện đã bị Ban quản trị từ chối phê duyệt:</div>
+            <div class="small text-dark mt-1">{{ $event->rejection_reason }}</div>
+            <div class="small text-muted mt-1">Vui lòng cập nhật lại thông tin sự kiện / loại vé rồi bấm <strong>Gửi duyệt sự kiện</strong> lại.</div>
+        </div>
+    </div>
+@endif
+
 <div class="row g-4 mb-4">
     <!-- Left Column: Event Overview -->
     <div class="col-lg-5">
@@ -53,7 +84,11 @@
 
             <ul class="list-unstyled small d-flex flex-column gap-2 mb-3">
                 <li><strong class="text-muted">Danh mục:</strong> <span class="badge bg-light text-dark border">{{ $event->category->name }}</span></li>
-                <li><strong class="text-muted">Địa điểm:</strong> {{ $event->venue->name }} ({{ $event->venue->city }})</li>
+                <li><strong class="text-muted">Địa điểm:</strong> {{ $event->venue->name }} ({{ $event->venue->city }} - Sức chứa: {{ number_format($event->venue->capacity) }} chỗ)</li>
+                <li><strong class="text-muted">Tổng vé phát hành:</strong> {{ number_format($event->ticketTypes->sum('quantity')) }} / {{ number_format($event->venue->capacity) }} chỗ</li>
+                @if (($issuedTicketsCount ?? 0) > 0)
+                    <li><strong class="text-muted">Tiến độ Check-in:</strong> <span class="badge bg-info text-dark">Đã soát {{ number_format($checkedInTicketsCount ?? 0) }} / {{ number_format($issuedTicketsCount) }} vé đã cấp</span></li>
+                @endif
                 <li><strong class="text-muted">Địa chỉ:</strong> {{ $event->venue->address }}</li>
                 <li><strong class="text-muted">Thời gian bắt đầu:</strong> <span class="text-primary fw-semibold">{{ $event->start_time->format('H:i - d/m/Y') }}</span></li>
                 <li><strong class="text-muted">Thời gian kết thúc:</strong> {{ $event->end_time->format('H:i - d/m/Y') }}</li>
@@ -75,7 +110,7 @@
                     <h5 class="fw-bold text-dark mb-0"><i class="bi bi-tags me-2 text-primary"></i>Danh Sách Loại Vé</h5>
                     <small class="text-muted">Quản lý giá vé, số lượng và thời gian phát hành</small>
                 </div>
-                @if ($event->isDraft())
+                @if ($event->canBeEdited())
                     <a href="{{ route('organizer.events.ticket-types.create', $event) }}" class="btn btn-sm btn-primary">
                         <i class="bi bi-plus-circle me-1"></i> Thêm loại vé
                     </a>
@@ -93,7 +128,7 @@
                                 <th class="text-center">Số lượng</th>
                                 <th class="text-center">Đã bán</th>
                                 <th class="text-center">Còn lại</th>
-                                @if ($event->isDraft())
+                                @if ($event->canBeEdited())
                                     <th class="text-end">Thao tác</th>
                                 @endif
                             </tr>
@@ -103,7 +138,7 @@
                                 <tr>
                                     <td>
                                         <div class="fw-bold text-dark">{{ $type->name }}</div>
-                                        <small class="text-muted">Tối đa: {{ $type->max_per_order }} vé/đơn</small>
+                                        <small class="text-muted">Tối đa: {{ $type->max_per_order }} vé/TK &bull; Đóng: {{ $type->sale_end->format('H:i d/m') }}</small>
                                         @if ($type->description)
                                             <div class="small text-secondary mt-1">{{ \Illuminate\Support\Str::limit($type->description, 90) }}</div>
                                         @endif
@@ -121,12 +156,12 @@
                                     <td class="text-center fw-semibold">{{ number_format($type->quantity) }}</td>
                                     <td class="text-center text-success fw-semibold">{{ number_format($type->sold) }}</td>
                                     <td class="text-center text-secondary fw-semibold">{{ number_format($type->remaining) }}</td>
-                                    @if ($event->isDraft())
+                                    @if ($event->canBeEdited())
                                         <td class="text-end text-nowrap">
                                             <a href="{{ route('organizer.ticket-types.edit', $type) }}" class="btn btn-sm btn-outline-primary" title="Sửa">
                                                 <i class="bi bi-pencil"></i>
                                             </a>
-                                            @if ($type->sold === 0)
+                                            @if ($type->sold === 0 && ($type->order_items_count ?? 0) === 0)
                                                 <form method="POST" action="{{ route('organizer.ticket-types.destroy', $type) }}" class="d-inline" onsubmit="return confirm('Bạn có chắc chắn muốn xóa loại vé này?');">
                                                     @csrf
                                                     @method('DELETE')
@@ -146,7 +181,7 @@
                 <div class="text-center py-5 text-muted">
                     <i class="bi bi-tag fs-1 mb-2 d-block"></i>
                     <p class="mb-3">Chưa có loại vé nào cho sự kiện này.</p>
-                    @if ($event->isDraft())
+                    @if ($event->canBeEdited())
                         <a href="{{ route('organizer.events.ticket-types.create', $event) }}" class="btn btn-sm btn-primary">
                             <i class="bi bi-plus-circle me-1"></i> Tạo loại vé đầu tiên
                         </a>

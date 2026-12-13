@@ -15,7 +15,12 @@ class TicketTypeController extends Controller
     {
         $this->authorize('create', [TicketType::class, $event]);
 
-        return view('organizer.ticket-types.create', compact('event'));
+        $event->loadMissing('venue');
+        $existingIssued = (int) $event->ticketTypes()->sum('quantity');
+        $venueCapacity = (int) ($event->venue?->capacity ?? 0);
+        $remainingCapacity = max(0, $venueCapacity - $existingIssued);
+
+        return view('organizer.ticket-types.create', compact('event', 'venueCapacity', 'remainingCapacity'));
     }
 
     public function store(TicketTypeRequest $request, Event $event): RedirectResponse
@@ -53,8 +58,8 @@ class TicketTypeController extends Controller
     {
         $this->authorize('delete', $ticketType);
 
-        if ($ticketType->sold > 0) {
-            return back()->with('error', 'Không thể xóa loại vé đã có khách hàng đặt mua hoặc đang giữ chỗ.');
+        if ($ticketType->sold > 0 || $ticketType->orderItems()->exists()) {
+            return back()->with('error', 'Không thể xóa loại vé đã có đơn hàng phát sinh hoặc đang giữ chỗ.');
         }
 
         $event = $ticketType->event;

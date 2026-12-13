@@ -23,15 +23,22 @@
                 @csrf
                 @method('PUT')
 
+                @php
+                    $lockPriceAndName = $ticketType->sold > 0;
+                @endphp
+
                 <div class="mb-3">
                     <label for="name" class="form-label fw-semibold">Tên loại vé <span class="text-danger">*</span></label>
-                    <input type="text" class="form-control @error('name') is-invalid @enderror" id="name" name="name" value="{{ old('name', $ticketType->name) }}" required>
+                    <input type="text" class="form-control @error('name') is-invalid @enderror {{ $lockPriceAndName ? 'bg-light' : '' }}" id="name" name="name" value="{{ old('name', $ticketType->name) }}" {{ $lockPriceAndName ? 'readonly' : '' }} required>
+                    @if ($lockPriceAndName)
+                        <div class="form-text small text-muted">Tên, khu vực và giá vé được khóa vì đã có khách hàng đặt mua loại vé này.</div>
+                    @endif
                 </div>
 
                 <div class="row g-3 mb-3">
                     <div class="col-md-5">
                         <label for="zone" class="form-label fw-semibold">Khu vực / Vị trí</label>
-                        <input type="text" class="form-control @error('zone') is-invalid @enderror" id="zone" name="zone" value="{{ old('zone', $ticketType->zone) }}" maxlength="100" placeholder="Ví dụ: Khu A, Khán đài VIP...">
+                        <input type="text" class="form-control @error('zone') is-invalid @enderror {{ $lockPriceAndName ? 'bg-light' : '' }}" id="zone" name="zone" value="{{ old('zone', $ticketType->zone) }}" maxlength="100" {{ $lockPriceAndName ? 'readonly' : '' }} placeholder="Ví dụ: Khu A, Khán đài VIP...">
                         <div class="form-text small text-muted">Hiển thị cho khách khi chọn loại vé.</div>
                     </div>
 
@@ -45,7 +52,7 @@
                     <div class="col-md-6">
                         <label for="price" class="form-label fw-semibold">Giá vé (VNĐ) <span class="text-danger">*</span></label>
                         <div class="input-group">
-                            <input type="number" step="1000" min="0" class="form-control @error('price') is-invalid @enderror" id="price" name="price" value="{{ old('price', $ticketType->price) }}" required>
+                            <input type="number" step="1" min="0" max="999999999999" class="form-control @error('price') is-invalid @enderror {{ $lockPriceAndName ? 'bg-light' : '' }}" id="price" name="price" value="{{ old('price', (int) $ticketType->price) }}" {{ $lockPriceAndName ? 'readonly' : '' }} required>
                             <span class="input-group-text">đ</span>
                         </div>
                     </div>
@@ -70,7 +77,7 @@
                 </div>
 
                 <div class="mb-4">
-                    <label for="max_per_order" class="form-label fw-semibold">Số lượng vé tối đa trên mỗi đơn <span class="text-danger">*</span></label>
+                    <label for="max_per_order" class="form-label fw-semibold">Số lượng vé tối đa mỗi tài khoản <span class="text-danger">*</span></label>
                     <input type="number" min="1" max="50" class="form-control @error('max_per_order') is-invalid @enderror" id="max_per_order" name="max_per_order" value="{{ old('max_per_order', $ticketType->max_per_order) }}" required>
                 </div>
 

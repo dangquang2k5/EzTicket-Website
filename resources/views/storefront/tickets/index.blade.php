@@ -5,7 +5,7 @@
 @section('content')
 <div class="row justify-content-center">
     <div class="col-lg-10">
-        <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2 no-print">
             <div>
                 <h3 class="fw-bold mb-1"><i class="bi bi-ticket-detailed-fill text-primary me-2"></i>Vé Điện Tử Của Tôi</h3>
                 <p class="text-muted small mb-0">Quản lý các vé sự kiện hợp lệ và sử dụng khi đến tham dự sự kiện</p>
@@ -25,7 +25,7 @@
                         $ticketType = $item?->ticketType;
                         $event = $ticketType?->event;
                     @endphp
-                    <div class="col-md-6 col-lg-6">
+                    <div class="col-md-6 col-lg-6 ticket-print-col">
                         <div class="card card-ticket card-custom border-2 p-4 h-100 position-relative shadow-sm">
                             <div class="d-flex justify-content-between align-items-start mb-2">
                                 <span class="badge {{ $ticket->statusBadgeClass() }} px-3 py-1">
@@ -37,7 +37,7 @@
                             <!-- Ticket Code Monospace Box with QR -->
                             <div class="p-3 bg-light rounded-3 border text-center my-3">
                                 <div class="mb-2">
-                                    <img src="{{ ($qrTicketService ?? app(\App\Services\QrTicketService::class))->svgDataUri($ticket) }}" alt="QR Code {{ $ticket->ticket_code }}" class="img-fluid bg-white p-2 rounded border shadow-sm" style="max-width: 140px; aspect-ratio: 1/1;" />
+                                    <img src="{{ ($qrTicketService ?? app(\App\Services\QrTicketService::class))->svgDataUri($ticket) }}" alt="QR Code {{ $ticket->ticket_code }}" class="img-fluid bg-white p-2 rounded border shadow-sm {{ $ticket->isCancelled() ? 'opacity-25' : '' }}" style="max-width: 140px; aspect-ratio: 1/1;" />
                                 </div>
                                 <small class="text-muted d-block text-uppercase letter-spacing-1 mb-1">Mã Vé Điểm Danh / Check-in</small>
                                 <span class="ticket-code-font fs-3 text-primary fw-bold letter-spacing-2">
@@ -73,14 +73,16 @@
                                         <small class="text-success"><i class="bi bi-check2-circle me-1"></i> Sẵn sàng sử dụng</small>
                                     </div>
                                 @endif
-                                <div class="d-flex justify-content-end gap-2">
-                                    <a href="{{ route('tickets.pdf', $ticket) }}" class="btn btn-sm btn-outline-danger rounded-pill px-3" title="Tải vé điện tử PDF khổ A5">
-                                        <i class="bi bi-file-earmark-pdf me-1"></i> Tải vé PDF
-                                    </a>
-                                    <button class="btn btn-sm btn-outline-secondary rounded-pill px-3" onclick="window.print()" title="In thẻ vé trên trình duyệt">
-                                        <i class="bi bi-printer me-1"></i> In vé
-                                    </button>
-                                </div>
+                                @if (! $ticket->isCancelled() && ! $event?->isCancelled())
+                                    <div class="d-flex justify-content-end gap-2">
+                                        <a href="{{ route('tickets.pdf', $ticket) }}" class="btn btn-sm btn-outline-danger rounded-pill px-3" title="Tải vé điện tử PDF khổ A5">
+                                            <i class="bi bi-file-earmark-pdf me-1"></i> Tải vé PDF
+                                        </a>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 btn-print-single-ticket" title="In riêng thẻ vé này">
+                                            <i class="bi bi-printer me-1"></i> In vé
+                                        </button>
+                                    </div>
+                                @endif
                             </div>
                         </div>
                     </div>
@@ -107,3 +109,31 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('.btn-print-single-ticket').forEach(function (button) {
+            button.addEventListener('click', function () {
+                const col = button.closest('.ticket-print-col');
+                if (!col) {
+                    window.print();
+                    return;
+                }
+
+                document.body.classList.add('printing-single-ticket');
+                col.classList.add('print-selected');
+
+                const cleanup = function () {
+                    document.body.classList.remove('printing-single-ticket');
+                    col.classList.remove('print-selected');
+                    window.removeEventListener('afterprint', cleanup);
+                };
+
+                window.addEventListener('afterprint', cleanup);
+                window.print();
+            });
+        });
+    });
+</script>
+@endpush

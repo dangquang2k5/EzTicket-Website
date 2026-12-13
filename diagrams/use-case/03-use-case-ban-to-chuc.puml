@@ -1,0 +1,42 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+
+title Sơ đồ Use Case Chi tiết - Ban tổ chức (Organizer)
+
+actor "Ban tổ chức\n(Organizer)" as Organizer
+
+rectangle "Phân hệ Ban tổ chức (/organizer)" {
+  usecase "Xem Dashboard doanh thu, số vé bán & vé giữ chỗ" as UC1
+  usecase "Xem danh sách & chi tiết sự kiện của mình" as UC2
+  usecase "Tạo sự kiện mới ở trạng thái Bản nháp (Draft)" as UC3
+  usecase "Cập nhật thông tin & banner sự kiện" as UC4
+  usecase "Xóa mềm sự kiện đang ở trạng thái Bản nháp" as UC5
+  usecase "Thêm loại vé (tên, zone, mô tả, giá, số lượng, thời hạn)" as UC6
+  usecase "Sửa hoặc xóa loại vé chưa có đơn phát sinh" as UC7
+  usecase "Gửi duyệt sự kiện (kiểm tra sức chứa & trùng lịch)" as UC8
+  usecase "Thu hồi yêu cầu duyệt về Bản nháp" as UC9
+  usecase "Xem danh sách & chi tiết đơn hàng của sự kiện" as UC10
+  usecase "Mở cổng soát vé & xem thống kê check-in theo sự kiện" as UC11
+  usecase "Quét mã QR vé bằng Camera (offline)" as UC12
+  usecase "Nhập tay mã vé (TKT-XXXXXXXXXX)" as UC13
+  usecase "Xác thực chữ ký HMAC-SHA256 & ghi nhận check-in" as UC14
+}
+
+Organizer --> UC1
+Organizer --> UC2
+Organizer --> UC3
+Organizer --> UC4
+Organizer --> UC5
+Organizer --> UC6
+Organizer --> UC7
+Organizer --> UC8
+Organizer --> UC9
+Organizer --> UC10
+Organizer --> UC11
+Organizer --> UC12
+Organizer --> UC13
+
+UC12 ..> UC14 : <<include>>
+UC13 ..> UC14 : <<include>>
+@enduml

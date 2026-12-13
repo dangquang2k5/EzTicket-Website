@@ -1,0 +1,32 @@
+@startuml
+autonumber
+
+title Sơ đồ Tuần tự - Tự động Hủy Đơn hàng Quá hạn 15 phút
+
+actor "Hệ thống lập lịch\n(Schedule mỗi phút)" as Scheduler
+participant "ExpirePendingOrders\n(orders:expire-pending)" as Cmd
+participant "OrderService" as Svc
+database "CSDL (MySQL)" as DB
+
+Scheduler -> Cmd : Kích hoạt lệnh orders:expire-pending
+Cmd -> Svc : expireAllPendingOrders()
+Svc -> DB : SELECT * FROM orders WHERE status = 'pending' AND expires_at < now()
+DB --> Svc : Danh sách đơn hàng quá hạn
+
+loop Với từng đơn hàng quá hạn
+  Svc -> Svc : cancelOrder(order)
+  Svc -> DB : BEGIN TRANSACTION
+  Svc -> DB : SELECT * FROM orders WHERE id = ? FOR UPDATE
+  alt Vẫn đang ở trạng thái pending
+    Svc -> DB : SELECT * FROM ticket_types WHERE id IN (...) FOR UPDATE
+    Svc -> DB : UPDATE ticket_types SET sold = GREATEST(0, sold - qty)
+    Svc -> DB : UPDATE orders SET status = 'cancelled'
+    Svc -> DB : COMMIT
+  else Đã được xử lý đồng thời trước đó
+    Svc -> DB : ROLLBACK (bỏ qua an toàn)
+  end
+end
+
+Svc --> Cmd : Trả về số lượng đơn đã hủy (expiredCount)
+Cmd --> Scheduler : Ghi nhận hoàn tất tác vụ
+@enduml

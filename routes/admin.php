@@ -27,12 +27,15 @@ Route::prefix('admin')
         Route::put('users/{user}', [UserController::class, 'update'])->name('users.update');
         Route::post('users/{user}/toggle', [UserController::class, 'toggle'])->name('users.toggle');
 
-        // Events Approval & Management
+        // Events Approval, Trash & Management
         Route::get('events', [EventController::class, 'index'])->name('events.index');
+        Route::delete('events-trash/empty', [EventController::class, 'emptyTrash'])->name('events.empty-trash');
         Route::get('events/{event}', [EventController::class, 'show'])->name('events.show');
         Route::post('events/{event}/approve', [EventController::class, 'approve'])->name('events.approve');
         Route::post('events/{event}/reject', [EventController::class, 'reject'])->name('events.reject');
         Route::post('events/{event}/cancel', [EventController::class, 'cancel'])->name('events.cancel');
+        Route::post('events/{id}/restore', [EventController::class, 'restore'])->name('events.restore');
+        Route::delete('events/{id}/force-delete', [EventController::class, 'forceDestroy'])->name('events.force-destroy');
 
         // Orders Management
         Route::get('orders', [OrderController::class, 'index'])->name('orders.index');

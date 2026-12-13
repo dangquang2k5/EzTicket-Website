@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Ticket;
 use App\Services\QrTicketService;
 use App\Services\TicketPdfService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\View\View;
@@ -20,7 +21,7 @@ class TicketController extends Controller
     {
         $tickets = Ticket::whereHas('orderItem.order', function ($query) use ($request) {
             $query->where('user_id', $request->user()->id)
-                ->where('status', OrderStatus::PAID);
+                ->whereIn('status', [OrderStatus::PAID, OrderStatus::REFUNDED]);
         })
             ->with(['orderItem.order', 'orderItem.ticketType.event.venue'])
             ->latest()
@@ -32,9 +33,9 @@ class TicketController extends Controller
     /**
      * Download the dynamic PDF version of a purchased e-ticket.
      */
-    public function downloadPdf(Ticket $ticket, TicketPdfService $ticketPdfService): Response
+    public function downloadPdf(Ticket $ticket, TicketPdfService $ticketPdfService): Response|RedirectResponse
     {
-        $ticket->loadMissing('orderItem.order');
+        $ticket->loadMissing(['orderItem.order', 'orderItem.ticketType.event']);
 
         $order = $ticket->orderItem?->order;
         if (! $order) {
@@ -42,6 +43,10 @@ class TicketController extends Controller
         }
 
         $this->authorize('view', $order);
+
+        if (! $order->isPaid() || $ticket->isCancelled() || $ticket->orderItem?->ticketType?->event?->isCancelled()) {
+            return back()->with('error', 'Vé điện tử này đã bị hủy hiệu lực nên không thể tải bản in PDF.');
+        }
 
         return $ticketPdfService->render($ticket)
             ->download($ticketPdfService->filenameFor($ticket));

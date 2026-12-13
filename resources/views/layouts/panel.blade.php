@@ -183,6 +183,14 @@
             font-weight: 700;
         }
 
+        #sidebarBackdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.5);
+            z-index: 999;
+        }
+
         @media (max-width: 991.98px) {
             #sidebar {
                 margin-left: calc(-1 * var(--sidebar-width));
@@ -194,20 +202,29 @@
             #sidebar.active {
                 margin-left: 0;
             }
+            #sidebarBackdrop.active {
+                display: block;
+            }
         }
     </style>
     @stack('styles')
 </head>
 <body>
     <div id="wrapper">
+        <div id="sidebarBackdrop"></div>
         <!-- Sidebar -->
         <nav id="sidebar">
-            <a href="{{ route('home') }}" class="sidebar-brand">
-                <div class="bg-primary text-white rounded-3 p-1 px-2 d-inline-flex align-items-center justify-content-center">
-                    <i class="bi bi-ticket-perforated-fill fs-5"></i>
-                </div>
-                <span>EventTicket</span>
-            </a>
+            <div class="d-flex align-items-center justify-content-between pe-2 border-bottom border-secondary border-opacity-25">
+                <a href="{{ route('home') }}" class="sidebar-brand border-0">
+                    <div class="bg-primary text-white rounded-3 p-1 px-2 d-inline-flex align-items-center justify-content-center">
+                        <i class="bi bi-ticket-perforated-fill fs-5"></i>
+                    </div>
+                    <span>EventTicket</span>
+                </a>
+                <button type="button" class="btn btn-sm btn-outline-light border-0 d-lg-none" id="sidebarCloseBtn" aria-label="Đóng menu">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
 
             <div class="px-3 py-2 border-bottom border-secondary border-opacity-25 d-flex align-items-center gap-2">
                 <div class="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center" style="width: 32px; height: 32px; font-weight: 700;">
@@ -262,7 +279,7 @@
                         </a>
                     </li>
                     <li>
-                        <a href="{{ route('organizer.events.index') }}" class="sidebar-link {{ request()->routeIs('organizer.events.index') || request()->routeIs('organizer.events.edit') || request()->routeIs('organizer.events.ticket-types.*') ? 'active' : '' }}">
+                        <a href="{{ route('organizer.events.index') }}" class="sidebar-link {{ request()->routeIs('organizer.events.index', 'organizer.events.show', 'organizer.events.edit', 'organizer.events.ticket-types.*', 'organizer.ticket-types.*') ? 'active' : '' }}">
                             <i class="bi bi-calendar-check"></i> Sự Kiện Của Tôi
                         </a>
                     </li>
@@ -289,6 +306,13 @@
                         <i class="bi bi-shop"></i> Về Trang Bán Vé
                     </a>
                 </li>
+                @if (Auth::user()->isOrganizer())
+                    <li>
+                        <a href="{{ route('tickets.index') }}" class="sidebar-link">
+                            <i class="bi bi-ticket-detailed"></i> Vé Đã Mua Cá Nhân
+                        </a>
+                    </li>
+                @endif
                 <li>
                     <a href="{{ route('profile.edit') }}" class="sidebar-link {{ request()->routeIs('profile.edit') ? 'active' : '' }}">
                         <i class="bi bi-person-gear"></i> Hồ Sơ Cá Nhân
@@ -332,9 +356,28 @@
     <!-- Bootstrap 5.3 JS Bundle CDN -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        document.getElementById('sidebarToggle')?.addEventListener('click', function () {
-            document.getElementById('sidebar').classList.toggle('active');
-        });
+        (function () {
+            const sidebar = document.getElementById('sidebar');
+            const backdrop = document.getElementById('sidebarBackdrop');
+            const toggleSidebar = function (forceClose) {
+                if (!sidebar) {
+                    return;
+                }
+                const shouldOpen = forceClose === true ? false : !sidebar.classList.contains('active');
+                sidebar.classList.toggle('active', shouldOpen);
+                backdrop?.classList.toggle('active', shouldOpen);
+            };
+
+            document.getElementById('sidebarToggle')?.addEventListener('click', function () {
+                toggleSidebar(false);
+            });
+            document.getElementById('sidebarCloseBtn')?.addEventListener('click', function () {
+                toggleSidebar(true);
+            });
+            backdrop?.addEventListener('click', function () {
+                toggleSidebar(true);
+            });
+        })();
     </script>
     @stack('scripts')
 </body>

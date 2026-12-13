@@ -25,9 +25,13 @@
                 <i class="bi bi-ticket-perforated"></i>
             </div>
             <div>
-                <small class="text-muted fw-semibold d-block">Vé đã bán / giữ chỗ</small>
+                <small class="text-muted fw-semibold d-block">Vé đã thanh toán</small>
                 <h3 class="fw-bold mb-0 text-dark">{{ number_format($totalTicketsSold) }}</h3>
-                <small class="text-muted">Tổng các loại vé</small>
+                @if (($reservedTicketsCount ?? 0) > 0)
+                    <small class="text-warning-emphasis"><i class="bi bi-hourglass-split"></i> +{{ number_format($reservedTicketsCount) }} vé đang giữ chỗ</small>
+                @else
+                    <small class="text-muted">Từ các đơn đã thanh toán</small>
+                @endif
             </div>
         </div>
     </div>

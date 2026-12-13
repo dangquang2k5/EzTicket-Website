@@ -43,17 +43,41 @@ class Ticket extends Model
         });
     }
 
+    public function getRouteKeyName(): string
+    {
+        return 'ticket_code';
+    }
+
+    public static function signTicketCode(string $ticketCode): string
+    {
+        $normalizedCode = mb_strtoupper(trim($ticketCode));
+        $key = (string) config('app.key');
+        if ($key === '') {
+            throw new \RuntimeException('Chưa cấu hình APP_KEY để ký số mã vé.');
+        }
+
+        return hash_hmac('sha256', 'ticket:v2:'.$normalizedCode, $key);
+    }
+
     public static function buildQrPayload(string $ticketCode): string
     {
+        $normalizedCode = mb_strtoupper(trim($ticketCode));
+
         return json_encode([
-            'v' => 1,
-            'ticket_code' => $ticketCode,
+            'v' => 2,
+            'ticket_code' => $normalizedCode,
+            'sig' => static::signTicketCode($normalizedCode),
         ], JSON_THROW_ON_ERROR);
     }
 
     public static function generateQrSignature(string $payload): string
     {
-        return hash_hmac('sha256', $payload, (string) config('app.key'));
+        $key = (string) config('app.key');
+        if ($key === '') {
+            throw new \RuntimeException('Chưa cấu hình APP_KEY để ký số mã vé.');
+        }
+
+        return hash_hmac('sha256', $payload, $key);
     }
 
     public function hasValidQrSignature(): bool

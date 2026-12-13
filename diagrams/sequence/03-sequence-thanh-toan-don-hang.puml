@@ -1,0 +1,50 @@
+@startuml
+autonumber
+
+title Sơ đồ Tuần tự - Thanh toán Đơn hàng và Phát hành Vé QR
+
+actor "Khách hàng" as Customer
+participant "Storefront\\OrderController" as Ctrl
+participant "OrderPolicy" as Policy
+participant "OrderService" as Svc
+participant "Ticket Model" as Ticket
+participant "OrderPaidMail" as Mail
+participant "TicketPdfService" as PdfSvc
+database "CSDL (MySQL)" as DB
+
+Customer -> Ctrl : POST /orders/{order_code}/pay (payment_method)
+Ctrl -> Policy : authorize('pay', order)
+Policy --> Ctrl : Cho phép (chủ đơn & status == pending)
+
+Ctrl -> Svc : payOrder(order, paymentMethod)
+Svc -> DB : BEGIN TRANSACTION
+Svc -> DB : SELECT * FROM orders WHERE id = ? FOR UPDATE
+
+alt Đơn không ở trạng thái pending
+  Svc --> Ctrl : ROLLBACK & Ném BusinessException
+else Đơn đang pending & expires_at < now()
+  Svc -> Svc : cancelOrder(lockedOrder) -> hoàn trả TicketType.sold & status = 'cancelled'
+  Svc -> DB : COMMIT
+  Svc --> Ctrl : Ném BusinessException ("Đơn hàng đã hết hạn 15 phút")
+else Đơn còn hạn thanh toán
+  Svc -> DB : Kiểm tra sự kiện (published, chưa kết thúc) & Organizer (is_active)
+  alt Sự kiện bị hủy / kết thúc / BTC bị khóa
+    Svc --> Ctrl : ROLLBACK & Ném BusinessException
+  else Hợp lệ
+    Svc -> DB : UPDATE orders SET status = 'paid', payment_method, paid_at = now(), expires_at = NULL
+    loop Với từng OrderItem (quantity lần)
+      Svc -> Ticket : generateUniqueTicketCode() & buildQrPayload(v2, sig)
+      Svc -> Ticket : generateQrSignature(qr_payload) [HMAC-SHA256]
+      Svc -> DB : INSERT INTO tickets (status = 'valid', qr_payload, qr_signature)
+    end
+    Svc -> DB : COMMIT
+    Svc --> Ctrl : Trả về paidOrder
+
+    Ctrl -> Mail : Mail::to(customer_email)->send(OrderPaidMail)
+    Mail -> PdfSvc : output(ticket) cho từng vé (render PDF A5 trong RAM)
+    PdfSvc --> Mail : Chuỗi bytes PDF
+    Mail --> Customer : Gửi email xác nhận kèm các file vé PDF
+    Ctrl --> Customer : Chuyển hướng /orders/{order_code} (Hiển thị mã QR & nút tải PDF)
+  end
+end
+@enduml

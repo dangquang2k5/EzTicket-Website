@@ -24,14 +24,14 @@
         <div class="card border-0 shadow-sm rounded-3 p-4 mb-4">
             <h5 class="fw-bold text-dark mb-3"><i class="bi bi-person-lines-fill me-2 text-primary"></i>Thông tin người mua</h5>
             <ul class="list-unstyled small d-flex flex-column gap-2 mb-0">
-                <li><span class="text-muted">Tài khoản:</span> <strong class="text-dark">{{ $order->user->name }}</strong> (ID: {{ $order->user_id }})</li>
+                <li><span class="text-muted">Tài khoản:</span> <strong class="text-dark">{{ $order->user?->name ?? 'Không xác định' }}</strong> (ID: {{ $order->user_id }})</li>
                 <li><span class="text-muted">Tên nhận vé:</span> <strong class="text-dark">{{ $order->customer_name }}</strong></li>
                 <li><span class="text-muted">Email:</span> <strong class="text-dark">{{ $order->customer_email }}</strong></li>
                 <li><span class="text-muted">Số điện thoại:</span> <strong class="text-dark">{{ $order->customer_phone ?: 'Chưa cập nhật' }}</strong></li>
                 <li><span class="text-muted">Ngày đặt:</span> <strong class="text-dark">{{ $order->created_at->format('H:i:s - d/m/Y') }}</strong></li>
-                @if ($order->isPaid())
+                @if ($order->isPaid() || $order->isRefunded())
                     <li><span class="text-muted">Thời điểm thanh toán:</span> <strong class="text-success">{{ $order->paid_at?->format('H:i:s - d/m/Y') }}</strong></li>
-                    <li><span class="text-muted">Phương thức:</span> <span class="badge bg-light text-dark border">{{ strtoupper($order->payment_method ?? 'MOCK') }}</span></li>
+                    <li><span class="text-muted">Phương thức:</span> <span class="badge bg-light text-dark border">{{ $order->paymentMethodLabel() }}</span></li>
                 @elseif ($order->isPending())
                     <li><span class="text-muted">Hết hạn giữ chỗ:</span> <strong class="text-danger">{{ $order->expires_at?->format('H:i:s - d/m/Y') }}</strong></li>
                 @endif
@@ -95,7 +95,7 @@
                 </table>
             </div>
 
-            @if ($order->isPaid() && $order->tickets->count() > 0)
+            @if (($order->isPaid() || $order->isRefunded()) && $order->tickets->count() > 0)
                 <h6 class="fw-bold text-dark mb-3 pt-3 border-top"><i class="bi bi-ticket-perforated me-2 text-primary"></i>Mã vé điện tử đã phát hành ({{ $order->tickets->count() }} vé)</h6>
                 <div class="row g-3">
                     @foreach ($order->tickets as $ticket)
@@ -104,8 +104,8 @@
                                 <div class="d-flex justify-content-between align-items-start gap-2">
                                     <div>
                                         <span class="ticket-code-font fw-bold text-primary">{{ $ticket->ticket_code }}</span>
-                                        <div class="small text-muted">{{ $ticket->orderItem->ticketType->name }}</div>
-                                        @if ($ticket->orderItem->ticketType->zone)
+                                        <div class="small text-muted">{{ $ticket->orderItem?->ticketType?->name ?? 'Không xác định' }}</div>
+                                        @if ($ticket->orderItem?->ticketType?->zone)
                                             <div class="mt-1">
                                                 <span class="badge bg-secondary-subtle text-secondary-emphasis border">
                                                     <i class="bi bi-geo-alt me-1"></i>{{ $ticket->orderItem->ticketType->zone }}

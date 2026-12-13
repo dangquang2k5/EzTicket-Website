@@ -36,7 +36,12 @@
                 <div class="row g-3 mb-4">
                     <div class="col-md-6">
                         <label for="city" class="form-label fw-semibold">Tỉnh / Thành phố <span class="text-danger">*</span></label>
-                        <input type="text" class="form-control @error('city') is-invalid @enderror" id="city" name="city" value="{{ old('city', $venue->city) }}" required>
+                        <input type="text" list="vietnam-cities" class="form-control @error('city') is-invalid @enderror" id="city" name="city" value="{{ old('city', $venue->city) }}" required>
+                        <datalist id="vietnam-cities">
+                            @foreach (($suggestedCities ?? ['Hà Nội', 'TP. Hồ Chí Minh', 'Đà Nẵng', 'Hải Phòng', 'Cần Thơ']) as $cityOption)
+                                <option value="{{ $cityOption }}"></option>
+                            @endforeach
+                        </datalist>
                     </div>
 
                     <div class="col-md-6">

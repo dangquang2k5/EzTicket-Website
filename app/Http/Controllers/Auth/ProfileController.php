@@ -33,6 +33,10 @@ class ProfileController extends Controller
 
         $user->save();
 
+        if ($request->filled('password')) {
+            Auth::logoutOtherDevices((string) $request->password);
+        }
+
         return back()->with('success', 'Thông tin hồ sơ cá nhân đã được cập nhật thành công.');
     }
 }

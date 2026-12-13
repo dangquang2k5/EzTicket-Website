@@ -1,0 +1,46 @@
+@startuml
+autonumber
+
+title Sơ đồ Tuần tự - Soát vé Check-in tại Cổng (Camera QR / Nhập tay)
+
+actor "Ban tổ chức" as Organizer
+participant "html5-qrcode.min.js\n(Trình duyệt)" as Cam
+participant "Organizer\\CheckinController" as Ctrl
+participant "TicketCheckinService" as Svc
+participant "QrTicketService" as QrSvc
+database "CSDL (MySQL)" as DB
+
+alt Quét bằng Camera QR
+  Organizer -> Cam : Đưa mã QR trước webcam
+  Cam -> Ctrl : POST /organizer/checkin (JSON payload, event_id, checkin_source='qr')
+else Nhập mã vé bằng tay
+  Organizer -> Ctrl : POST /organizer/checkin (ticket_code, event_id, checkin_source='manual')
+end
+
+Ctrl -> Svc : checkIn(organizer, ticketInput, selectedEventId, source, allowEarlyCheckin)
+Svc -> Svc : resolveTicketInput() -> Tách ticket_code & qrPayload
+
+Svc -> DB : BEGIN TRANSACTION
+Svc -> DB : SELECT * FROM tickets WHERE ticket_code = ? FOR UPDATE
+
+alt Có qrPayload nhưng chữ ký nhúng (sig) không hợp lệ
+  Svc -> QrSvc : hasValidEmbeddedSignature(qrPayload) -> false
+  Svc --> Ctrl : ROLLBACK & Ném BusinessException
+else Không tìm thấy vé
+  Svc --> Ctrl : ROLLBACK & Ném BusinessException
+else Có qrPayload nhưng qr_signature trong DB không khớp
+  Svc -> QrSvc : verifySignature(qrPayload, ticket.qr_signature) -> false
+  Svc --> Ctrl : ROLLBACK & Ném BusinessException
+else Kiểm tra điều kiện nghiệp vụ 6 bước
+  Svc -> Svc : Kiểm tra order->isPaid(), quyền organizer_id, khớp selectedEventId,\nvé/sự kiện chưa hủy, sự kiện published & chưa kết thúc,\nkhung giờ mở cổng (EARLY_CHECKIN_HOURS = 6), vé chưa USED
+  alt Vi phạm bất kỳ điều kiện nào
+    Svc --> Ctrl : ROLLBACK & Ném BusinessException
+    Ctrl --> Organizer : Trả JSON 422 / Redirect kèm thông báo lỗi
+  else Tất cả hợp lệ
+    Svc -> DB : UPDATE tickets SET status = 'used', checked_in_at = now(), checked_in_by = organizer.id
+    Svc -> DB : COMMIT
+    Svc --> Ctrl : Trả về Ticket đã check-in
+    Ctrl --> Organizer : Trả JSON 200 / Redirect kèm thông tin vé, người soát & thống kê mới
+  end
+end
+@enduml

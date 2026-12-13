@@ -18,7 +18,7 @@ class CheckoutRequest extends FormRequest
             'tickets.*' => ['nullable', 'integer', 'min:0'],
             'customer_name' => ['required', 'string', 'max:255'],
             'customer_email' => ['required', 'string', 'email', 'max:255'],
-            'customer_phone' => ['nullable', 'string', 'max:20'],
+            'customer_phone' => ['nullable', 'string', 'max:20', 'regex:/^(?=(?:.*\d){8,})[0-9+\-\s().]{8,20}$/'],
         ];
     }
 
@@ -39,6 +39,7 @@ class CheckoutRequest extends FormRequest
             'customer_name.required' => 'Vui lòng nhập tên người nhận vé.',
             'customer_email.required' => 'Vui lòng nhập địa chỉ email nhận vé.',
             'customer_email.email' => 'Địa chỉ email nhận vé không hợp lệ.',
+            'customer_phone.regex' => 'Số điện thoại người nhận vé không đúng định dạng (gồm 8-20 chữ số).',
         ];
     }
 }

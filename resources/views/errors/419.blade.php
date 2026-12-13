@@ -15,8 +15,8 @@
                 Trang đã ở trạng thái chờ quá lâu. Vui lòng tải lại trang và thực hiện lại thao tác.
             </p>
             <div class="d-flex justify-content-center gap-2">
-                <a href="javascript:location.reload()" class="btn btn-primary-custom">
-                    <i class="bi bi-arrow-clockwise me-1"></i> Tải Lại Trang
+                <a href="{{ url()->previous() ?: route('home') }}" class="btn btn-primary-custom">
+                    <i class="bi bi-arrow-clockwise me-1"></i> Quay Lại Trang Trước
                 </a>
                 <a href="{{ route('home') }}" class="btn btn-outline-secondary">
                     <i class="bi bi-house-door me-1"></i> Về Trang Chủ

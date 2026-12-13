@@ -46,6 +46,11 @@
                                     <span class="badge bg-secondary-subtle text-secondary border">
                                         {{ $venue->events_count }} sự kiện
                                     </span>
+                                    @if (($venue->trashed_events_count ?? 0) > 0)
+                                        <a href="{{ route('admin.events.index', ['status' => 'trashed']) }}" class="badge bg-warning-subtle text-warning-emphasis border text-decoration-none ms-1" title="Xem thùng rác sự kiện">
+                                            +{{ $venue->trashed_events_count }} thùng rác
+                                        </a>
+                                    @endif
                                 </td>
                                 <td class="text-end pe-3 text-nowrap">
                                     <a href="{{ route('admin.venues.edit', $venue) }}" class="btn btn-sm btn-outline-primary" title="Sửa">

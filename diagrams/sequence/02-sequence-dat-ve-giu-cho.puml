@@ -1,0 +1,54 @@
+@startuml
+autonumber
+
+title Sơ đồ Tuần tự - Đặt vé Giữ chỗ 15 phút (lockForUpdate)
+
+actor "Khách hàng" as Customer
+participant "Storefront\\OrderController" as Ctrl
+participant "CheckoutRequest" as Req
+participant "OrderService" as Svc
+participant "OrderPaidMail" as Mail
+database "CSDL (MySQL)" as DB
+
+Customer -> Ctrl : POST /events/{slug}/checkout (tickets[], customer_*)
+Ctrl -> Req : Validate danh sách vé & thông tin khách
+Ctrl -> Svc : createOrder(user, event, ticketQuantities, customerData)
+
+Svc -> Svc : Kiểm tra không phải Admin & không tự mua vé sự kiện của mình
+Svc -> DB : expirePendingOrders(eventId)
+Svc -> DB : BEGIN TRANSACTION
+
+Svc -> DB : SELECT * FROM events WHERE id = ? FOR UPDATE
+alt Sự kiện không published / đã kết thúc / BTC bị khóa
+  Svc --> Ctrl : Ném BusinessException
+  Ctrl --> Customer : Quay lại kèm thông báo lỗi
+else Sự kiện hợp lệ
+  Svc -> DB : Kiểm tra đơn PENDING hiện có của user cho sự kiện (FOR UPDATE)
+  alt Đã có đơn PENDING chưa hết hạn
+    Svc --> Ctrl : Ném BusinessException (yêu cầu thanh toán hoặc hủy đơn cũ)
+  else Chưa có đơn PENDING trùng
+    loop Với từng loại vé (đã sắp xếp tăng dần theo ticket_type_id)
+      Svc -> DB : SELECT * FROM ticket_types WHERE id = ? FOR UPDATE
+      Svc -> Svc : Kiểm tra thời gian bán, max_per_order, đã mua/giữ & tồn kho (quantity - sold)
+      alt Không đủ điều kiện hoặc hết vé
+        Svc --> Ctrl : ROLLBACK & Ném BusinessException
+      else Đủ tồn kho
+        Svc -> DB : UPDATE ticket_types SET sold = sold + qty
+      end
+    end
+
+    alt Tổng tiền == 0 (Đơn vé miễn phí)
+      Svc -> DB : INSERT INTO orders (status = 'paid', payment_method = 'free', expires_at = NULL)
+      Svc -> DB : INSERT INTO order_items & INSERT INTO tickets (status = 'valid', qr_payload, qr_signature)
+      Svc -> DB : COMMIT
+      Ctrl -> Mail : Mail::to(customer_email)->send(OrderPaidMail)
+      Ctrl --> Customer : Chuyển hướng /orders/{order_code} (Nhận vé ngay)
+    else Tổng tiền > 0 (Đơn giữ chỗ 15 phút)
+      Svc -> DB : INSERT INTO orders (status = 'pending', expires_at = now + 15 phút)
+      Svc -> DB : INSERT INTO order_items
+      Svc -> DB : COMMIT
+      Ctrl --> Customer : Chuyển hướng /orders/{order_code} (Chờ thanh toán 15 phút)
+    end
+  end
+end
+@enduml

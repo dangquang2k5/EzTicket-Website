@@ -20,6 +20,10 @@ class OrderPolicy
             return true;
         }
 
+        if ($order->customer_email && mb_strtolower($user->email) === mb_strtolower($order->customer_email)) {
+            return true;
+        }
+
         if ($user->isOrganizer()) {
             // Organizer can view if order has ticket types belonging to their events
             return $order->orderItems()->whereHas('ticketType.event', function ($query) use ($user) {

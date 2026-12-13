@@ -440,6 +440,8 @@ class OrderAndPaymentTest extends TestCase
         $pdfResponse->assertDownload('ve-'.$ticket->ticket_code.'.pdf');
         $this->assertStringStartsWith('%PDF-', (string) $pdfResponse->getContent());
 
+        $this->travelTo($event->start_time->copy()->subHour());
+
         $this->actingAs($organizer)->post(route('organizer.checkin.store'), [
             'ticket_code' => $ticket->qr_payload,
         ])->assertSessionHas('success');
@@ -607,6 +609,10 @@ class OrderAndPaymentTest extends TestCase
             'ticket_code' => 'TKT-ORGVOID002',
         ]);
 
+        $this->actingAs($organizer)->post(route('organizer.checkin.store'), [
+            'ticket_code' => 'TKT-ORGVOID002',
+        ]);
+
         $response = $this->actingAs($organizer)->get(route('organizer.orders.show', $order->order_code));
 
         $response->assertOk();
@@ -617,5 +623,116 @@ class OrderAndPaymentTest extends TestCase
         $response->assertSee('dinh.staff@example.com');
         $response->assertSee('TKT-ORGVOID002');
         $response->assertSee('Vé đã bị vô hiệu hóa');
+    }
+
+    public function test_free_order_auto_confirms_immediately_without_pending_payment(): void
+    {
+        Mail::fake();
+
+        $customer = User::factory()->customer()->create();
+        $event = Event::factory()->published()->create();
+        $freeType = TicketType::factory()->create([
+            'event_id' => $event->id,
+            'name' => 'Vé Tham Dự Miễn Phí',
+            'price' => 0,
+            'quantity' => 50,
+            'sold' => 0,
+            'max_per_order' => 4,
+            'sale_start' => now()->subDay(),
+            'sale_end' => now()->addDays(5),
+        ]);
+
+        $this->actingAs($customer)->post(route('checkout.store', $event->slug), [
+            'tickets' => [$freeType->id => 2],
+            'customer_name' => $customer->name,
+            'customer_email' => $customer->email,
+            'customer_phone' => '0912345678',
+        ])->assertSessionHas('success');
+
+        $order = Order::where('user_id', $customer->id)->firstOrFail();
+        $this->assertSame(OrderStatus::PAID, $order->status);
+        $this->assertSame('free', $order->payment_method);
+        $this->assertCount(2, $order->tickets);
+        Mail::assertSent(OrderPaidMail::class);
+    }
+
+    public function test_anti_hoarding_blocks_duplicate_pending_orders_and_cumulative_limit_and_self_purchase(): void
+    {
+        $organizer = User::factory()->organizer()->create();
+        $admin = User::factory()->admin()->create();
+        $customer = User::factory()->customer()->create();
+
+        $event = Event::factory()->published()->create([
+            'organizer_id' => $organizer->id,
+            'start_time' => now()->subHour(), // Ongoing multi-day event!
+            'end_time' => now()->addDays(3),
+        ]);
+        $ticketType = TicketType::factory()->create([
+            'event_id' => $event->id,
+            'price' => 100000,
+            'quantity' => 50,
+            'sold' => 0,
+            'max_per_order' => 3,
+            'sale_start' => now()->subDay(),
+            'sale_end' => now()->addDays(2),
+        ]);
+
+        // Organizer cannot buy own event & Admin cannot buy
+        $this->actingAs($organizer)->post(route('checkout.store', $event->slug), [
+            'tickets' => [$ticketType->id => 1],
+            'customer_name' => $organizer->name,
+            'customer_email' => $organizer->email,
+        ])->assertSessionHas('error');
+
+        $this->actingAs($admin)->post(route('checkout.store', $event->slug), [
+            'tickets' => [$ticketType->id => 1],
+            'customer_name' => $admin->name,
+            'customer_email' => $admin->email,
+        ])->assertSessionHas('error');
+
+        // Customer can buy ongoing multi-day event
+        $this->actingAs($customer)->post(route('checkout.store', $event->slug), [
+            'tickets' => [$ticketType->id => 2],
+            'customer_name' => $customer->name,
+            'customer_email' => $customer->email,
+        ])->assertSessionHas('success');
+
+        // Cannot create a second pending order for the same event while first is pending
+        $this->actingAs($customer)->post(route('checkout.store', $event->slug), [
+            'tickets' => [$ticketType->id => 1],
+            'customer_name' => $customer->name,
+            'customer_email' => $customer->email,
+        ])->assertSessionHas('error');
+
+        $firstOrder = Order::where('user_id', $customer->id)->firstOrFail();
+        $this->actingAs($customer)->post(route('orders.pay', $firstOrder->order_code), [
+            'payment_method' => 'momo',
+        ])->assertSessionHas('success');
+
+        // After paying for 2 tickets (max_per_order = 3), trying to buy 2 more fails cumulative limit (2 + 2 > 3)
+        $this->actingAs($customer)->post(route('checkout.store', $event->slug), [
+            'tickets' => [$ticketType->id => 2],
+            'customer_name' => $customer->name,
+            'customer_email' => $customer->email,
+        ])->assertSessionHas('error');
+
+        $this->assertSame(2, $ticketType->fresh()->sold);
+    }
+
+    public function test_cancelled_ticket_blocks_pdf_download(): void
+    {
+        $customer = User::factory()->customer()->create();
+        $order = Order::factory()->paid()->create(['user_id' => $customer->id]);
+        $item = OrderItem::factory()->create(['order_id' => $order->id]);
+        $cancelledTicket = Ticket::factory()->cancelled()->create([
+            'order_item_id' => $item->id,
+            'ticket_code' => 'TKT-NOPDF00001',
+        ]);
+
+        $this->actingAs($customer)
+            ->from(route('tickets.index'))
+            ->get(route('tickets.pdf', $cancelledTicket))
+            ->assertRedirect(route('tickets.index'))
+            ->assertSessionHas('error');
     }
 }

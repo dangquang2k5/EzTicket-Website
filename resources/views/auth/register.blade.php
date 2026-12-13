@@ -16,8 +16,39 @@
 
             @include('partials.form-errors')
 
+            @php
+                $selectedAccountType = old('account_type', request('role') === 'organizer' ? 'organizer' : 'customer');
+            @endphp
+
             <form method="POST" action="{{ route('register.store') }}">
                 @csrf
+                @if (request('redirect'))
+                    <input type="hidden" name="redirect" value="{{ request('redirect') }}">
+                @endif
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold d-block">Mục đích đăng ký tài khoản <span class="text-danger">*</span></label>
+                    <div class="row g-2">
+                        <div class="col-sm-6">
+                            <label class="border rounded-3 p-3 d-flex align-items-start gap-2 w-100 bg-light" style="cursor: pointer;">
+                                <input class="form-check-input mt-1" type="radio" name="account_type" value="customer" {{ $selectedAccountType === 'customer' ? 'checked' : '' }}>
+                                <div>
+                                    <div class="fw-bold text-dark small"><i class="bi bi-ticket-perforated text-primary me-1"></i>Khách mua vé</div>
+                                    <small class="text-muted" style="font-size: 0.75rem;">Đặt mua và quản lý vé tham dự sự kiện</small>
+                                </div>
+                            </label>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="border rounded-3 p-3 d-flex align-items-start gap-2 w-100 bg-light" style="cursor: pointer;">
+                                <input class="form-check-input mt-1" type="radio" name="account_type" value="organizer" {{ $selectedAccountType === 'organizer' ? 'checked' : '' }}>
+                                <div>
+                                    <div class="fw-bold text-dark small"><i class="bi bi-megaphone text-warning me-1"></i>Ban tổ chức</div>
+                                    <small class="text-muted" style="font-size: 0.75rem;">Tạo sự kiện, phát hành & soát vé QR</small>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+                </div>
 
                 <div class="mb-3">
                     <label for="name" class="form-label fw-semibold">Họ và tên <span class="text-danger">*</span></label>
@@ -66,7 +97,7 @@
             </form>
 
             <div class="mt-4 pt-3 border-top text-center small text-muted">
-                Đã có tài khoản? <a href="{{ route('login') }}" class="fw-bold text-primary text-decoration-none">Đăng nhập</a>
+                Đã có tài khoản? <a href="{{ route('login', request()->only('redirect')) }}" class="fw-bold text-primary text-decoration-none">Đăng nhập</a>
             </div>
         </div>
     </div>

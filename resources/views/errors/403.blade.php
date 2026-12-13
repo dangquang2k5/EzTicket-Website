@@ -11,8 +11,14 @@
             </div>
             <h1 class="display-5 fw-bold text-dark mb-2">403</h1>
             <h4 class="fw-semibold text-secondary mb-3">Truy Cập Bị Từ Chối</h4>
+            @php
+                $rawMessage = trim((string) ($exception->getMessage() ?? ''));
+                $displayMessage = ($rawMessage === '' || $rawMessage === 'This action is unauthorized.')
+                    ? 'Bạn không có quyền truy cập vào trang này hoặc thực hiện thao tác được yêu cầu.'
+                    : $rawMessage;
+            @endphp
             <p class="text-muted mb-4">
-                {{ $exception->getMessage() ?: 'Bạn không có quyền truy cập vào trang này hoặc tài nguyên được yêu cầu.' }}
+                {{ $displayMessage }}
             </p>
             <div class="d-flex justify-content-center gap-2">
                 <a href="{{ route('home') }}" class="btn btn-primary-custom">

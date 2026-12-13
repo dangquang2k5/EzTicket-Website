@@ -12,7 +12,10 @@ class CategoryController extends Controller
 {
     public function index(): View
     {
-        $categories = Category::withCount('events')->latest()->paginate(10);
+        $categories = Category::withCount('events')
+            ->withCount(['events as trashed_events_count' => fn ($q) => $q->onlyTrashed()])
+            ->latest()
+            ->paginate(10);
 
         return view('admin.categories.index', compact('categories'));
     }
@@ -59,7 +62,7 @@ class CategoryController extends Controller
         }
 
         if ($category->events()->withTrashed()->exists()) {
-            return back()->with('error', "Không thể xóa danh mục '{$category->name}' vì vẫn còn sự kiện đã xóa mềm đang tham chiếu trong hệ thống.");
+            return back()->with('error', "Không thể xóa danh mục '{$category->name}' vì vẫn còn sự kiện đã xóa mềm đang tham chiếu trong thùng rác. Hãy dọn thùng rác sự kiện trước.");
         }
 
         $category->delete();

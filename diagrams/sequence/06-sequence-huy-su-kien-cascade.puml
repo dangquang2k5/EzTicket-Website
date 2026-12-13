@@ -1,0 +1,43 @@
+@startuml
+autonumber
+
+title Sơ đồ Tuần tự - Admin Hủy Sự kiện Cascade
+
+actor "Quản trị viên" as Admin
+participant "Admin\\EventController" as Ctrl
+participant "EventPolicy" as Policy
+participant "EventCancelledMail" as Mail
+database "CSDL (MySQL)" as DB
+
+Admin -> Ctrl : POST /admin/events/{event}/cancel
+Ctrl -> Policy : authorize('cancel', event)
+Policy --> Ctrl : Hợp lệ (Admin & chưa hủy & không phải draft & chưa kết thúc)
+
+Ctrl -> DB : BEGIN TRANSACTION
+Ctrl -> DB : SELECT * FROM events WHERE id = ? FOR UPDATE
+alt Sự kiện đã hủy trước đó
+  Ctrl -> DB : ROLLBACK
+  Ctrl --> Admin : Cảnh báo "Sự kiện đã ở trạng thái hủy trước đó"
+else Thực hiện hủy cascade
+  Ctrl -> DB : UPDATE events SET status = 'cancelled'
+  Ctrl -> DB : Lấy danh sách ticket_type_id của sự kiện
+
+  Ctrl -> DB : Khóa các Order đang PENDING (FOR UPDATE)
+  Ctrl -> DB : UPDATE orders SET status = 'cancelled' & cộng dồn số vé cần hoàn
+
+  Ctrl -> DB : Khóa các Ticket đang VALID (FOR UPDATE)
+  Ctrl -> DB : UPDATE tickets SET status = 'cancelled' (theo từng lô 500 vé) & cộng dồn hoàn
+
+  Ctrl -> DB : Khóa các Order đang PAID (FOR UPDATE)
+  Ctrl -> DB : UPDATE orders SET status = 'refunded'
+
+  Ctrl -> DB : Khóa các TicketType (FOR UPDATE) & giảm sold = max(0, sold - qty)
+  Ctrl -> DB : COMMIT
+
+  loop Với mỗi đơn hàng đã chuyển sang REFUNDED
+    Ctrl -> Mail : Mail::to(customer_email)->send(EventCancelledMail)
+  end
+
+  Ctrl --> Admin : Thông báo tổng kết (số đơn hủy, đơn hoàn tiền, vé vô hiệu hóa)
+end
+@enduml

@@ -68,6 +68,11 @@
                                     <a href="{{ route('organizer.events.show', $event) }}" class="fw-bold text-dark text-decoration-none">
                                         {{ $event->title }}
                                     </a>
+                                    @if ($event->isDraft() && $event->rejection_reason)
+                                        <div class="small text-danger mt-1">
+                                            <i class="bi bi-exclamation-octagon-fill me-1"></i>Bị từ chối duyệt: {{ \Illuminate\Support\Str::limit($event->rejection_reason, 70) }}
+                                        </div>
+                                    @endif
                                 </td>
                                 <td>
                                     <span class="badge bg-light text-dark border">{{ $event->category->name }}</span>
@@ -92,11 +97,22 @@
                                         <i class="bi bi-eye"></i>
                                     </a>
 
-                                    @if ($event->isDraft())
+                                    @if ($event->canBeEdited())
                                         <a href="{{ route('organizer.events.edit', $event) }}" class="btn btn-sm btn-outline-primary" title="Chỉnh sửa">
                                             <i class="bi bi-pencil"></i>
                                         </a>
+                                    @endif
 
+                                    @if ($event->isPending())
+                                        <form method="POST" action="{{ route('organizer.events.withdraw', $event) }}" class="d-inline" onsubmit="return confirm('Thu hồi yêu cầu gửi duyệt để quay về Bản nháp chỉnh sửa?');">
+                                            @csrf
+                                            <button type="submit" class="btn btn-sm btn-outline-warning text-dark" title="Thu hồi gửi duyệt">
+                                                <i class="bi bi-arrow-counterclockwise"></i>
+                                            </button>
+                                        </form>
+                                    @endif
+
+                                    @if ($event->isDraft())
                                         @if ($event->canBeSubmitted())
                                             <form method="POST" action="{{ route('organizer.events.submit', $event) }}" class="d-inline" onsubmit="return confirm('Bạn có chắc chắn muốn gửi duyệt sự kiện này đến Ban Quản Trị?');">
                                                 @csrf

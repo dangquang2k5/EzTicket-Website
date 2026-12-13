@@ -118,7 +118,7 @@
     <div class="email-container">
         <div class="email-header">
             <h1>EVENT TICKET</h1>
-            <p>Xác nhận thanh toán đơn hàng thành công</p>
+            <p>{{ $order->payment_method === 'free' ? 'Xác nhận đăng ký nhận vé miễn phí thành công' : 'Xác nhận thanh toán đơn hàng thành công' }}</p>
         </div>
 
         <div class="email-body">
@@ -126,7 +126,10 @@
                 Xin chào <strong>{{ $order->customer_name }}</strong>,
             </div>
 
-            <p>Cảm ơn bạn đã lựa chọn và mua vé tại <strong>EventTicket</strong>. Đơn hàng của bạn đã được thanh toán thành công và vé điện tử đã sẵn sàng để sử dụng.</p>
+            <p>
+                Cảm ơn bạn đã lựa chọn sự kiện tại <strong>EventTicket</strong>.
+                {{ $order->payment_method === 'free' ? 'Đơn đăng ký vé miễn phí của bạn đã được xác nhận và vé điện tử đã sẵn sàng để sử dụng.' : 'Đơn hàng của bạn đã được thanh toán thành công và vé điện tử đã sẵn sàng để sử dụng.' }}
+            </p>
 
             <div class="order-badge">
                 <strong>Mã đơn hàng:</strong> <span style="font-family: monospace; font-size: 16px; color: #0d6efd; font-weight: bold;">{{ $order->order_code }}</span><br>
@@ -150,7 +153,7 @@
                 @endif
                 <tr>
                     <th>Hình thức thanh toán</th>
-                    <td>{{ ucfirst(str_replace('_', ' ', $order->payment_method)) }}</td>
+                    <td>{{ $order->paymentMethodLabel() }}</td>
                 </tr>
                 <tr>
                     <th>Tổng số tiền</th>
@@ -162,17 +165,17 @@
 
             @foreach ($order->orderItems as $item)
                 @php
-                    $event = $item->ticketType->event;
+                    $event = $item->ticketType?->event;
                 @endphp
                 <div style="margin-bottom: 16px;">
-                    <div style="font-weight: bold; color: #0f172a; font-size: 15px;">{{ $event->title }}</div>
+                    <div style="font-weight: bold; color: #0f172a; font-size: 15px;">{{ $event?->title ?? 'Sự kiện' }}</div>
                     <div style="font-size: 13px; color: #64748b; margin-top: 2px;">
-                        <span>Thời gian: {{ $event->start_time->format('H:i - d/m/Y') }}</span> | 
-                        <span>Địa điểm: {{ $event->venue->name }} ({{ $event->venue->address }})</span>
+                        <span>Thời gian: {{ $event?->start_time?->format('H:i - d/m/Y') }}</span> | 
+                        <span>Địa điểm: {{ $event?->venue?->name }} ({{ $event?->venue?->address }})</span>
                     </div>
                     <div style="font-size: 13px; margin: 4px 0 8px 0;">
-                        <strong>Loại vé:</strong> {{ $item->ticketType->name }}
-                        @if ($item->ticketType->zone)
+                        <strong>Loại vé:</strong> {{ $item->ticketType?->name }}
+                        @if ($item->ticketType?->zone)
                             <span style="background: #e2e8f0; color: #334155; padding: 2px 6px; border-radius: 4px; font-size: 11px;">{{ $item->ticketType->zone }}</span>
                         @endif
                         - Số lượng: {{ $item->quantity }} vé
@@ -198,9 +201,15 @@
                 </div>
             @endforeach
 
-            <div class="notice-box">
-                <strong>Đính kèm vé PDF:</strong> Vé điện tử khổ A5 chứa mã QR Code bảo mật đã được tạo và đính kèm trực tiếp trong email này. Quý khách vui lòng tải về hoặc in ra để xuất trình tại cửa kiểm soát.
-            </div>
+            @if (!empty($attachmentsOmitted))
+                <div class="notice-box">
+                    <strong>Tải vé điện tử PDF:</strong> Vì đơn hàng của quý khách có số lượng vé lớn (trên {{ $maxAttachedTickets ?? 10 }} vé), hệ thống không đính kèm hàng loạt file PDF trực tiếp nhằm đảm bảo tốc độ gửi thư. Quý khách vui lòng nhấn vào nút bên dưới để xem mã QR và tải từng vé PDF trực tiếp trên website.
+                </div>
+            @else
+                <div class="notice-box">
+                    <strong>Đính kèm vé PDF:</strong> Vé điện tử khổ A5 chứa mã QR Code bảo mật đã được tạo và đính kèm trực tiếp trong email này. Quý khách vui lòng tải về hoặc in ra để xuất trình tại cửa kiểm soát.
+                </div>
+            @endif
 
             <div style="text-align: center; margin: 30px 0 10px 0;">
                 <a href="{{ route('orders.show', $order->order_code) }}" class="btn-view">

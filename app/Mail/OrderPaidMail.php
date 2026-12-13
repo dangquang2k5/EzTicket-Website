@@ -15,6 +15,8 @@ class OrderPaidMail extends Mailable
 {
     use Queueable, SerializesModels;
 
+    public const MAX_ATTACHED_TICKETS = 10;
+
     /**
      * Create a new message instance.
      */
@@ -35,8 +37,19 @@ class OrderPaidMail extends Mailable
      */
     public function content(): Content
     {
+        $this->order->loadMissing([
+            'orderItems.ticketType.event.venue',
+            'orderItems.tickets.checkedInBy',
+        ]);
+
+        $totalTicketsCount = $this->order->orderItems->sum(fn ($item) => $item->tickets->count());
+
         return new Content(
             view: 'emails.order-paid',
+            with: [
+                'attachmentsOmitted' => $totalTicketsCount > self::MAX_ATTACHED_TICKETS,
+                'maxAttachedTickets' => self::MAX_ATTACHED_TICKETS,
+            ],
         );
     }
 
@@ -47,13 +60,18 @@ class OrderPaidMail extends Mailable
      */
     public function attachments(): array
     {
-        $attachments = [];
-        $pdfService = app(TicketPdfService::class);
-
         $this->order->loadMissing([
             'orderItems.ticketType.event.venue',
             'orderItems.tickets.checkedInBy',
         ]);
+
+        $totalTicketsCount = $this->order->orderItems->sum(fn ($item) => $item->tickets->count());
+        if ($totalTicketsCount > self::MAX_ATTACHED_TICKETS) {
+            return [];
+        }
+
+        $attachments = [];
+        $pdfService = app(TicketPdfService::class);
 
         foreach ($this->order->orderItems as $item) {
             $item->setRelation('order', $this->order);

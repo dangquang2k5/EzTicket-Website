@@ -83,9 +83,23 @@ class QrTicketService
     }
 
     /**
-     * Decode a scanned QR payload into its ticket code.
+     * Verify the cryptographic HMAC-SHA256 signature embedded inside a scanned QR JSON payload.
+     */
+    public function hasValidEmbeddedSignature(string $payload): bool
+    {
+        $decoded = $this->decodePayload($payload);
+
+        if ($decoded === null || empty($decoded['sig'])) {
+            return false;
+        }
+
+        return hash_equals(Ticket::signTicketCode($decoded['ticket_code']), $decoded['sig']);
+    }
+
+    /**
+     * Decode a scanned QR payload into its ticket code and embedded signature.
      *
-     * @return array{v: int, ticket_code: string}|null
+     * @return array{v: int, ticket_code: string, sig: string|null}|null
      */
     public function decodePayload(string $payload): ?array
     {
@@ -99,9 +113,19 @@ class QrTicketService
             return null;
         }
 
+        $ticketCode = trim($decoded['ticket_code']);
+        if ($ticketCode === '') {
+            return null;
+        }
+
+        $sig = isset($decoded['sig']) && is_string($decoded['sig']) && $decoded['sig'] !== ''
+            ? $decoded['sig']
+            : null;
+
         return [
             'v' => (int) ($decoded['v'] ?? 1),
-            'ticket_code' => $decoded['ticket_code'],
+            'ticket_code' => $ticketCode,
+            'sig' => $sig,
         ];
     }
 

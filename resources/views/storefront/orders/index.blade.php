@@ -34,6 +34,8 @@
                                 @php
                                     $firstItem = $order->orderItems->first();
                                     $event = $firstItem?->ticketType?->event;
+                                    $extraItemsCount = max(0, $order->orderItems->count() - 1);
+                                    $totalTicketsInOrder = $order->orderItems->sum('quantity');
                                 @endphp
                                 <tr>
                                     <td class="ps-3 py-3">
@@ -43,10 +45,15 @@
                                     </td>
                                     <td>
                                         @if ($event)
-                                            <div class="fw-semibold text-dark text-truncate" style="max-width: 250px;">
+                                            <div class="fw-semibold text-dark text-truncate" style="max-width: 260px;">
                                                 {{ $event->title }}
                                             </div>
-                                            <small class="text-muted">{{ $firstItem->ticketType->name }} (x{{ $firstItem->quantity }})</small>
+                                            <small class="text-muted">
+                                                {{ $firstItem->ticketType->name }} (x{{ $firstItem->quantity }})
+                                                @if ($extraItemsCount > 0)
+                                                    <span class="badge bg-secondary-subtle text-secondary border ms-1">+{{ $extraItemsCount }} loại khác (tổng {{ $totalTicketsInOrder }} vé)</span>
+                                                @endif
+                                            </small>
                                         @else
                                             <span class="text-muted">N/A</span>
                                         @endif

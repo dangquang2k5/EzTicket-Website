@@ -4,6 +4,7 @@
 @section('page_title', 'Chi Tiết & Phê Duyệt Sự Kiện')
 
 @section('content')
+@include('partials.form-errors')
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
     <div>
         <a href="{{ route('admin.events.index') }}" class="btn btn-sm btn-outline-secondary mb-1">
@@ -25,24 +26,31 @@
                 </button>
             </form>
 
-            <form method="POST" action="{{ route('admin.events.reject', $event) }}" onsubmit="return confirm('Bạn có chắc muốn từ chối sự kiện này?');">
+            <form method="POST" action="{{ route('admin.events.reject', $event) }}" onsubmit="const r = prompt('Nhập lý do từ chối sự kiện để phản hồi cho Ban tổ chức:', 'Vui lòng rà soát lại nội dung mô tả và cấu hình loại vé.'); if (r === null) return false; this.querySelector('[name=rejection_reason]').value = r; return true;">
                 @csrf
+                <input type="hidden" name="rejection_reason" value="">
                 <button type="submit" class="btn btn-outline-warning text-dark fw-semibold">
                     <i class="bi bi-x-lg me-1"></i> Từ Chối Duyệt
                 </button>
             </form>
         @endif
 
-        @if (! $event->isCancelled())
-            <form method="POST" action="{{ route('admin.events.cancel', $event) }}" onsubmit="return confirm('CẢNH BÁO: Hủy sự kiện sẽ tự động hủy các đơn hàng chờ thanh toán (hoàn vé) và vô hiệu hóa toàn bộ vé hợp lệ đã phát hành. Bạn có chắc chắn không?');">
+        @can('cancel', $event)
+            <form method="POST" action="{{ route('admin.events.cancel', $event) }}" onsubmit="return confirm('CẢNH BÁO: Hủy sự kiện sẽ tự động hủy các đơn chờ thanh toán, chuyển hoàn tiền các đơn đã thanh toán và vô hiệu hóa toàn bộ vé hợp lệ. Bạn có chắc chắn không?');">
                 @csrf
                 <button type="submit" class="btn btn-outline-danger">
                     <i class="bi bi-slash-circle me-1"></i> Hủy Sự Kiện
                 </button>
             </form>
-        @endif
+        @endcan
     </div>
 </div>
+
+@if ($event->isDraft() && $event->rejection_reason)
+    <div class="alert alert-warning small mb-4">
+        <strong><i class="bi bi-chat-left-text me-1"></i>Lý do từ chối gần nhất:</strong> {{ $event->rejection_reason }}
+    </div>
+@endif
 
 <div class="row g-4 mb-4">
     <!-- Left Column: Event Details & Organizer -->
@@ -57,11 +65,18 @@
             <h5 class="fw-bold text-dark mb-3"><i class="bi bi-info-circle me-2 text-primary"></i>Thông tin tổng quan</h5>
 
             <ul class="list-unstyled small d-flex flex-column gap-2 mb-3">
-                <li><strong class="text-muted">Đơn vị tổ chức:</strong> <strong class="text-dark">{{ $event->organizer->name }}</strong> ({{ $event->organizer->email }})</li>
-                <li><strong class="text-muted">Danh mục:</strong> <span class="badge bg-light text-dark border">{{ $event->category->name }}</span></li>
-                <li><strong class="text-muted">Địa điểm:</strong> {{ $event->venue->name }} ({{ $event->venue->city }})</li>
-                <li><strong class="text-muted">Địa chỉ:</strong> {{ $event->venue->address }}</li>
-                <li><strong class="text-muted">Thời gian:</strong> <span class="text-primary fw-semibold">{{ $event->start_time->format('H:i - d/m/Y') }}</span> đến {{ $event->end_time->format('H:i - d/m/Y') }}</li>
+                <li>
+                    <strong class="text-muted">Đơn vị tổ chức:</strong>
+                    <strong class="text-dark">{{ $event->organizer?->name }}</strong> ({{ $event->organizer?->email }})
+                    @if ($event->organizer && ! $event->organizer->is_active)
+                        <span class="badge bg-danger ms-1">Đã khóa</span>
+                    @endif
+                </li>
+                <li><strong class="text-muted">Danh mục:</strong> <span class="badge bg-light text-dark border">{{ $event->category?->name }}</span></li>
+                <li><strong class="text-muted">Địa điểm:</strong> {{ $event->venue?->name }} ({{ $event->venue?->city }} - Sức chứa: {{ number_format($event->venue?->capacity ?? 0) }} chỗ)</li>
+                <li><strong class="text-muted">Tổng vé phát hành:</strong> {{ number_format($event->ticketTypes->sum('quantity')) }} / {{ number_format($event->venue?->capacity ?? 0) }} chỗ</li>
+                <li><strong class="text-muted">Địa chỉ:</strong> {{ $event->venue?->address }}</li>
+                <li><strong class="text-muted">Thời gian:</strong> <span class="text-primary fw-semibold">{{ $event->start_time?->format('H:i - d/m/Y') }}</span> đến {{ $event->end_time?->format('H:i - d/m/Y') }}</li>
                 <li><strong class="text-muted">Slug:</strong> <code>{{ $event->slug }}</code></li>
             </ul>
 
@@ -98,7 +113,7 @@
                                 <tr>
                                     <td>
                                         <div class="fw-bold text-dark">{{ $type->name }}</div>
-                                        <small class="text-muted">Tối đa: {{ $type->max_per_order }} vé/đơn</small>
+                                        <small class="text-muted">Tối đa: {{ $type->max_per_order }} vé/TK</small>
                                         @if ($type->description)
                                             <div class="small text-secondary mt-1">
                                                 <i class="bi bi-info-circle me-1 text-primary"></i>{{ $type->description }}
@@ -121,7 +136,7 @@
                                     <td class="text-center text-success fw-semibold">{{ number_format($type->sold) }}</td>
                                     <td class="text-center text-secondary fw-semibold">{{ number_format($type->remaining) }}</td>
                                     <td class="small text-muted text-nowrap">
-                                        {{ $type->sale_start->format('d/m/Y') }} - {{ $type->sale_end->format('d/m/Y') }}
+                                        {{ $type->sale_start->format('H:i d/m/Y') }} - {{ $type->sale_end->format('H:i d/m/Y') }}
                                     </td>
                                 </tr>
                             @endforeach

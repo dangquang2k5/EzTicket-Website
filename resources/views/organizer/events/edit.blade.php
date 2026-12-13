@@ -1,16 +1,25 @@
 @extends('layouts.panel')
 
 @section('title', 'Chỉnh Sửa Sự Kiện: ' . $event->title)
-@section('page_title', 'Chỉnh Sửa Sự Kiện (Bản Nháp)')
+@section('page_title', 'Chỉnh Sửa Thông Tin Sự Kiện')
 
 @section('content')
+@php
+    $lockCoreFields = $event->isPublished() && $event->hasSoldTickets();
+@endphp
 <div class="row justify-content-center">
     <div class="col-lg-9">
         <div class="card border-0 shadow-sm rounded-3 p-4">
             <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom">
                 <div>
                     <h5 class="fw-bold mb-1 text-dark"><i class="bi bi-pencil-square me-2 text-primary"></i>Cập Nhật Thông Tin Sự Kiện</h5>
-                    <small class="text-muted">Chỉ có thể chỉnh sửa khi sự kiện ở trạng thái Bản nháp</small>
+                    <small class="text-muted">
+                        @if ($lockCoreFields)
+                            Sự kiện đã công khai và có khách đặt vé: địa điểm & giờ bắt đầu được khóa để bảo vệ khách hàng.
+                        @else
+                            Cập nhật thông tin mô tả, hình ảnh và thời gian tổ chức sự kiện
+                        @endif
+                    </small>
                 </div>
                 <a href="{{ route('organizer.events.show', $event) }}" class="btn btn-sm btn-outline-secondary">
                     <i class="bi bi-arrow-left me-1"></i> Quay lại
@@ -42,7 +51,10 @@
 
                     <div class="col-md-6">
                         <label for="venue_id" class="form-label fw-semibold">Địa điểm tổ chức <span class="text-danger">*</span></label>
-                        <select class="form-select @error('venue_id') is-invalid @enderror" id="venue_id" name="venue_id" required>
+                        @if ($lockCoreFields)
+                            <input type="hidden" name="venue_id" value="{{ $event->venue_id }}">
+                        @endif
+                        <select class="form-select @error('venue_id') is-invalid @enderror" id="venue_id" name="venue_id" {{ $lockCoreFields ? 'disabled' : 'required' }}>
                             @foreach ($venues as $venue)
                                 <option value="{{ $venue->id }}" {{ old('venue_id', $event->venue_id) == $venue->id ? 'selected' : '' }}>
                                     {{ $venue->name }} ({{ $venue->city }} - Sức chứa: {{ number_format($venue->capacity) }})
@@ -55,7 +67,7 @@
                 <div class="row g-3 mb-3">
                     <div class="col-md-6">
                         <label for="start_time" class="form-label fw-semibold">Thời gian bắt đầu <span class="text-danger">*</span></label>
-                        <input type="datetime-local" class="form-control @error('start_time') is-invalid @enderror" id="start_time" name="start_time" value="{{ old('start_time', $event->start_time->format('Y-m-d\TH:i')) }}" required>
+                        <input type="datetime-local" class="form-control @error('start_time') is-invalid @enderror {{ $lockCoreFields ? 'bg-light' : '' }}" id="start_time" name="start_time" value="{{ old('start_time', $event->start_time->format('Y-m-d\TH:i')) }}" {{ $lockCoreFields ? 'readonly' : '' }} required>
                     </div>
 
                     <div class="col-md-6">

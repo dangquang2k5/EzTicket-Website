@@ -18,6 +18,9 @@
 
             <form method="POST" action="{{ route('login.store') }}">
                 @csrf
+                @if (request('redirect'))
+                    <input type="hidden" name="redirect" value="{{ request('redirect') }}">
+                @endif
 
                 <div class="mb-3">
                     <label for="email" class="form-label fw-semibold">Địa chỉ Email <span class="text-danger">*</span></label>
@@ -30,6 +33,7 @@
                 <div class="mb-3">
                     <div class="d-flex justify-content-between align-items-center">
                         <label for="password" class="form-label fw-semibold mb-0">Mật khẩu <span class="text-danger">*</span></label>
+                        <a href="{{ route('password.request') }}" class="small text-primary text-decoration-none fw-semibold">Quên mật khẩu?</a>
                     </div>
                     <div class="input-group mt-1">
                         <span class="input-group-text bg-light border-end-0"><i class="bi bi-shield-lock text-muted"></i></span>
@@ -48,18 +52,20 @@
             </form>
 
             <div class="mt-4 pt-3 border-top text-center small text-muted">
-                Chưa có tài khoản? <a href="{{ route('register') }}" class="fw-bold text-primary text-decoration-none">Đăng ký ngay</a>
+                Chưa có tài khoản? <a href="{{ route('register', request('redirect') ? ['redirect' => request('redirect')] : []) }}" class="fw-bold text-primary text-decoration-none">Đăng ký ngay</a>
             </div>
 
-            {{-- Demo Accounts Quick Helper --}}
-            <div class="mt-4 p-3 rounded-3 bg-light border small">
-                <div class="fw-bold text-dark mb-2"><i class="bi bi-info-circle-fill text-primary me-1"></i> Tài khoản trải nghiệm (Mật khẩu: <code>password</code>):</div>
-                <div class="d-flex flex-column gap-1">
-                    <div><span class="badge bg-danger">Admin:</span> <code>admin@example.com</code></div>
-                    <div><span class="badge bg-warning text-dark">Organizer:</span> <code>organizer1@example.com</code></div>
-                    <div><span class="badge bg-primary">Customer:</span> <code>customer1@example.com</code></div>
+            @if (app()->environment(['local', 'testing']) || config('app.debug'))
+                {{-- Demo Accounts Quick Helper --}}
+                <div class="mt-4 p-3 rounded-3 bg-light border small">
+                    <div class="fw-bold text-dark mb-2"><i class="bi bi-info-circle-fill text-primary me-1"></i> Tài khoản trải nghiệm (Mật khẩu: <code>password</code>):</div>
+                    <div class="d-flex flex-column gap-1">
+                        <div><span class="badge bg-danger">Admin:</span> <code>admin@example.com</code></div>
+                        <div><span class="badge bg-warning text-dark">Organizer:</span> <code>organizer1@example.com</code></div>
+                        <div><span class="badge bg-primary">Customer:</span> <code>customer1@example.com</code></div>
+                    </div>
                 </div>
-            </div>
+            @endif
         </div>
     </div>
 </div>

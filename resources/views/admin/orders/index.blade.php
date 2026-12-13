@@ -21,6 +21,7 @@
                         <option value="">Tất cả trạng thái đơn hàng</option>
                         <option value="pending" {{ request('status') === 'pending' ? 'selected' : '' }}>Chờ thanh toán (Pending)</option>
                         <option value="paid" {{ request('status') === 'paid' ? 'selected' : '' }}>Đã thanh toán (Paid)</option>
+                        <option value="refunded" {{ request('status') === 'refunded' ? 'selected' : '' }}>Đã hoàn tiền (Refunded)</option>
                         <option value="cancelled" {{ request('status') === 'cancelled' ? 'selected' : '' }}>Đã hủy (Cancelled)</option>
                     </select>
                 </div>
@@ -66,7 +67,7 @@
                                     <div class="text-truncate" style="max-width: 220px;">
                                         {{ $firstEvent?->title ?? 'N/A' }}
                                     </div>
-                                    <small class="text-muted">{{ $firstEvent?->venue->city }}</small>
+                                    <small class="text-muted">{{ $firstEvent?->venue?->city }}</small>
                                 </td>
                                 <td class="fw-bold text-dark">
                                     {{ number_format($order->total_amount, 0, ',', '.') }} đ

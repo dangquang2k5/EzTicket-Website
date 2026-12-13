@@ -12,14 +12,19 @@ class VenueController extends Controller
 {
     public function index(): View
     {
-        $venues = Venue::withCount('events')->latest()->paginate(10);
+        $venues = Venue::withCount('events')
+            ->withCount(['events as trashed_events_count' => fn ($q) => $q->onlyTrashed()])
+            ->latest()
+            ->paginate(10);
 
         return view('admin.venues.index', compact('venues'));
     }
 
     public function create(): View
     {
-        return view('admin.venues.create');
+        $suggestedCities = $this->suggestedCities();
+
+        return view('admin.venues.create', compact('suggestedCities'));
     }
 
     public function store(VenueRequest $request): RedirectResponse
@@ -32,7 +37,9 @@ class VenueController extends Controller
 
     public function edit(Venue $venue): View
     {
-        return view('admin.venues.edit', compact('venue'));
+        $suggestedCities = $this->suggestedCities();
+
+        return view('admin.venues.edit', compact('venue', 'suggestedCities'));
     }
 
     public function update(VenueRequest $request, Venue $venue): RedirectResponse
@@ -50,12 +57,26 @@ class VenueController extends Controller
         }
 
         if ($venue->events()->withTrashed()->exists()) {
-            return back()->with('error', "Không thể xóa địa điểm '{$venue->name}' vì vẫn còn sự kiện đã xóa mềm đang tham chiếu trong hệ thống.");
+            return back()->with('error', "Không thể xóa địa điểm '{$venue->name}' vì vẫn còn sự kiện đã xóa mềm đang tham chiếu trong thùng rác. Hãy dọn thùng rác sự kiện trước.");
         }
 
         $venue->delete();
 
         return redirect()->route('admin.venues.index')
             ->with('success', 'Đã xóa địa điểm thành công.');
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function suggestedCities(): array
+    {
+        $defaults = ['Hà Nội', 'TP. Hồ Chí Minh', 'Đà Nẵng', 'Hải Phòng', 'Cần Thơ', 'Quảng Ninh', 'Khánh Hòa', 'Lâm Đồng', 'Thừa Thiên Huế'];
+        $existing = Venue::distinct()->pluck('city')->all();
+
+        $merged = array_values(array_unique(array_merge($defaults, $existing)));
+        sort($merged);
+
+        return $merged;
     }
 }

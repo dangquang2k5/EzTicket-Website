@@ -1,0 +1,34 @@
+@startuml
+title Sơ đồ Hoạt động - Quên mật khẩu và Đặt lại mật khẩu
+
+start
+:Người dùng truy cập trang Quên mật khẩu (/forgot-password);
+:Nhập địa chỉ email & gửi yêu cầu (throttle:5,1);
+
+if (Email tồn tại trong bảng users?) then (Không)
+  :Trả về thông báo chung (tránh lộ thông tin tài khoản);
+  stop
+else (Có)
+endif
+
+if (Tài khoản đang hoạt động (is_active == true)?) then (Bị khóa)
+  :Báo lỗi tài khoản đang bị tạm khóa;
+  stop
+else (Hoạt động)
+endif
+
+:Sinh token ngẫu nhiên 64 ký tự & lưu bản băm vào password_reset_tokens;
+:Gửi email PasswordResetMail chứa liên kết đặt lại (hiệu lực 60 phút);
+:Người dùng mở liên kết & nhập mật khẩu mới (/reset-password/{token});
+:Gửi biểu mẫu đặt lại mật khẩu (POST /reset-password);
+
+if (Token tồn tại, chưa quá hạn 60 phút & Hash::check khớp?) then (Không hợp lệ / Hết hạn)
+  :Xóa token nếu hết hạn & báo lỗi;
+  stop
+else (Hợp lệ)
+  :Cập nhật mật khẩu mới (Hash::make) & đổi remember_token;
+  :Xóa bản ghi trong password_reset_tokens;
+  :Chuyển hướng về trang Đăng nhập (/login);
+  stop
+endif
+@enduml

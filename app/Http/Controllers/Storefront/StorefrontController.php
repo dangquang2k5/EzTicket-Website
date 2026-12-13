@@ -2,11 +2,16 @@
 
 namespace App\Http\Controllers\Storefront;
 
+use App\Enums\OrderStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Event;
+use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Venue;
+use App\Services\OrderService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
 class StorefrontController extends Controller
@@ -16,52 +21,78 @@ class StorefrontController extends Controller
      */
     public function index(Request $request): View
     {
+        $now = now();
+
         $query = Event::query()
             ->published()
             ->notEnded()
+            ->whereHas('organizer', fn ($q) => $q->where('is_active', true))
             ->with(['category', 'venue'])
-            ->withMin('ticketTypes as min_price', 'price');
+            ->withCount('ticketTypes')
+            ->withCount([
+                'ticketTypes as available_ticket_types_count' => fn ($q) => $q
+                    ->whereColumn('sold', '<', 'quantity')
+                    ->where('sale_start', '<=', $now)
+                    ->where('sale_end', '>=', $now),
+            ])
+            ->withMin('ticketTypes as min_price', 'price')
+            ->withMin([
+                'ticketTypes as active_min_price' => fn ($q) => $q
+                    ->whereColumn('sold', '<', 'quantity')
+                    ->where('sale_start', '<=', $now)
+                    ->where('sale_end', '>=', $now),
+            ], 'price');
 
-        // Search by keyword in title
         if ($request->filled('q')) {
-            $query->where('title', 'like', '%'.trim($request->q).'%');
+            $query->search($request->q);
         }
 
-        // Filter by Category
         if ($request->filled('category')) {
             $query->where('category_id', $request->category);
         }
 
-        // Filter by City
         if ($request->filled('city')) {
             $query->whereHas('venue', function ($q) use ($request) {
                 $q->where('city', $request->city);
             });
         }
 
-        // Filter by date range (from - to)
-        if ($request->filled('from')) {
-            $query->whereDate('start_time', '>=', $request->from);
-        }
-        if ($request->filled('to')) {
-            $query->whereDate('start_time', '<=', $request->to);
+        $from = $request->filled('from') ? (string) $request->input('from') : null;
+        $to = $request->filled('to') ? (string) $request->input('to') : null;
+        if ($from !== null && $to !== null && $from > $to) {
+            [$from, $to] = [$to, $from];
         }
 
-        // Sorting (push events without ticket types to the bottom on price sorts across SQLite & MySQL)
+        if ($from !== null) {
+            $query->whereDate('end_time', '>=', $from);
+        }
+        if ($to !== null) {
+            $query->whereDate('start_time', '<=', $to);
+        }
+
+        $effectiveMinPriceSql = 'COALESCE('
+            .'(SELECT MIN(price) FROM ticket_types WHERE ticket_types.event_id = events.id AND sold < quantity AND sale_start <= ? AND sale_end >= ?), '
+            .'(SELECT MIN(price) FROM ticket_types WHERE ticket_types.event_id = events.id)'
+            .')';
+
         match ($request->sort) {
             'date_desc' => $query->orderBy('start_time', 'desc'),
             'price_asc' => $query
                 ->orderByRaw('(SELECT COUNT(*) FROM ticket_types WHERE ticket_types.event_id = events.id) = 0 ASC')
-                ->orderBy('min_price', 'asc'),
+                ->orderByRaw("{$effectiveMinPriceSql} ASC", [$now, $now]),
             'price_desc' => $query
                 ->orderByRaw('(SELECT COUNT(*) FROM ticket_types WHERE ticket_types.event_id = events.id) = 0 ASC')
-                ->orderBy('min_price', 'desc'),
+                ->orderByRaw("{$effectiveMinPriceSql} DESC", [$now, $now]),
             default => $query->orderBy('start_time', 'asc'),
         };
 
         $events = $query->paginate(9)->withQueryString();
-        $categories = Category::all();
-        $cities = Venue::distinct()->pluck('city')->sort();
+        $categories = Category::orderBy('name')->get();
+        $cities = Venue::whereHas('events', function ($q) {
+            $q->published()
+                ->notEnded()
+                ->whereHas('organizer', fn ($oq) => $oq->where('is_active', true));
+        })->distinct()->pluck('city')->sort();
 
         return view('storefront.index', compact('events', 'categories', 'cities'));
     }
@@ -69,16 +100,50 @@ class StorefrontController extends Controller
     /**
      * Display event detail and ticket selection form.
      */
-    public function show(Event $event): View
+    public function show(Event $event, OrderService $orderService): View
     {
-        if (! $event->isPublished()) {
+        $event->loadMissing('organizer');
+
+        if (! $event->isPublished() || ($event->organizer && ! $event->organizer->is_active)) {
             abort(404, 'Sự kiện không tồn tại hoặc chưa được công khai.');
         }
+
+        $orderService->expirePendingOrders(eventId: $event->id);
 
         $event->load(['category', 'venue', 'ticketTypes' => function ($q) {
             $q->orderBy('price', 'asc');
         }]);
 
-        return view('storefront.show', compact('event'));
+        $heldQuantitiesByType = [];
+        $existingPendingOrder = null;
+
+        if (Auth::check()) {
+            $userId = (int) Auth::id();
+            $ticketTypeIds = $event->ticketTypes->pluck('id');
+
+            if ($ticketTypeIds->isNotEmpty()) {
+                $heldQuantitiesByType = OrderItem::whereIn('ticket_type_id', $ticketTypeIds)
+                    ->whereHas('order', function ($query) use ($userId) {
+                        $query->where('user_id', $userId)
+                            ->whereIn('status', [OrderStatus::PAID, OrderStatus::PENDING]);
+                    })
+                    ->selectRaw('ticket_type_id, SUM(quantity) as total_qty')
+                    ->groupBy('ticket_type_id')
+                    ->pluck('total_qty', 'ticket_type_id')
+                    ->map(fn ($qty): int => (int) $qty)
+                    ->all();
+
+                $existingPendingOrder = Order::where('user_id', $userId)
+                    ->where('status', OrderStatus::PENDING)
+                    ->where(function ($query) {
+                        $query->whereNull('expires_at')
+                            ->orWhere('expires_at', '>=', now());
+                    })
+                    ->whereHas('orderItems', fn ($query) => $query->whereIn('ticket_type_id', $ticketTypeIds))
+                    ->first();
+            }
+        }
+
+        return view('storefront.show', compact('event', 'heldQuantitiesByType', 'existingPendingOrder'));
     }
 }

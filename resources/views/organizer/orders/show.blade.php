@@ -28,9 +28,9 @@
                 <li><span class="text-muted">Email:</span> <strong class="text-dark">{{ $order->customer_email }}</strong></li>
                 <li><span class="text-muted">Số điện thoại:</span> <strong class="text-dark">{{ $order->customer_phone ?: 'Chưa cung cấp' }}</strong></li>
                 <li><span class="text-muted">Ngày đặt hàng:</span> <strong class="text-dark">{{ $order->created_at->format('H:i - d/m/Y') }}</strong></li>
-                @if ($order->isPaid())
+                @if ($order->isPaid() || $order->isRefunded())
                     <li><span class="text-muted">Thời điểm thanh toán:</span> <strong class="text-success">{{ $order->paid_at?->format('H:i - d/m/Y') }}</strong></li>
-                    <li><span class="text-muted">Hình thức:</span> <span class="badge bg-light text-dark border">{{ strtoupper($order->payment_method ?? 'MOCK') }}</span></li>
+                    <li><span class="text-muted">Hình thức:</span> <span class="badge bg-light text-dark border">{{ $order->paymentMethodLabel() }}</span></li>
                 @elseif ($order->isPending())
                     <li><span class="text-muted">Hết hạn giữ chỗ:</span> <strong class="text-danger">{{ $order->expires_at?->format('H:i:s - d/m/Y') }}</strong></li>
                 @endif
@@ -98,7 +98,7 @@
             </div>
 
             <!-- Tickets generated -->
-            @if ($order->isPaid() && $order->tickets->count() > 0)
+            @if (($order->isPaid() || $order->isRefunded()) && $order->tickets->count() > 0)
                 <h6 class="fw-bold text-dark mb-3 pt-3 border-top"><i class="bi bi-qr-code me-2 text-primary"></i>Danh sách mã vé đã phát hành ({{ $order->tickets->count() }} vé)</h6>
                 <div class="row g-3">
                     @foreach ($order->tickets as $ticket)

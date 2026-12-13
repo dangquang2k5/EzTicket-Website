@@ -4,6 +4,7 @@
 @section('page_title', 'Tổng Quan Hệ Thống Quản Trị')
 
 @section('content')
+@include('partials.form-errors')
 <!-- KPI Cards Row -->
 <div class="row g-3 mb-4">
     <!-- Revenue -->
@@ -29,7 +30,7 @@
             <div>
                 <small class="text-muted fw-semibold d-block">Người dùng</small>
                 <h3 class="fw-bold mb-0 text-dark">{{ number_format($totalUsers) }}</h3>
-                <small class="text-muted">{{ $organizerCount }} BTC | {{ $customerCount }} Khách</small>
+                <small class="text-muted">{{ $adminCount }} Admin | {{ $organizerCount }} BTC | {{ $customerCount }} Khách</small>
             </div>
         </div>
     </div>
@@ -43,7 +44,7 @@
             <div>
                 <small class="text-muted fw-semibold d-block">Sự kiện toàn sàn</small>
                 <h3 class="fw-bold mb-0 text-dark">{{ number_format($totalEvents) }}</h3>
-                <small class="text-success">{{ $publishedEvents }} công khai | {{ $draftEvents }} nháp</small>
+                <small class="text-success">{{ $publishedEvents }} mở | {{ $pendingEvents }} chờ | {{ $draftEvents }} nháp | {{ $cancelledEvents }} hủy</small>
             </div>
         </div>
     </div>
@@ -112,9 +113,10 @@
                                                 </button>
                                             </form>
 
-                                            <form method="POST" action="{{ route('admin.events.reject', $ev) }}" class="d-inline" onsubmit="return confirm('Bạn có chắc muốn từ chối sự kiện này?');">
+                                            <form method="POST" action="{{ route('admin.events.reject', $ev) }}" class="d-inline" onsubmit="const r = prompt('Nhập lý do từ chối sự kiện (hiển thị cho Ban tổ chức):', 'Nội dung hoặc thông tin vé chưa hợp lệ.'); if (r === null) return false; this.querySelector('[name=rejection_reason]').value = r; return true;">
                                                 @csrf
-                                                <button type="submit" class="btn btn-sm btn-outline-warning text-dark" title="Từ chối">
+                                                <input type="hidden" name="rejection_reason" value="">
+                                                <button type="submit" class="btn btn-sm btn-outline-warning text-dark" title="Từ chối kèm lý do">
                                                     <i class="bi bi-x-lg"></i>
                                                 </button>
                                             </form>

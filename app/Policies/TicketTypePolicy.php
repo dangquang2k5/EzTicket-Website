@@ -19,7 +19,7 @@ class TicketTypePolicy
 
         return $user->isOrganizer()
             && $user->id === $event->organizer_id
-            && $event->isDraft();
+            && $event->canBeEdited();
     }
 
     /**
@@ -34,7 +34,7 @@ class TicketTypePolicy
         return $user->isOrganizer()
             && $ticketType->event !== null
             && $user->id === $ticketType->event->organizer_id
-            && $ticketType->event->isDraft();
+            && $ticketType->event->canBeEdited();
     }
 
     /**
@@ -49,7 +49,6 @@ class TicketTypePolicy
         return $user->isOrganizer()
             && $ticketType->event !== null
             && $user->id === $ticketType->event->organizer_id
-            && $ticketType->event->isDraft()
-            && $ticketType->sold === 0;
+            && $ticketType->event->canBeEdited();
     }
 }

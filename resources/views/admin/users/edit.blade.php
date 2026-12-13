@@ -71,6 +71,21 @@
                     </div>
                 </div>
 
+                <hr class="my-4">
+                <h6 class="fw-bold text-dark mb-1"><i class="bi bi-key me-1 text-primary"></i>Cấp lại mật khẩu mới (Tùy chọn)</h6>
+                <p class="small text-muted mb-3">Để trống nếu không muốn thay đổi mật khẩu hiện tại của người dùng.</p>
+
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <label for="new_password" class="form-label fw-semibold small">Mật khẩu mới</label>
+                        <input type="password" class="form-control @error('new_password') is-invalid @enderror" id="new_password" name="new_password" placeholder="Tối thiểu 8 ký tự">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="new_password_confirmation" class="form-label fw-semibold small">Xác nhận mật khẩu mới</label>
+                        <input type="password" class="form-control" id="new_password_confirmation" name="new_password_confirmation" placeholder="Nhập lại mật khẩu mới">
+                    </div>
+                </div>
+
                 <div class="d-flex justify-content-end gap-2">
                     <a href="{{ route('admin.users.index') }}" class="btn btn-outline-secondary">Hủy bỏ</a>
                     <button type="submit" class="btn btn-primary px-4 fw-semibold">

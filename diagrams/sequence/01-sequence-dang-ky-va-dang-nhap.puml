@@ -1,0 +1,51 @@
+@startuml
+autonumber
+
+title Sơ đồ Tuần tự - Đăng ký và Đăng nhập Hệ thống
+
+actor "Người dùng" as User
+participant "AuthController" as Ctrl
+participant "RegisterRequest /\nLoginRequest" as Req
+participant "User Model" as Model
+database "CSDL (MySQL)" as DB
+
+== Luồng Đăng ký tài khoản ==
+User -> Ctrl : POST /register (name, email, password, phone, account_type)
+Ctrl -> Req : Kiểm tra hợp lệ dữ liệu đầu vào
+alt Dữ liệu không hợp lệ
+  Req --> User : Chuyển hướng lại kèm lỗi validation
+else Dữ liệu hợp lệ
+  Ctrl -> Model : User::create(role = customer|organizer, is_active = true, Hash::make)
+  Model -> DB : INSERT INTO users
+  DB --> Model : Bản ghi User mới
+  Ctrl -> Ctrl : Auth::login(user) & session()->regenerate()
+  alt account_type == organizer
+    Ctrl --> User : Chuyển hướng /organizer (Dashboard Ban tổ chức)
+  else account_type == customer
+    Ctrl --> User : Chuyển hướng trang chủ / hoặc url.intended
+  end
+end
+
+== Luồng Đăng nhập hệ thống (throttle:5,1) ==
+User -> Ctrl : POST /login (email, password, remember)
+Ctrl -> Req : Kiểm tra email & password
+Ctrl -> DB : SELECT * FROM users WHERE email = ?
+DB --> Ctrl : Thông tin User (hoặc null)
+alt User tồn tại nhưng is_active == false
+  Ctrl --> User : Báo lỗi "Tài khoản của bạn đã bị khóa"
+else Tài khoản hoạt động hoặc kiểm tra Auth::attempt
+  Ctrl -> Ctrl : Auth::attempt(credentials, remember)
+  alt Sai email hoặc mật khẩu
+    Ctrl --> User : Báo lỗi "Email hoặc mật khẩu không chính xác"
+  else Xác thực thành công
+    Ctrl -> Ctrl : session()->regenerate()
+    alt User là Admin
+      Ctrl --> User : Chuyển hướng /admin
+    else User là Organizer
+      Ctrl --> User : Chuyển hướng /organizer
+    else User là Customer
+      Ctrl --> User : Chuyển hướng / (hoặc url.intended)
+    end
+  end
+end
+@enduml

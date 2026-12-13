@@ -1,0 +1,86 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+
+title Sơ đồ Use Case Tổng quan - Hệ thống Quản lý Bán vé Sự kiện
+
+actor "Khách vãng lai\n(Guest)" as Guest
+actor "Khách hàng\n(Customer)" as Customer
+actor "Ban tổ chức\n(Organizer)" as Organizer
+actor "Quản trị viên\n(Admin)" as Admin
+actor "Hệ thống lập lịch\n(Scheduler)" as Scheduler
+
+Customer -|> Guest
+
+rectangle "Hệ thống Quản lý Bán vé Sự kiện" {
+  package "Công khai & Tài khoản" {
+    usecase "Xem, tìm kiếm & lọc sự kiện" as UC_Browse
+    usecase "Xem chi tiết sự kiện & loại vé" as UC_Detail
+    usecase "Đăng ký tài khoản" as UC_Register
+    usecase "Đăng nhập / Đăng xuất" as UC_Auth
+    usecase "Quên & đặt lại mật khẩu" as UC_ResetPwd
+    usecase "Cập nhật hồ sơ cá nhân" as UC_Profile
+  }
+
+  package "Mua vé & Vé điện tử" {
+    usecase "Đặt vé giữ chỗ 15 phút" as UC_Checkout
+    usecase "Thanh toán đơn hàng giả lập" as UC_Pay
+    usecase "Hủy đơn hàng chờ thanh toán" as UC_CancelOrder
+    usecase "Xem vé QR & Tải vé PDF A5" as UC_Ticket
+  }
+
+  package "Quản lý Sự kiện & Soát vé (Organizer)" {
+    usecase "Xem Dashboard Ban tổ chức" as UC_OrgDash
+    usecase "Quản lý sự kiện (CRUD)" as UC_OrgEvent
+    usecase "Quản lý loại vé & khu vực" as UC_OrgTicketType
+    usecase "Gửi duyệt / Thu hồi duyệt sự kiện" as UC_OrgSubmit
+    usecase "Theo dõi đơn hàng sự kiện" as UC_OrgOrder
+    usecase "Soát vé Check-in (Camera QR / Nhập tay)" as UC_Checkin
+  }
+
+  package "Quản trị Hệ thống (Admin)" {
+    usecase "Xem Dashboard toàn hệ thống" as UC_AdmDash
+    usecase "Quản lý danh mục & địa điểm" as UC_AdmCatVenue
+    usecase "Quản lý & khóa/mở tài khoản" as UC_AdmUser
+    usecase "Phê duyệt / Từ chối / Hủy sự kiện" as UC_AdmEvent
+    usecase "Quản lý thùng rác sự kiện" as UC_AdmTrash
+    usecase "Tra cứu toàn bộ đơn hàng" as UC_AdmOrder
+  }
+
+  package "Tác vụ nền" {
+    usecase "Tự động hủy đơn quá hạn 15 phút" as UC_Expire
+  }
+}
+
+Guest --> UC_Browse
+Guest --> UC_Detail
+Guest --> UC_Register
+Guest --> UC_ResetPwd
+
+Customer --> UC_Auth
+Customer --> UC_Profile
+Customer --> UC_Checkout
+Customer --> UC_Pay
+Customer --> UC_CancelOrder
+Customer --> UC_Ticket
+
+Organizer --> UC_Auth
+Organizer --> UC_Profile
+Organizer --> UC_OrgDash
+Organizer --> UC_OrgEvent
+Organizer --> UC_OrgTicketType
+Organizer --> UC_OrgSubmit
+Organizer --> UC_OrgOrder
+Organizer --> UC_Checkin
+
+Admin --> UC_Auth
+Admin --> UC_Profile
+Admin --> UC_AdmDash
+Admin --> UC_AdmCatVenue
+Admin --> UC_AdmUser
+Admin --> UC_AdmEvent
+Admin --> UC_AdmTrash
+Admin --> UC_AdmOrder
+
+Scheduler --> UC_Expire
+@enduml

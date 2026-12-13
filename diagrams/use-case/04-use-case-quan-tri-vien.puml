@@ -1,0 +1,38 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+
+title Sơ đồ Use Case Chi tiết - Quản trị viên (Admin)
+
+actor "Quản trị viên\n(Admin)" as Admin
+
+rectangle "Phân hệ Quản trị viên (/admin)" {
+  usecase "Xem Dashboard toàn hệ thống & Top 5 sự kiện bán chạy" as UC1
+  usecase "Quản lý Danh mục sự kiện (CRUD, chặn xóa khi có liên kết)" as UC2
+  usecase "Quản lý Địa điểm tổ chức (CRUD, sức chứa, thành phố)" as UC3
+  usecase "Xem & tìm kiếm danh sách người dùng" as UC4
+  usecase "Cập nhật thông tin, phân quyền & đổi mật khẩu người dùng" as UC5
+  usecase "Khóa / Mở khóa tài khoản (chặn tự khóa & Organizer đang bán)" as UC6
+  usecase "Xem danh sách & chi tiết sự kiện toàn hệ thống" as UC7
+  usecase "Phê duyệt sự kiện chờ duyệt thành Công khai" as UC8
+  usecase "Từ chối duyệt sự kiện kèm lý do phản hồi" as UC9
+  usecase "Hủy sự kiện cascade (hủy đơn pending, hoàn tiền paid, hủy vé)" as UC10
+  usecase "Gửi email thông báo hủy sự kiện cho khách đã thanh toán" as UC11
+  usecase "Quản lý thùng rác sự kiện (Khôi phục / Xóa vĩnh viễn / Dọn sạch)" as UC12
+  usecase "Tra cứu toàn bộ đơn hàng & nhân viên soát vé" as UC13
+}
+
+Admin --> UC1
+Admin --> UC2
+Admin --> UC3
+Admin --> UC4
+Admin --> UC5
+Admin --> UC6
+Admin --> UC7
+Admin --> UC8
+Admin --> UC9
+Admin --> UC10
+UC10 ..> UC11 : <<include>>
+Admin --> UC12
+Admin --> UC13
+@enduml

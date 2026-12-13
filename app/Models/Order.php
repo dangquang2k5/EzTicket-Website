@@ -76,9 +76,25 @@ class Order extends Model
         return $this->status === OrderStatus::CANCELLED;
     }
 
+    public function isRefunded(): bool
+    {
+        return $this->status === OrderStatus::REFUNDED;
+    }
+
     public function isExpired(): bool
     {
         return $this->isPending() && $this->expires_at && now()->gt($this->expires_at);
+    }
+
+    public function paymentMethodLabel(): string
+    {
+        return match ($this->payment_method) {
+            'free' => 'Miễn phí (0 đ)',
+            'bank_transfer' => 'Chuyển khoản ngân hàng',
+            'momo' => 'Ví điện tử MoMo',
+            'card' => 'Thẻ quốc tế Visa / MasterCard',
+            default => strtoupper((string) ($this->payment_method ?: 'MOCK')),
+        };
     }
 
     public function statusLabel(): string

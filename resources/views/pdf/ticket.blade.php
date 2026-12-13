@@ -181,8 +181,8 @@
 
     <div class="event-title">{{ $event->title }}</div>
     <p class="event-meta">
-        {{ $event->start_time->format('H:i - d/m/Y') }} &nbsp;|&nbsp;
-        {{ $event->venue->name }}@if ($event->venue->address) - {{ $event->venue->address }}@endif
+        {{ $event->start_time?->format('H:i - d/m/Y') }} &nbsp;|&nbsp;
+        {{ $event->venue?->name }}@if ($event->venue?->address) - {{ $event->venue->address }}@endif
     </p>
 
     <div class="spacer">&nbsp;</div>
@@ -206,7 +206,7 @@
                             </td>
                             <td style="padding: 3px 0;">
                                 <span class="value">{{ $ticketType->name }}</span>
-                                <span class="muted">({{ number_format((float) $ticketType->price, 0, ',', '.') }} đ)</span>
+                                <span class="muted">({{ number_format((float) ($ticket->orderItem?->unit_price ?? $ticketType->price), 0, ',', '.') }} đ)</span>
                                 @if ($ticketType->zone)
                                     <span class="zone-badge">{{ $ticketType->zone }}</span>
                                 @endif
@@ -258,14 +258,18 @@
                 @endif
 
                 <div class="note">
-                    Xuất trình mã QR này tại cổng soát vé để check-in. Mỗi mã vé chỉ có giá trị sử dụng một lần.
-                    Vui lòng không chia sẻ mã QR cho người khác.
+                    @if ($ticket->isUsed())
+                        Vé điện tử này đã được sử dụng để check-in tham dự sự kiện. Bản PDF này dùng để lưu trữ và đối chiếu thông tin.
+                    @else
+                        Xuất trình mã QR này tại cổng soát vé để check-in. Mỗi mã vé chỉ có giá trị sử dụng một lần.
+                        Vui lòng không chia sẻ mã QR cho người khác.
+                    @endif
                 </div>
             </td>
             <td style="width: 38%; vertical-align: top;">
                 <div class="qr-frame">
                     <img src="{{ $qrCodeDataUri }}" alt="Mã QR vé {{ $ticket->ticket_code }}">
-                    <div class="muted" style="margin-top: 6px;">Quét mã để soát vé</div>
+                    <div class="muted" style="margin-top: 6px;">{{ $ticket->isUsed() ? 'Đã hoàn tất check-in' : 'Quét mã để soát vé' }}</div>
                     <div class="ticket-code" style="font-size: 11px;">{{ $ticket->ticket_code }}</div>
                 </div>
             </td>

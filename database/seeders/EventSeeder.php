@@ -47,18 +47,19 @@ class EventSeeder extends Seeder
                     ['name' => 'Vé VVIP (Trọn Gói Quà Tặng & Backstage)', 'zone' => 'Khu VVIP Lounge', 'description' => 'Ghế ngồi riêng sát sân khấu, tặng bộ quà lưu niệm và vào khu vực lounge.', 'price' => 2200000, 'quantity' => 100, 'max_per_order' => 4],
                 ],
             ],
-            // 2. Published (Tech)
+            // 2. Published & Ongoing Multi-day Event (Tech)
             [
                 'organizer_id' => $org2->id,
                 'category_id' => $catTech->id,
                 'venue_id' => $v2->id,
                 'title' => 'Diễn Đàn Trí Tuệ Nhân Tạo & Chuyển Đổi Số AI Summit',
                 'description' => 'Quy tụ hơn 50 chuyên gia công nghệ hàng đầu thế giới thảo luận về GenAI, tự động hóa và ứng dụng công nghệ đột phá trong kinh doanh và đời sống.',
-                'start_time' => now()->addDays(20)->setHour(8)->setMinute(30),
-                'end_time' => now()->addDays(21)->setHour(17)->setMinute(30),
+                'start_time' => now()->subHours(2),
+                'end_time' => now()->addDays(14)->setHour(17)->setMinute(30),
                 'status' => EventStatus::PUBLISHED,
                 'ticket_types' => [
-                    ['name' => 'Vé Tiêu Chuẩn (2 Ngày)', 'price' => 500000, 'quantity' => 800, 'max_per_order' => 10],
+                    ['name' => 'Vé Tham Dự Miễn Phí (Khu Triển Lãm)', 'zone' => 'Sảnh Expo', 'description' => 'Vé vào cổng khu vực gian hàng triển lãm công nghệ miễn phí.', 'price' => 0, 'quantity' => 500, 'max_per_order' => 4],
+                    ['name' => 'Vé Tiêu Chuẩn (Toàn Kỳ)', 'price' => 500000, 'quantity' => 800, 'max_per_order' => 10],
                     ['name' => 'Vé Doanh Nghiệp (Bao Gồm Networking & Tiệc Trưa)', 'price' => 1800000, 'quantity' => 200, 'max_per_order' => 5],
                 ],
             ],
@@ -154,6 +155,9 @@ class EventSeeder extends Seeder
         ];
 
         foreach ($eventsData as $data) {
+            $data['start_time'] = $data['start_time']->copy()->setSecond(0);
+            $data['end_time'] = $data['end_time']->copy()->setSecond(0);
+
             $ticketTypes = $data['ticket_types'];
             unset($data['ticket_types']);
 
@@ -176,7 +180,7 @@ class EventSeeder extends Seeder
                         'quantity' => $tt['quantity'],
                         'sold' => 0,
                         'sale_start' => now()->subDays(5),
-                        'sale_end' => $event->start_time,
+                        'sale_end' => $event->start_time->isFuture() ? $event->start_time : $event->end_time,
                         'max_per_order' => $tt['max_per_order'],
                     ]
                 );

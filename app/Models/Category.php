@@ -30,7 +30,7 @@ class Category extends Model
 
     public static function generateUniqueSlug(string $name, ?int $ignoreId = null): string
     {
-        $baseSlug = Str::slug($name);
+        $baseSlug = Str::limit(Str::slug($name) ?: 'danh-muc', 240, '');
         $slug = $baseSlug;
         $count = 1;
 

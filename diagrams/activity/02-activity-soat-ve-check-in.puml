@@ -1,0 +1,56 @@
+@startuml
+title Sơ đồ Hoạt động - Quy trình Soát vé Check-in tại Cổng
+
+start
+:Ban tổ chức mở trang Soát vé (/organizer/checkin);
+:Chọn sự kiện đang kiểm soát (tùy chọn) & chế độ soát sớm;
+
+if (Chọn phương thức soát vé?) then (Quét Camera QR)
+  :Bật webcam qua html5-qrcode.min.js;
+  :Quét mã QR & giải mã chuỗi JSON payload;
+else (Nhập tay mã vé)
+  :Nhập mã vé dạng TKT-XXXXXXXXXX;
+endif
+
+:Gửi yêu cầu POST /organizer/checkin;
+:Mở giao dịch DB & khóa bản ghi Ticket (lockForUpdate);
+
+if (Nếu là JSON QR: chữ ký HMAC-SHA256 hợp lệ?) then (Không hợp lệ)
+  :Từ chối: Mã QR bị chỉnh sửa hoặc giả mạo;
+  stop
+else (Hợp lệ hoặc nhập tay)
+endif
+
+if (Mã vé tồn tại & khớp chữ ký DB?) then (Không)
+  :Từ chối: Vé không tồn tại hoặc không khớp dữ liệu phát hành;
+  stop
+else (Khớp)
+endif
+
+if (Đơn hàng PAID & đúng sự kiện của Organizer?) then (Không)
+  :Từ chối: Chưa thanh toán hoặc sai quyền/sai sự kiện;
+  stop
+else (Đúng)
+endif
+
+if (Vé/Sự kiện chưa bị hủy & sự kiện còn hoạt động?) then (Đã hủy / Kết thúc)
+  :Từ chối: Vé đã hủy hoặc sự kiện đã kết thúc;
+  stop
+else (Còn hiệu lực)
+endif
+
+if (Trong khung giờ mở cổng (6h trước start_time) hoặc bật soát sớm?) then (Chưa đến giờ)
+  :Từ chối: Chưa đến khung giờ mở cổng soát vé;
+  stop
+else (Hợp lệ)
+endif
+
+if (Vé đã được sử dụng (status == USED)?) then (Đã sử dụng)
+  :Từ chối: Vé đã check-in trước đó;
+  stop
+else (Chưa sử dụng - VALID)
+  :Cập nhật status = USED, checked_in_at = now(), checked_in_by = organizer.id;
+  :Hiển thị thông báo Check-in THÀNH CÔNG & cập nhật thống kê;
+  stop
+endif
+@enduml

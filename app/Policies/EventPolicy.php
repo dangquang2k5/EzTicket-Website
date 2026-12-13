@@ -21,7 +21,6 @@ class EventPolicy
 
     /**
      * Determine whether the user can update the event.
-     * Organizer can only edit when draft.
      */
     public function update(User $user, Event $event): bool
     {
@@ -31,7 +30,7 @@ class EventPolicy
 
         return $user->isOrganizer()
             && $user->id === $event->organizer_id
-            && $event->isDraft();
+            && $event->canBeEdited();
     }
 
     /**
@@ -44,8 +43,7 @@ class EventPolicy
         }
 
         return $user->isOrganizer()
-            && $user->id === $event->organizer_id
-            && $event->isDraft();
+            && $user->id === $event->organizer_id;
     }
 
     /**
@@ -54,8 +52,17 @@ class EventPolicy
     public function submit(User $user, Event $event): bool
     {
         return $user->isOrganizer()
+            && $user->id === $event->organizer_id;
+    }
+
+    /**
+     * Determine whether the organizer can withdraw a pending submission back to draft.
+     */
+    public function withdraw(User $user, Event $event): bool
+    {
+        return $user->isOrganizer()
             && $user->id === $event->organizer_id
-            && $event->canBeSubmitted();
+            && $event->isPending();
     }
 
     /**
@@ -79,6 +86,9 @@ class EventPolicy
      */
     public function cancel(User $user, Event $event): bool
     {
-        return $user->isAdmin() && ! $event->isCancelled();
+        return $user->isAdmin()
+            && ! $event->isCancelled()
+            && ! $event->isDraft()
+            && ! $event->hasEnded();
     }
 }

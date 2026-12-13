@@ -134,6 +134,15 @@
                         <span class="position-absolute top-0 end-0 m-3 badge bg-dark bg-opacity-75 backdrop-blur px-2 py-1 rounded-3">
                             {{ $event->category->name }}
                         </span>
+                        @if (($event->ticket_types_count ?? 0) > 0 && ($event->available_ticket_types_count ?? 1) === 0)
+                            <span class="position-absolute top-0 start-0 m-3 badge bg-danger px-2 py-1 rounded-3 shadow-sm">
+                                Hết vé / Đóng bán
+                            </span>
+                        @elseif ($event->start_time <= now() && $event->end_time > now())
+                            <span class="position-absolute top-0 start-0 m-3 badge bg-success px-2 py-1 rounded-3 shadow-sm">
+                                Đang diễn ra
+                            </span>
+                        @endif
                     </div>
 
                     <div class="card-body p-3 p-md-4 d-flex flex-column flex-grow-1">
@@ -157,15 +166,25 @@
                             {{ $event->description }}
                         </p>
 
+                        @php
+                            $displayPrice = $event->active_min_price ?? $event->min_price;
+                            $isSoldOutOrClosed = ($event->ticket_types_count ?? 0) > 0 && ($event->available_ticket_types_count ?? 1) === 0;
+                        @endphp
                         <div class="pt-3 border-top d-flex align-items-center justify-content-between mt-auto">
                             <div>
                                 <small class="text-muted d-block" style="font-size: 0.75rem;">Giá từ</small>
                                 <span class="fs-5 fw-bold text-primary">
-                                    {{ $event->min_price !== null ? number_format($event->min_price, 0, ',', '.') . ' đ' : 'Liên hệ' }}
+                                    @if ($displayPrice === null)
+                                        Liên hệ
+                                    @elseif ((int) $displayPrice === 0)
+                                        Miễn phí
+                                    @else
+                                        {{ number_format($displayPrice, 0, ',', '.') }} đ
+                                    @endif
                                 </span>
                             </div>
-                            <a href="{{ route('events.show', $event->slug) }}" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold">
-                                Đặt vé <i class="bi bi-arrow-right ms-1"></i>
+                            <a href="{{ route('events.show', $event->slug) }}" class="btn {{ $isSoldOutOrClosed ? 'btn-outline-secondary' : 'btn-outline-primary' }} btn-sm rounded-pill px-3 fw-semibold">
+                                {{ $isSoldOutOrClosed ? 'Xem chi tiết' : 'Đặt vé' }} <i class="bi bi-arrow-right ms-1"></i>
                             </a>
                         </div>
                     </div>

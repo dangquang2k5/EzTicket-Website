@@ -32,6 +32,17 @@ class OrderController extends Controller
                 $request->only(['customer_name', 'customer_email', 'customer_phone'])
             );
 
+            if ($order->isPaid()) {
+                try {
+                    Mail::to($order->customer_email)->send(new OrderPaidMail($order));
+                } catch (Throwable $e) {
+                    report($e);
+                }
+
+                return redirect()->route('orders.show', $order->order_code)
+                    ->with('success', 'Đăng ký nhận vé miễn phí thành công! Vé điện tử của bạn đã được khởi tạo ngay lập tức.');
+            }
+
             return redirect()->route('orders.show', $order->order_code)
                 ->with('success', 'Tạo đơn hàng thành công! Bạn có 15 phút để hoàn tất thanh toán giữ chỗ.');
         } catch (BusinessException $e) {
@@ -42,8 +53,10 @@ class OrderController extends Controller
     /**
      * Display customer's order history.
      */
-    public function index(Request $request): View
+    public function index(Request $request, OrderService $orderService): View
     {
+        $orderService->expirePendingOrders(userId: $request->user()->id);
+
         $orders = Order::where('user_id', $request->user()->id)
             ->with(['orderItems.ticketType.event.venue'])
             ->latest()

@@ -134,4 +134,47 @@ class StorefrontTest extends TestCase
         $descIds = $descResponse->viewData('events')->pluck('id')->all();
         $this->assertSame([$expensiveEvent->id, $cheapEvent->id, $noTierEvent->id], $descIds);
     }
+
+    public function test_storefront_displays_active_min_price_when_early_bird_sold_out_and_preserves_multiline_description(): void
+    {
+        $venue = Venue::factory()->create(['name' => 'Nhà hát Lớn Thủ Đô', 'city' => 'Hà Nội']);
+        $event = Event::factory()->published()->create([
+            'title' => 'Đêm Nhạc Giao Hưởng Đặc Biệt',
+            'venue_id' => $venue->id,
+            'description' => "Lịch trình chương trình:\n- 19:00: Đón khách check-in\n- 20:00: Khai màn biểu diễn",
+        ]);
+
+        // Sold-out Early Bird 100k
+        TicketType::factory()->create([
+            'event_id' => $event->id,
+            'name' => 'Early Bird',
+            'price' => 100000,
+            'quantity' => 10,
+            'sold' => 10,
+            'sale_start' => now()->subDays(5),
+            'sale_end' => now()->addDays(5),
+        ]);
+
+        // Available Standard 450k
+        TicketType::factory()->create([
+            'event_id' => $event->id,
+            'name' => 'Standard',
+            'price' => 450000,
+            'quantity' => 50,
+            'sold' => 0,
+            'sale_start' => now()->subDay(),
+            'sale_end' => now()->addDays(5),
+        ]);
+
+        // Search by venue name finds the event and shows active min price 450.000 đ instead of sold-out 100.000 đ
+        $homeResponse = $this->get(route('home', ['q' => 'Nhà hát Lớn Thủ Đô']));
+        $homeResponse->assertOk();
+        $homeResponse->assertSee('Đêm Nhạc Giao Hưởng Đặc Biệt');
+        $homeResponse->assertSee('450.000 đ');
+
+        // Event detail preserves multi-line bullet schedule
+        $detailResponse = $this->get(route('events.show', $event->slug));
+        $detailResponse->assertOk();
+        $detailResponse->assertSee("- 19:00: Đón khách check-in\n- 20:00: Khai màn biểu diễn");
+    }
 }

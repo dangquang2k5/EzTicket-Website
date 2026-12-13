@@ -21,19 +21,21 @@ class TextFormatter
     ];
 
     /**
-     * Làm sạch văn bản nhưng không đổi từ ngữ:
+     * Làm sạch văn bản nhưng giữ nguyên xuống dòng có chủ đích và nội dung:
      * - NFKC: chuyển chữ "đậm/nghiêng" Unicode (𝐇, 𝐀, 𝟐...) và ký tự full-width
      *   về chữ thường, đồng thời ghép dấu tiếng Việt về dạng dựng sẵn (HÀ, Người...).
      * - Bỏ ký tự vô hình (zero-width, BOM, soft hyphen, điều khiển hướng chữ).
-     * - Đưa các loại khoảng trắng đặc biệt về khoảng trắng thường, gộp khoảng trắng.
+     * - Giữ nguyên các dòng mới (\n) do Ban tổ chức nhập.
      */
-    public static function clean(?string $text): string
+    public static function clean(?string $text, bool $preserveNewlines = false): string
     {
         $text = (string) $text;
 
         if ($text === '') {
             return '';
         }
+
+        $text = str_replace(["\r\n", "\r"], "\n", $text);
 
         if (class_exists(Normalizer::class)) {
             $normalized = Normalizer::normalize($text, Normalizer::FORM_KC);
@@ -45,54 +47,86 @@ class TextFormatter
         // Ký tự vô hình không mang nội dung hiển thị.
         $text = (string) preg_replace('/[\x{00AD}\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{206F}\x{FEFF}]/u', '', $text);
 
-        // Biểu tượng/emoji trang trí (khác kiểu chữ với nội dung): bỏ ký tự,
-        // không đụng tới phần chữ.
-        $text = (string) preg_replace('/[\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}\x{FE0E}\x{FE0F}]/u', ' ', $text);
-
         // Các loại khoảng trắng đặc biệt (NBSP, en/em space, ideographic space...).
         $text = (string) preg_replace('/[\x{00A0}\x{1680}\x{2000}-\x{200A}\x{202F}\x{205F}\x{3000}]/u', ' ', $text);
 
-        // Gộp khoảng trắng và xuống dòng thừa.
+        if ($preserveNewlines) {
+            $lines = explode("\n", $text);
+            $cleanedLines = array_map(
+                static fn (string $line): string => trim((string) preg_replace('/[^\S\n]+/u', ' ', $line)),
+                $lines
+            );
+
+            return trim(implode("\n", $cleanedLines));
+        }
+
         $text = (string) preg_replace('/\s+/u', ' ', $text);
 
         return trim($text);
     }
 
     /**
-     * Chia mô tả thành các đoạn dễ đọc (mỗi đoạn vài câu) mà không thêm/bớt chữ.
-     * Chỉ chèn thêm chỗ ngắt đoạn tại các dấu kết thúc câu.
+     * Chia mô tả thành các đoạn dễ đọc mà vẫn tôn trọng bố cục xuống dòng,
+     * gạch đầu dòng và emoji do Ban tổ chức soạn thảo.
      *
      * @return array<int, string>
      */
     public static function paragraphs(?string $text, int $sentencesPerParagraph = 3): array
     {
-        $text = self::clean($text);
+        $cleaned = self::clean($text, true);
 
-        if ($text === '') {
+        if ($cleaned === '') {
             return [];
         }
 
-        $sentences = preg_split('/(?<=[.!?…])\s+(?=\p{Lu})/u', $text) ?: [];
+        $rawBlocks = preg_split('/\n{2,}/u', $cleaned) ?: [$cleaned];
+        $result = [];
 
-        if ($sentences === []) {
-            return [$text];
-        }
+        foreach ($rawBlocks as $block) {
+            $block = trim($block);
+            if ($block === '') {
+                continue;
+            }
 
-        // Gộp lại các chỗ bị tách nhầm sau từ viết tắt: "TP. Hồ Chí Minh", "P. An Khánh"...
-        $merged = [];
-        foreach ($sentences as $sentence) {
-            $previous = end($merged);
-            if ($previous !== false && self::endsWithAbbreviation($previous)) {
-                $merged[array_key_last($merged)] = $previous.' '.$sentence;
+            // Nếu đoạn đã có xuống dòng chủ đích (danh sách gạch đầu dòng, lịch trình), giữ nguyên bố cục dòng.
+            if (str_contains($block, "\n")) {
+                $lines = array_values(array_filter(
+                    array_map('trim', explode("\n", $block)),
+                    static fn (string $line): bool => $line !== ''
+                ));
+                if ($lines !== []) {
+                    $result[] = implode("\n", $lines);
+                }
 
                 continue;
             }
-            $merged[] = $sentence;
+
+            // Với khối văn bản dài không có xuống dòng, tự động tách đoạn mỗi vài câu để dễ đọc.
+            $sentences = preg_split('/(?<=[.!?…])\s+(?=\p{Lu})/u', $block) ?: [];
+            if ($sentences === []) {
+                $result[] = $block;
+
+                continue;
+            }
+
+            $merged = [];
+            foreach ($sentences as $sentence) {
+                $previous = end($merged);
+                if ($previous !== false && self::endsWithAbbreviation($previous)) {
+                    $merged[array_key_last($merged)] = $previous.' '.$sentence;
+
+                    continue;
+                }
+                $merged[] = $sentence;
+            }
+
+            $chunks = array_chunk($merged, max(1, $sentencesPerParagraph));
+            foreach ($chunks as $chunk) {
+                $result[] = implode(' ', $chunk);
+            }
         }
 
-        $paragraphs = array_chunk($merged, max(1, $sentencesPerParagraph));
-
-        return array_map(static fn (array $chunk) => implode(' ', $chunk), $paragraphs);
+        return $result;
     }
 
     private static function endsWithAbbreviation(string $sentence): bool

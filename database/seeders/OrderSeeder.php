@@ -16,6 +16,10 @@ class OrderSeeder extends Seeder
 {
     public function run(): void
     {
+        if (Order::exists()) {
+            return;
+        }
+
         $c1 = User::where('email', 'customer1@example.com')->first();
         $c2 = User::where('email', 'customer2@example.com')->first();
         $c3 = User::where('email', 'customer3@example.com')->first();
@@ -25,8 +29,15 @@ class OrderSeeder extends Seeder
             return;
         }
 
-        $tt1 = $ticketTypes[0];
-        $tt2 = $ticketTypes[1] ?? $ticketTypes[0];
+        $upcomingTicketType = TicketType::whereHas('event', fn ($q) => $q->where('status', EventStatus::PUBLISHED)->where('start_time', '>', now()))
+            ->where('price', '>', 0)
+            ->first();
+        $ongoingTicketType = TicketType::whereHas('event', fn ($q) => $q->where('status', EventStatus::PUBLISHED)->where('start_time', '<=', now())->where('end_time', '>', now()))
+            ->where('price', '>', 0)
+            ->first();
+
+        $tt1 = $ongoingTicketType ?? $upcomingTicketType ?? $ticketTypes[0];
+        $tt2 = $upcomingTicketType ?? ($ticketTypes[1] ?? $ticketTypes[0]);
 
         // 1. Order Paid (Customer 1): 2 tickets of tt1
         $qty1 = 2;

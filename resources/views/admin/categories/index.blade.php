@@ -42,6 +42,11 @@
                                     <span class="badge bg-secondary-subtle text-secondary border">
                                         {{ $cat->events_count }} sự kiện
                                     </span>
+                                    @if (($cat->trashed_events_count ?? 0) > 0)
+                                        <a href="{{ route('admin.events.index', ['status' => 'trashed']) }}" class="badge bg-warning-subtle text-warning-emphasis border text-decoration-none ms-1" title="Xem thùng rác sự kiện">
+                                            +{{ $cat->trashed_events_count }} thùng rác
+                                        </a>
+                                    @endif
                                 </td>
                                 <td class="text-end pe-3 text-nowrap">
                                     <a href="{{ route('admin.categories.edit', $cat) }}" class="btn btn-sm btn-outline-primary" title="Sửa">

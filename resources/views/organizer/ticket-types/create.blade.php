@@ -37,18 +37,39 @@
                     </div>
                 </div>
 
+                @php
+                    $venueCap = $venueCapacity ?? ($event->venue?->capacity ?? null);
+                    $remCap = $remainingCapacity ?? ($venueCap !== null ? max(0, $venueCap - (int) $event->ticketTypes()->sum('quantity')) : null);
+                    $isSoldOutCapacity = $remCap !== null && $remCap <= 0;
+                    $defaultQuantity = $remCap !== null ? min(100, max(1, $remCap)) : 100;
+                    $defaultMaxPerAccount = min(10, $defaultQuantity);
+                    $defaultSaleEnd = ($event->start_time && $event->start_time->isFuture())
+                        ? $event->start_time->format('Y-m-d\TH:i')
+                        : ($event->end_time ? $event->end_time->format('Y-m-d\TH:i') : now()->addDay()->format('Y-m-d\TH:i'));
+                @endphp
+
+                @if ($isSoldOutCapacity)
+                    <div class="alert alert-warning small">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i> Tổng số lượng vé đã phát hành của sự kiện đã đạt tối đa sức chứa địa điểm (<strong>{{ number_format($venueCap) }}</strong> chỗ). Vui lòng giảm số lượng ở các hạng vé khác trước khi thêm hạng vé mới.
+                    </div>
+                @endif
+
                 <div class="row g-3 mb-3">
                     <div class="col-md-6">
                         <label for="price" class="form-label fw-semibold">Giá vé (VNĐ) <span class="text-danger">*</span></label>
                         <div class="input-group">
-                            <input type="number" step="1000" min="0" class="form-control @error('price') is-invalid @enderror" id="price" name="price" value="{{ old('price', 0) }}" required>
+                            <input type="number" step="1" min="0" max="999999999999" class="form-control @error('price') is-invalid @enderror" id="price" name="price" value="{{ old('price', 0) }}" required>
                             <span class="input-group-text">đ</span>
                         </div>
+                        <div class="form-text small text-muted">Nhập <code>0</code> nếu là vé tham dự miễn phí.</div>
                     </div>
 
                     <div class="col-md-6">
                         <label for="quantity" class="form-label fw-semibold">Tổng số lượng phát hành <span class="text-danger">*</span></label>
-                        <input type="number" min="1" class="form-control @error('quantity') is-invalid @enderror" id="quantity" name="quantity" value="{{ old('quantity', 100) }}" required>
+                        <input type="number" min="1" @if ($remCap !== null && $remCap > 0) max="{{ $remCap }}" @endif class="form-control @error('quantity') is-invalid @enderror" id="quantity" name="quantity" value="{{ old('quantity', $defaultQuantity) }}" {{ $isSoldOutCapacity ? 'disabled' : 'required' }}>
+                        @if ($remCap !== null && $venueCap !== null)
+                            <div class="form-text small text-muted">Sức chứa còn lại của địa điểm: <strong>{{ number_format($remCap) }}</strong> / {{ number_format($venueCap) }} chỗ.</div>
+                        @endif
                     </div>
                 </div>
 
@@ -60,19 +81,19 @@
 
                     <div class="col-md-6">
                         <label for="sale_end" class="form-label fw-semibold">Thời gian kết thúc bán <span class="text-danger">*</span></label>
-                        <input type="datetime-local" class="form-control @error('sale_end') is-invalid @enderror" id="sale_end" name="sale_end" value="{{ old('sale_end', $event->start_time->format('Y-m-d\TH:i')) }}" required>
+                        <input type="datetime-local" class="form-control @error('sale_end') is-invalid @enderror" id="sale_end" name="sale_end" value="{{ old('sale_end', $defaultSaleEnd) }}" required>
                     </div>
                 </div>
 
                 <div class="mb-4">
-                    <label for="max_per_order" class="form-label fw-semibold">Số lượng vé tối đa trên mỗi đơn <span class="text-danger">*</span></label>
-                    <input type="number" min="1" max="50" class="form-control @error('max_per_order') is-invalid @enderror" id="max_per_order" name="max_per_order" value="{{ old('max_per_order', 10) }}" required>
-                    <div class="form-text small text-muted">Giới hạn để ngăn chặn đầu cơ gom vé (mặc định: 10 vé/đơn).</div>
+                    <label for="max_per_order" class="form-label fw-semibold">Số lượng vé tối đa mỗi tài khoản <span class="text-danger">*</span></label>
+                    <input type="number" min="1" max="50" class="form-control @error('max_per_order') is-invalid @enderror" id="max_per_order" name="max_per_order" value="{{ old('max_per_order', $defaultMaxPerAccount) }}" required>
+                    <div class="form-text small text-muted">Giới hạn tổng số vé một tài khoản được phép mua/giữ để ngăn chặn đầu cơ gom vé.</div>
                 </div>
 
                 <div class="d-flex justify-content-end gap-2">
                     <a href="{{ route('organizer.events.show', $event) }}" class="btn btn-outline-secondary">Hủy bỏ</a>
-                    <button type="submit" class="btn btn-primary px-4 fw-semibold">
+                    <button type="submit" class="btn btn-primary px-4 fw-semibold" {{ $isSoldOutCapacity ? 'disabled' : '' }}>
                         <i class="bi bi-plus-circle me-1"></i> Lưu Loại Vé
                     </button>
                 </div>
