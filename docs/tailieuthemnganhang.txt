@@ -1,0 +1,413 @@
+# TÀI LIỆU PHÂN TÍCH KỸ THUẬT & NGHIỆP VỤ: TÍCH HỢP QR CODE NGÂN HÀNG & QR ĐỘNG (DYNAMIC VIETQR)
+
+> **Dự án áp dụng:** Hệ thống Quản lý Chuỗi Nhà hàng (**ProPOS**)  
+> **Phạm vi tài liệu:** Phân tích bản chất chuẩn QR Ngân hàng (EMVCo / Napas 247 / VietQR), các mô hình & cách thức tích hợp QR Động, luồng hoạt động End-to-End, xử lý bất đồng bộ (Webhook / SSE / Polling), các kịch bản ngoại lệ và đánh giá kiến trúc thực tế trên mã nguồn dự án.
+
+---
+
+## MỤC LỤC
+
+1. [Tổng quan về QR Code Ngân hàng & Chuẩn VietQR](#1-tổng-quan-về-qr-code-ngân-hàng--chuẩn-vietqr)
+2. [Các Cách thức (Mô hình) Tích hợp QR Động Phổ biến](#2-các-cách-thức-mô-hình-tích-hợp-qr-động-phổ-biến)
+3. [Luồng Hoạt động Chi tiết (End-to-End Operational Flows)](#3-luồng-hoạt-động-chi-tiết-end-to-end-operational-flows)
+4. [Xử lý Ngoại lệ, Đối soát & Các Kịch bản Thực tế (Edge Cases)](#4-xử-lý-ngoại-lệ-đối-soát--các-kịch-bản-thực-tế-edge-cases)
+5. [Phân tích Thực trạng Triển khai trên Hệ thống ProPOS](#5-phân-tích-thực-trạng-triển-khai-trên-hệ-thống-propos)
+6. [Thiết kế Chuẩn hóa & Checklist Triển khai Production](#6-thiết-kế-chuẩn-hóa--checklist-triển-khai-production)
+
+---
+
+## 1. Tổng quan về QR Code Ngân hàng & Chuẩn VietQR
+
+### 1.1. Bản chất kỹ thuật của mã QR Ngân hàng (EMVCo & VietQR)
+
+Tại Việt Nam, chuẩn **VietQR** (do **NAPAS** phối hợp cùng Ngân hàng Nhà nước và các ngân hàng thương mại ban hành) được xây dựng dựa trên đặc tả quốc tế **EMVCo Merchant-Presented QR Code**.
+
+Bản chất của một mã QR ngân hàng **không phải là một bức ảnh chứa đường link website**, mà là một **chuỗi văn bản được cấu trúc theo định dạng TLV (Tag - Length - Value)**:
+- **Tag (ID):** 2 chữ số định danh trường dữ liệu (ví dụ: `00`, `01`, `38`, `54`, `62`, `63`).
+- **Length:** 2 chữ số thể hiện độ dài (số ký tự) của phần Value ngay sau nó.
+- **Value:** Giá trị thực tế của trường dữ liệu (có thể chứa các TLV con lồng bên trong).
+
+#### Ví dụ giải phẫu một chuỗi Payload VietQR Động thực tế:
+
+```text
+00020101021238540010A00000072701240006970422011059697997790208QRIBFTTA530370454062500005802VN62140810DonHang1056304A1B2
+```
+
+| Tag | Tên trường (EMVCo Spec) | Giá trị mẫu | Ý nghĩa kỹ thuật |
+| :--- | :--- | :--- | :--- |
+| `00` | Payload Format Indicator | `01` | Phiên bản đặc tả dữ liệu EMVCo (luôn là `01`). |
+| `01` | **Point of Initiation Method** | `11` hoặc `12` | **`11` = QR Tĩnh (Static)** (dùng nhiều lần); **`12` = QR Động (Dynamic)** (sinh riêng cho từng giao dịch). |
+| `38` | **Merchant Account Info (NAPAS)** | Tổ hợp TLV con | Chứa định danh NAPAS (`A000000727`), mã **BIN ngân hàng thụ hưởng** (VD: `970422` - MB Bank, `970436` - Vietcombank), **Số tài khoản / Tài khoản ảo (VA)** và mã dịch vụ chuyển nhanh `QRIBFTTA` (chuyển qua số tài khoản) hoặc `QRIBFTTC` (qua số thẻ). |
+| `53` | Transaction Currency | `704` | Mã tiền tệ theo chuẩn ISO 4217 (`704` = Việt Nam Đồng - VNĐ). |
+| `54` | **Transaction Amount** | `250000` | Số tiền cần thanh toán (`250,000 VNĐ`). Chỉ xuất hiện trong **QR Động**. |
+| `58` | Country Code | `VN` | Mã quốc gia (`VN`). |
+| `62` | **Additional Data Field** | Sub-tag `08`: `DonHang105` | Chứa nội dung chuyển khoản / mã tham chiếu hóa đơn để hệ thống tự động nhận diện đơn hàng. |
+| `63` | **CRC (Cyclic Redundancy Check)** | `A1B2` (4 ký tự Hex) | Mã kiểm tra toàn vẹn tính bằng thuật toán **CRC-16/CCITT-FALSE** trên toàn bộ chuỗi đứng trước nó. |
+
+> [!IMPORTANT]
+> **Nguyên tắc toàn vẹn CRC-16:** Bất kỳ sự thay đổi nào dù chỉ 1 ký tự trong số tiền (Tag `54`), số tài khoản (Tag `38`) hay nội dung chuyển khoản (Tag `62`) mà không tính toán lại 4 ký tự mã băm `CRC-16` ở cuối chuỗi đều sẽ bị mọi ứng dụng Mobile Banking từ chối ngay khi quét với lỗi *"Mã QR không hợp lệ"*.
+
+---
+
+### 1.2. Phân biệt 3 cấp độ QR Ngân hàng trong hệ thống POS
+
+Trong thực tế triển khai phần mềm bán hàng (POS / F&B / E-commerce), "QR Ngân hàng" được chia thành **3 cấp độ** rất khác nhau về mức độ tự động hóa và an toàn:
+
+| Tiêu chí | Cấp độ 1: QR Tĩnh (Static QR) | Cấp độ 2: QR Động Tiêu chuẩn (Standard Dynamic VietQR) | Cấp độ 3: QR Động Định danh / Tài khoản ảo (VA Dynamic QR) |
+| :--- | :--- | :--- | :--- |
+| **Mã nhận diện EMVCo** | Tag `01` = `11` (Không có Tag `54`, `62`) | Tag `01` = `12` (Có Tag `54` tiền + Tag `62` nội dung) | Tag `01` = `12` + Số TK thụ hưởng là **Tài khoản ảo (VA)** duy nhất |
+| **Tài khoản nhận tiền** | Số tài khoản cố định dán tại quầy | Số tài khoản chính của cửa hàng | Đầu số VA sinh động cho từng đơn/phiên (tiền vẫn đổ thẳng về TK chính) |
+| **Trải nghiệm Khách hàng** | Phải tự gõ số tiền & tự gõ nội dung | Quét xong tự điền sẵn số tiền & nội dung `DonHang105` | Quét xong tự điền sẵn & **khóa cứng** số tiền, không cần quan tâm nội dung |
+| **Khả năng khách sửa tiền / sửa nội dung trên App Bank** | Sửa tự do 100% | Đa số app khóa số tiền, nhưng **một số app ngân hàng vẫn cho phép khách xóa/sửa nội dung chuyển khoản** | **Không thể sai lệch:** Nếu khách chuyển sai số tiền quy định của VA, cổng Napas/Ngân hàng từ chối ngay từ bước chuyển |
+| **Cơ chế xác nhận tại POS** | Nhân viên chụp ảnh màn hình / nhìn bill giấy (dễ bị lừa bằng ảnh bill giả Photoshop) | Phải kết hợp dịch vụ đọc biến động số dư (SePay/Casso) bóc tách Regex nội dung | Cổng thanh toán / Ngân hàng bắn **Webhook tức thì (< 2 giây)** kèm chữ ký số xác thực |
+| **Đối soát kế toán** | Thủ công toàn bộ | Tự động 90–95% (lỗi khi khách tự ý xóa mã đơn trong nội dung CK) | **Tự động 100%** theo mã định danh giao dịch |
+
+---
+
+## 2. Các Cách thức (Mô hình) Tích hợp QR Động Phổ biến
+
+Để tích hợp thanh toán QR Động vào phần mềm, kiến trúc sư hệ thống tại Việt Nam hiện có **4 cách thức tiếp cận chính**. Việc lựa chọn phụ thuộc vào tư cách pháp nhân (Cá nhân / Hộ kinh doanh / Doanh nghiệp), ngân sách phí giao dịch và yêu cầu vận hành.
+
+```mermaid
+flowchart TD
+    Root["Các Cách Thức Tích Hợp QR Động Ngân Hàng"]
+    Root --> M1["Cách 1: Cổng VietQR / Payment Aggregator dùng VA (PayOS, VNPAY, ZaloPay)"]
+    Root --> M2["Cách 2: VietQR Động + Middleware Biến động số dư (VietQR.io + SePay / Casso)"]
+    Root --> M3["Cách 3: Kết nối Trực tiếp Open Banking API Ngân hàng (Direct Bank VA API)"]
+    Root --> M4["Cách 4: Tự sinh chuỗi EMVCo tại Backend/Client (Offline / Semi-auto QR)"]
+```
+
+---
+
+### Cách 1: Tích hợp qua Nền tảng Trung gian / VietQR Gateway dùng Tài khoản ảo (PayOS, VNPAY-QR, MoMo/ZaloPay Business)
+
+Đây là mô hình hiện đại và cân bằng tốt nhất cho các hệ thống SaaS / POS hiện nay (và cũng là **mô hình chính đang được ProPOS sử dụng qua PayOS**).
+
+- **Nguyên lý hoạt động:**
+  1. Chủ cửa hàng liên kết tài khoản ngân hàng vào nền tảng (ví dụ: PayOS) và cấp quyền tạo **Tài khoản ảo (Virtual Account - VA)** thu hộ/định danh.
+  2. Khi thu ngân bấm thanh toán đơn `#105` (`250.000đ`), Backend gọi REST API sang nền tảng trung gian kèm `orderCode`, `amount`, `description` và chữ ký `HMAC-SHA256`.
+  3. Nền tảng cấp phát một mã giao dịch/VA tạm thời và trả về chuỗi EMVCo `qrCode` cùng `checkoutUrl`.
+  4. Khách dùng bất kỳ App Ngân hàng nào quét mã -> chuyển khoản qua mạng lưới **Napas 247** -> tiền chảy thẳng vào tài khoản ngân hàng của cửa hàng.
+  5. Ngay khi giao dịch thành công, nền tảng gửi HTTP POST **Webhook** có đính kèm chữ ký bảo mật (`signature`) về Backend để chốt đơn tự động.
+- **Ưu điểm:**
+  - Tốc độ báo có cực nhanh (**1 – 3 giây**).
+  - Tiền về trực tiếp tài khoản ngân hàng (với mô hình VietQR Gateway như PayOS) thay vì bị giam đối soát T+1/T+3 như ví điện tử truyền thống.
+  - Có SDK chuẩn (Java, Node.js, Python), cơ chế xác thực chữ ký HMAC-SHA256 chặt chẽ, chống giả mạo giao dịch.
+- **Nhược điểm:**
+  - Phụ thuộc vào uptime của API bên thứ ba khi khởi tạo mã QR (cần thiết kế cơ chế Fallback QR dự phòng).
+  - Có giới hạn gói miễn phí hoặc thu phí nhỏ trên mỗi giao dịch/tháng tùy nhà cung cấp.
+
+---
+
+### Cách 2: Sinh VietQR Động kết hợp Dịch vụ Đồng bộ Biến động Số dư (VietQR.io + SePay / Casso)
+
+Mô hình này tách rời khâu **"Sinh mã QR"** và khâu **"Nghe biến động tiền vào"**, rất phổ biến với hộ kinh doanh cá nhân.
+
+- **Nguyên lý hoạt động:**
+  1. **Khâu sinh QR:** Hệ thống tự tạo chuỗi EMVCo hoặc nhúng URL QuickLink của VietQR (`https://img.vietqr.io/image/<BIN>-<STK>-compact2.png?amount=250000&addInfo=DonHang105`) để hiển thị mã QR điền sẵn tiền và nội dung chứa mã đơn (`DonHang105`).
+  2. **Khâu nhận tiền:** Khách quét mã chuyển khoản vào số tài khoản ngân hàng thông thường của quán.
+  3. **Khâu bắt biến động:** Dịch vụ trung gian (**SePay** hoặc **Casso**) kết nối với ngân hàng của chủ quán (qua API liên kết ngân hàng như MB, VCB, BIDV, ACB, OCB, KienlongBank...), phát hiện giao dịch `+250,000 VNĐ` có nội dung `"NGUYEN VAN A chuyen tien DonHang105"`.
+  4. SePay/Casso bắn JSON Webhook về Backend. Backend dùng biểu thức chính quy (**Regex**) tìm chuỗi `DonHang105` -> suy ra `orderId = 105`, kiểm tra `transferAmount >= 250000` rồi chốt đơn.
+- **Ưu điểm:**
+  - Sinh mã QR gần như tức thời (không cần gọi API tạo phiên trước nếu tự build chuỗi EMVCo).
+  - Dễ đăng ký cho cá nhân/hộ kinh doanh nhỏ lẻ.
+- **Nhược điểm:**
+  - **Rủi ro nghiệp vụ:** Nếu khách hàng vô tình (hoặc cố ý) xóa chữ `DonHang105` trong ô nội dung chuyển khoản trên App Ngân hàng, hoặc chuyển thiếu tiền (`25.000đ` thay vì `250.000đ`), hệ thống không thể tự khớp đơn và thu ngân phải xử lý tay.
+
+---
+
+### Cách 3: Tích hợp Trực tiếp Open Banking API của Ngân hàng (Direct Bank Integration)
+
+Dành cho chuỗi nhà hàng lớn (Enterprise) làm việc trực tiếp với Hội sở Ngân hàng (VietinBank, BIDV, MB Bank, VPBank, ACB, Techcombank...).
+
+- **Nguyên lý hoạt động:**
+  - Doanh nghiệp ký hợp đồng thu hộ qua **Tài khoản định danh (Virtual Account - VA)** trực tiếp với Ngân hàng.
+  - Ngân hàng cấp dải đầu số VA riêng (ví dụ: `9686 + MãChiNhánh + MãĐơnHàng`).
+  - Kết nối Server-to-Server bảo mật cao qua **mTLS (Mutual TLS)**, chữ ký số **RSA-SHA256 / JWS**, và giới hạn **IP Whitelist**.
+  - Khi tiền vào bất kỳ tài khoản VA nào thuộc dải của doanh nghiệp, Core Banking của ngân hàng gọi thẳng API IPN (Instant Payment Notification) sang Server của doanh nghiệp.
+- **Ưu điểm:** Không qua bên trung gian thứ ba, độ tin cậy cấp ngân hàng, miễn phí hoặc phí cực thấp khi sản lượng giao dịch lớn, dễ dàng chia dải VA riêng cho từng chi nhánh trong chuỗi.
+- **Nhược điểm:** Đòi hỏi pháp nhân Công ty (Giấy phép kinh doanh), quy trình thẩm định bảo mật/UAT kéo dài 2–6 tuần, mỗi ngân hàng có chuẩn API khác nhau.
+
+---
+
+### Cách 4: Tự sinh chuỗi EMVCo nội bộ (Self-Generated EMVCo + Manual / POS Terminal)
+
+- **Nguyên lý hoạt động:** Backend Java hoặc Frontend TypeScript tự ghép các trường TLV theo chuẩn EMVCo (BIN ngân hàng, STK, số tiền, nội dung), tính mã băm `CRC-16/CCITT-FALSE` và vẽ mã QR ngay trên trình duyệt/máy in nhiệt mà **không cần kết nối Internet ra bên ngoài**.
+- **Ứng dụng:** Dùng làm **chế độ Offline Fallback** khi cửa hàng mất mạng quốc tế hoặc cổng thanh toán bảo trì, hoặc dùng để in sẵn lên **hóa đơn tạm tính** đưa tới bàn cho khách; thu ngân xác nhận thủ công hoặc đối chiếu cuối ca.
+
+---
+
+### Bảng Tổng hợp So sánh 4 Cách thức Tích hợp
+
+| Tiêu chí đánh giá | Cách 1: Cổng VietQR VA (PayOS / VNPAY) | Cách 2: VietQR + SePay / Casso | Cách 3: Direct Open Banking API | Cách 4: Tự sinh EMVCo Offline |
+| :--- | :--- | :--- | :--- | :--- |
+| **Yêu cầu pháp lý** | Cá nhân hoặc Doanh nghiệp | Cá nhân hoặc Doanh nghiệp | Bắt buộc Pháp nhân Doanh nghiệp | Không yêu cầu |
+| **Độ khó tích hợp** | Thấp – Trung bình (có SDK) | Thấp (REST Webhook + Regex) | Rất cao (RSA/JWS, mTLS, UAT) | Thấp (Thuật toán TLV + CRC16) |
+| **Khóa cứng số tiền & Nội dung** | **Tuyệt đối (nhờ cơ chế VA)** | Tương đối (khách có thể sửa tay) | **Tuyệt đối (nhờ cơ chế VA)** | Tương đối (khách có thể sửa tay) |
+| **Tốc độ tự động chốt đơn** | **1 – 3 giây (Real-time)** | 2 – 10 giây (tùy ngân hàng) | **1 – 2 giây (Real-time)** | Thủ công (Thu ngân bấm xác nhận) |
+| **Khả năng phân tách Đa chi nhánh** | Tốt (nhiều kênh / prefix mã đơn) | Trung bình (prefix nội dung CK) | **Xuất sắc (dải VA theo chi nhánh)** | Tốt (cấu hình STK theo chi nhánh) |
+| **Vai trò khuyến nghị trong POS** | **Luồng thanh toán chính (Primary)** | **Luồng thay thế / Mở rộng** | **Nâng cấp khi chuỗi > 20 chi nhánh** | **Luồng dự phòng sự cố (Fallback)** |
+
+---
+
+## 3. Luồng Hoạt động Chi tiết (End-to-End Operational Flows)
+
+Một hệ thống thanh toán QR Động đạt chuẩn Production bắt buộc phải vận hành theo kiến trúc **Hướng sự kiện bất đồng bộ (Asynchronous Event-Driven Architecture)** vì thời điểm khách mở điện thoại, đăng nhập ngân hàng, nhập OTP/FaceID nằm ngoài quyền kiểm soát của phiên HTTP thông thường.
+
+### 3.1. Sơ đồ Tuần tự (Sequence Diagram) Toàn trình Thanh toán QR Động
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Customer as Khách hàng (App Bank)
+    actor Staff as Thu ngân (POS UI)
+    participant FE as React Frontend (POS)
+    participant BE as Spring Boot Backend
+    participant DB as Database (SQL Server)
+    participant GW as Cổng VietQR / PayOS
+    participant Bank as Napas 247 & Ngân hàng
+
+    Note over Staff,DB: GIAI ĐOẠN 1: TẠO PHIÊN TẠM TÍNH & KHỞI TẠO QR ĐỘNG
+    Staff->>FE: Chọn bàn, nhập SĐT thành viên / Voucher, chọn tab "VietQR"
+    FE->>BE: POST /api/orders/{orderId}/pre-checkout (phone, usedPoints)
+    BE->>DB: Lưu thông tin tạm tính & tính tổng tiền thực thu (finalAmount)
+    DB-->>BE: Trả về Order đã cập nhật
+    BE-->>FE: 200 OK (finalAmount)
+
+    FE->>BE: POST /api/payment/payos/create-link/{orderId}
+    BE->>DB: Kiểm tra trạng thái đơn (phải khác COMPLETED) & lấy số tiền cần thu
+    BE->>BE: Sinh mã giao dịch duy nhất (orderCode) & ký HMAC-SHA256
+    BE->>GW: Gửi yêu cầu tạo Payment Link (orderCode, amount, description)
+    GW-->>BE: Trả về chuỗi EMVCo (qrCode), paymentLinkId, checkoutUrl
+    BE-->>FE: 200 OK (qrCode, checkoutUrl, paymentLinkId)
+
+    Note over FE,Customer: GIAI ĐOẠN 2: HIỂN THỊ QR & LẮNG NGHE KÊNH KÉP (SSE + POLLING)
+    FE->>FE: Render ảnh mã QR Động lên Modal POS (hoặc in ra Bill tạm tính)
+    par Kênh Push Real-time (Chính)
+        FE->>BE: Duy trì kết nối GET /api/payment/sse (EventSource)
+    and Kênh Pull Dự phòng (Phụ)
+        FE->>BE: Polling GET /api/orders/{orderId}/status mỗi 2.5 - 3 giây
+    end
+
+    Note over Customer,Bank: GIAI ĐOẠN 3: QUÉT MÃ & CHUYỂN KHOẢN LIÊN NGÂN HÀNG 24/7
+    Customer->>FE: Dùng App Mobile Banking quét mã QR trên màn hình / bill
+    Customer->>Bank: Xác nhận thanh toán (FaceID / Smart OTP) với số tiền cố định
+    Bank->>GW: Báo có tức thì vào Tài khoản ảo (VA) định danh giao dịch
+
+    Note over GW,FE: GIAI ĐOẠN 4: WEBHOOK XÁC THỰC & TỰ ĐỘNG CHỐT ĐƠN
+    GW->>BE: POST /api/payment/payos-webhook (JSON Payload + Signature)
+    BE->>BE: 1. Xác thực chữ ký HMAC-SHA256 bằng Checksum Key
+    BE->>DB: 2. Kiểm tra Idempotency & đối chiếu số tiền (Transaction Lock)
+    BE->>DB: 3. Cập nhật Order = COMPLETED, cộng/trừ điểm Loyalty, giải phóng Bàn = EMPTY
+    DB-->>BE: Commit Transaction thành công
+    BE-->>GW: Trả về HTTP 200 OK (báo đã nhận Webhook thành công)
+
+    Note over BE,Staff: GIAI ĐOẠN 5: ĐỒNG BỘ GIAO DIỆN TỨC THÌ & IN HÓA ĐƠN
+    BE-->>FE: Đẩy sự kiện SSE "PAYMENT_SUCCESS" (orderId, tableName, amount)
+    FE->>FE: Tự động đóng Modal QR, phát thông báo thành công & kích hoạt in Bill nhiệt
+    FE->>Staff: Làm mới sơ đồ bàn về trạng thái Trống (EMPTY)
+```
+
+---
+
+### 3.2. Phân tích chuyên sâu 5 Giai đoạn Kỹ thuật cốt lõi
+
+#### Giai đoạn 1: Khóa số tiền cần thu (Pre-Checkout & Order Code Mapping)
+- Trước khi sinh mã QR, mọi yếu tố làm thay đổi giá trị thanh toán gồm: **Tổng tiền món (`totalPrice`) - Giảm giá khuyến mãi (`discountAmount`) - Chiết khấu hạng thành viên (`tierDiscount`) - Tiêu điểm tích lũy (`pointsDiscount`)** phải được chốt thành một con số duy nhất (`payableAmount`).
+- **Quy tắc bất biến của mã giao dịch (`orderCode`):** Hầu hết cổng thanh toán (PayOS, VNPAY) yêu cầu `orderCode` là **duy nhất toàn cục (globally unique)** — nếu một đơn hàng tạo QR lần 1 nhưng khách đổi ý thêm món hoặc hủy tạo lại lần 2, không được phép gửi lại cùng một `orderCode` cũ.
+  - *Cách xử lý chuẩn:* Tách riêng `order_id` (ID đơn hàng nội bộ) và `transaction_code` / `order_code` (mã lượt thanh toán, lưu ở bảng giao dịch trung gian hoặc gắn hậu tố ngẫu nhiên/timestamp có quy tắc giải mã ngược).
+
+#### Giai đoạn 2: Biểu diễn & Hiển thị mã QR Động
+- Dữ liệu trả về từ cổng VietQR (`qrCode`) là chuỗi văn bản chuẩn EMVCo (ví dụ `000201010212...`).
+- Hệ thống có 3 kênh hiển thị cho khách quét:
+  1. **Màn hình thu ngân / Màn hình phụ quay về phía khách (Customer Facing Display - CFD):** Hiển thị ngay trong Modal thanh toán kèm đồng hồ đếm ngược thời gian hiệu lực.
+  2. **In lên Phiếu tạm tính (Pre-bill Thermal Receipt 80mm):** Phục vụ mang phiếu tạm tính có in sẵn mã QR Động ra tận bàn cho khách quét mà khách không cần bước ra quầy thu ngân.
+  3. **Trang Checkout Hosted URL (`checkoutUrl`):** Dùng khi khách thanh toán trực tuyến trên Website đặt bàn / đặt món từ xa.
+
+#### Giai đoạn 3: Luồng tiền qua Napas 247 & Tài khoản ảo (VA)
+- Khi khách quét mã QR Động bằng bất kỳ ứng dụng ngân hàng nào (Vietcombank, Techcombank, MB, BIDV, Cake, Timo...), ứng dụng tự động giải mã Tag `38`, `54`, `62`.
+- Mạng lưới chuyển mạch **Napas 247** thực hiện bù trừ tức thì 24/7 (kể cả cuối tuần, ngày lễ). Nhờ đi qua đầu số **Virtual Account (VA)**, ngân hàng thụ hưởng định danh chính xác giao dịch đó thuộc về `orderCode` nào mà không bị phụ thuộc vào việc ngân hàng chuyển đi có cắt bớt chuỗi nội dung chuyển khoản hay không.
+
+#### Giai đoạn 4: Xử lý Webhook (IPN) tại Backend — Trái tim của hệ thống
+Endpoint Webhook là một API **Public** (không yêu cầu JWT của nhân viên đăng nhập vì được gọi trực tiếp từ Server của PayOS/SePay/Ngân hàng). Do đó, Backend **bắt buộc** thực thi tuần tự 5 lớp bảo vệ sau:
+
+1. **Xác thực Chữ ký số (Signature Verification):**
+   - Sắp xếp các tham số trong `data` theo thứ tự bảng chữ cái (`alphabetical sort`), nối chuỗi `key1=value1&key2=value2...` và băm bằng thuật toán **HMAC-SHA256** với khóa bí mật `CHECKSUM_KEY` chỉ Backend và Cổng thanh toán biết.
+   - So sánh chuỗi băm tính được với trường `signature` trong payload. Nếu lệch dù chỉ 1 bit -> từ chối ngay với `400 Bad Request` / `401 Unauthorized`.
+2. **Kiểm tra Tính lũy đẳng (Idempotency Check):**
+   - Trong môi trường mạng phân tán, nếu Backend xử lý xong nhưng phản hồi chậm hoặc rớt mạng, cổng thanh toán sẽ **gửi lại (retry) cùng một Webhook từ 3 đến 10 lần**.
+   - Nếu đơn hàng đã ở trạng thái `COMPLETED` (hoặc mã giao dịch ngân hàng `reference` đã được ghi nhận), hệ thống **không được cộng điểm Loyalty lần 2, không trừ voucher lần 2**, mà phải lập tức dừng xử lý nghiệp vụ và trả về `200 OK`.
+3. **Đối chiếu Số tiền thực nhận (Amount Validation):**
+   - Kiểm tra `webhookData.getAmount() >= expectedPayableAmount`. Tuyệt đối không chốt hoàn tất đơn hàng nếu số tiền thực chuyển nhỏ hơn số tiền phải thu.
+4. **Thực thi Giao dịch CSDL Nguyên tử (`@Transactional` + Locking):**
+   - Sử dụng khóa bi quan (`PESSIMISTIC_WRITE`) trên bản ghi đơn hàng để tránh **Race Condition** khi Webhook bay về đúng vào mili-giây thu ngân bấm nút *"Xác nhận thủ công"* trên màn hình POS.
+5. **Phản hồi nhanh (Acknowledge Fast):**
+   - Trả về HTTP `200 OK` trong vòng `< 3 giây`. Các tác vụ nặng không thiết yếu (như gửi email hóa đơn, đồng bộ báo cáo phân tích) nên đẩy sang xử lý bất đồng bộ (`@Async` / Event Listener).
+
+#### Giai đoạn 5: Đồng bộ Trạng thái Real-time xuống Thiết bị POS (Dual-Channel Sync)
+Vì HTTP truyền thống chỉ một chiều (Client hỏi -> Server đáp), khi Backend nhận được Webhook từ ngân hàng, Backend cần báo ngay cho trình duyệt máy POS biết để đóng khung QR. Thiết kế tối ưu nhất là **Cơ chế Kênh kép (Hybrid Push + Pull)**:
+
+- **Kênh chính — Server-Sent Events (SSE) hoặc WebSocket:**
+  - Máy POS mở sẵn kết nối dài `EventSource('/api/payment/sse')`.
+  - Ngay khi `PaymentWebhookController` chốt đơn xong, `SseService` đẩy gói tin `PAYMENT_SUCCESS` xuống trình duyệt với độ trễ chỉ **100ms – 300ms**.
+  - *Vì sao SSE rất hợp cho thanh toán QR?* Luồng thông báo kết quả thanh toán chỉ đi **1 chiều từ Server xuống Client**, giao thức HTTP chuẩn, tự động kết nối lại (`auto-reconnect`) sẵn có trên trình duyệt nhẹ hơn WebSocket.
+- **Kênh dự phòng — Short Polling có kiểm soát:**
+  - Chỉ kích hoạt `setInterval` gọi `GET /api/orders/{orderId}/status` mỗi `2.5 – 3 giây` **trong lúc Modal mã QR đang mở**, và hủy ngay khi đóng Modal.
+  - Đảm bảo kể cả khi Firewall quán cà phê/nhà hàng hoặc Proxy chặn kết nối dài SSE, màn hình POS vẫn tự động nhảy trạng thái thành công chậm nhất sau 2.5 giây.
+
+---
+
+### 3.3. Sơ đồ Máy Trạng thái (State Diagram) của một Phiên Thanh toán QR
+
+```mermaid
+stateDiagram-v2
+    [*] --> CREATED: Mở đơn hàng tại bàn (PENDING)
+    CREATED --> QR_GENERATED: Thu ngân chọn VietQR / In bill tạm tính
+    QR_GENERATED --> QR_GENERATED: Khách đổi món / Áp Voucher (Hủy QR cũ & Sinh QR mới)
+    QR_GENERATED --> PAID_AUTO: Nhận Webhook hợp lệ & Đủ số tiền
+    QR_GENERATED --> UNDERPAID: Nhận Webhook nhưng thiếu tiền (Partial)
+    QR_GENERATED --> EXPIRED: Quá thời gian chờ (10-15 phút)
+    QR_GENERATED --> PAID_MANUAL: Mất mạng / Chậm Webhook -> Thu ngân xác nhận tay
+    QR_GENERATED --> CANCELLED: Khách đổi sang trả Tiền mặt / Hủy đơn
+    EXPIRED --> QR_GENERATED: Thu ngân bấm "Tạo lại mã QR"
+    UNDERPAID --> PAID_MANUAL: Thu thêm phần thiếu & Chốt đơn
+    PAID_AUTO --> [*]: Giải phóng bàn & In hóa đơn chính thức
+    PAID_MANUAL --> [*]: Giải phóng bàn & Ghi Audit Log
+    CANCELLED --> [*]
+```
+
+---
+
+## 4. Xử lý Ngoại lệ, Đối soát & Các Kịch bản Thực tế (Edge Cases)
+
+Trong môi trường nhà hàng thực tế (giờ cao điểm tối/cuối tuần, mạng Wi-Fi chập chờn, nhiều nhân viên thao tác cùng lúc), tài liệu thiết kế bắt buộc phải bao phủ **6 kịch bản ngoại lệ** sau:
+
+| STT | Kịch bản ngoại lệ | Nguyên nhân thực tế | Giải pháp xử lý chuẩn (Technical & Operational) |
+| :--- | :--- | :--- | :--- |
+| **1** | **Thay đổi số tiền sau khi đã tạo QR** | Thu ngân đã bật tab VietQR (hoặc đã in phiếu tạm tính ra bàn), sau đó khách mới đọc SĐT thành viên giảm 10% hoặc gọi thêm 1 lon nước ngọt. | 1. Khi tổng tiền `payableAmount` thay đổi, hệ thống tự động gọi API hủy `paymentLinkId` cũ trên cổng thanh toán.<br>2. Sinh ngay `orderCode` mới với số tiền mới và cập nhật lại ảnh QR trên màn hình. |
+| **2** | **Cổng tạo QR (PayOS) lỗi kết nối hoặc bảo trì** | Đứt cáp quang, hết hạn API key, hoặc dịch vụ bên thứ ba gián đoạn tạm thời. | Chuyển mạch mềm (**Graceful Degradation**) sang **Fallback VietQR**: Tự sinh chuỗi EMVCo / ảnh VietQR tiêu chuẩn vào tài khoản ngân hàng dự phòng kèm nội dung `DonHang{id}` để không làm gián đoạn việc thu tiền tại quầy. |
+| **3** | **Khách đã bị trừ tiền nhưng POS chưa báo thành công** | Mạng nhà hàng bị rớt đúng lúc Webhook gửi về, hoặc ngân hàng chuyển tiền bị nghẽn liên ngân hàng Napas vài phút. | 1. Cung cấp nút **"Kiểm tra giao dịch"** trên POS để Backend chủ động gọi API `GET /v2/payment-requests/{id}` hỏi ngược lên PayOS.<br>2. Cung cấp nút **"Xác nhận thủ công"** (khi thu ngân/quản lý đã kiểm tra nhận tiền hoặc biên lai hợp lệ) kèm lưu vết người xác nhận (`confirmed_by`). |
+| **4** | **Xung đột đồng thời (Webhook & Bấm tay cùng lúc)** | Webhook bay về muộn đúng giây thứ 15 ngay khi thu ngân vừa bấm nút "Xác nhận & In bill". | Sử dụng khóa dòng CSDL (`@Lock(LockModeType.PESSIMISTIC_WRITE)`) trong `checkoutOrder`. Luồng đến trước chuyển `status = COMPLETED`; luồng đến sau thấy đã `COMPLETED` thì bỏ qua an toàn. |
+| **5** | **Khách chuyển sai số tiền hoặc sai nội dung (với QR thường)** | Ở chế độ Fallback QR không dùng VA, khách tự sửa số tiền thấp hơn hóa đơn hoặc xóa mã `DonHang{id}`. | - Nếu sai nội dung: Giao dịch rơi vào danh sách **"Giao dịch chưa định danh (Unmatched Transactions)"** để Quản lý đối soát gán tay vào đơn.<br>- Nếu chuyển thiếu (`amount < finalPrice`): Ghi nhận số tiền đã nhận một phần, giữ đơn ở trạng thái chờ thu nốt phần chênh lệch, tuyệt đối không tự động đóng đơn. |
+| **6** | **Thanh toán trễ sau khi đơn đã chốt Tiền mặt (Double Payment)** | Khách quét QR trên tờ bill tạm tính nhưng mạng lag, tưởng lỗi nên đưa tiền mặt cho thu ngân; 5 phút sau giao dịch ngân hàng mới thành công. | Khi Webhook báo tiền về cho một đơn đã `COMPLETED` bằng `CASH`, hệ thống **không báo lỗi 500**, mà ghi nhận bản ghi vào bảng giao dịch ở trạng thái `OVERPAID / DUPLICATE_PAYMENT` và bắn cảnh báo đỏ lên chuông thông báo POS để quản lý hoàn tiền cho khách. |
+
+---
+
+## 5. Phân tích Thực trạng Triển khai trên Hệ thống ProPOS
+
+Dựa trên kết quả khảo sát trực tiếp mã nguồn Backend (`Spring Boot`) và Frontend (`React + TypeScript`) của dự án **ProPOS**, dưới đây là đánh giá chi tiết về kiến trúc hiện tại cũng như các điểm cần hoàn thiện.
+
+### 5.1. Kiến trúc & Các thành phần đã triển khai tốt
+
+Hệ thống hiện đã xây dựng bộ khung tích hợp QR Động rất bài bản gồm các thành phần:
+
+1. **Cấu hình & Khởi tạo SDK PayOS:**
+   - [PayOSConfig.java](file:///d:/Duannnn/backend/src/main/java/com/ioc/internship/config/PayOSConfig.java) và [application.yml](file:///d:/Duannnn/backend/src/main/resources/application.yml#L63-L66): Khởi tạo Spring Bean `PayOS` sử dụng bộ 3 khóa bảo mật (`client-id`, `api-key`, `checksum-key`) đọc qua biến môi trường.
+2. **API Sinh mã VietQR Động:**
+   - [PaymentController.java](file:///d:/Duannnn/backend/src/main/java/com/ioc/internship/controller/admin/PaymentController.java#L33-L146) (`POST /api/payment/payos/create-link/{orderId}`):
+     - Kiểm tra đơn hàng tồn tại, chưa `COMPLETED`, số tiền `> 1,000 VNĐ`.
+     - Áp dụng kỹ thuật sinh mã `orderCode = orderId * 1000 + random(100..999)` (dòng 88) giúp tạo lại link thanh toán nhiều lần cho cùng một `orderId` mà không vi phạm ràng buộc chống trùng `orderCode` của PayOS, đồng thời dễ dàng giải mã ngược `orderId = orderCode / 1000` khi nhận Webhook.
+     - Có cơ chế tự động `cancel` và `create` lại nếu gặp lỗi trùng mã.
+3. **Hệ thống Webhook kép (Hỗ trợ cả PayOS chính thức & SePay/Casso):**
+   - [PaymentWebhookController.java](file:///d:/Duannnn/backend/src/main/java/com/ioc/internship/controller/admin/PaymentWebhookController.java):
+     - Endpoint chính thức `POST /api/payment/payos-webhook` (dòng 79–100): Xác thực chữ ký số an toàn bằng `payOS.webhooks().verify(payload)` trước khi giải mã `orderId` và gọi `orderService.checkoutOrder(...)`.
+     - Endpoint mở rộng `POST /api/payment/webhook` (dòng 31–73): Hỗ trợ bóc tách mã đơn hàng bằng Regex `donhang\s*(\d+)` cho kịch bản dùng SePay / Casso hoặc giả lập kiểm thử cục bộ.
+     - Trả về `200 OK` thông minh đối với các gói tin test của PayOS (dòng 126–136) để quá trình đăng ký Webhook URL trên Dashboard PayOS không bị báo lỗi.
+4. **Cơ chế Đồng bộ Real-time Kênh kép (SSE + Polling) & Dự phòng (Fallback):**
+   - Backend: [SseController.java](file:///d:/Duannnn/backend/src/main/java/com/ioc/internship/controller/admin/SseController.java) và [SseService.java](file:///d:/Duannnn/backend/src/main/java/com/ioc/internship/service/SseService.java) quản lý danh sách `ConcurrentHashMap<Long, SseEmitter>` và phát sự kiện `PAYMENT_SUCCESS` ngay khi Webhook xử lý xong.
+   - Frontend: [POSPage.tsx](file:///d:/Duannnn/react-frontend/src/pages/POS/POSPage.tsx) vừa lắng nghe `EventSource('/api/payment/sse')` (dòng 534–573), vừa chạy Polling `orderService.getOrderStatus(orderId)` mỗi `2.5 giây` khi mở Modal VietQR (dòng 606–627), đồng thời có nút chuyển sang **QR Vietcombank/MB dự phòng** qua `img.vietqr.io` (dòng 2184–2199) và hỗ trợ in trực tiếp mã QR lên hóa đơn nhiệt 80mm tại [ReceiptTemplate.tsx](file:///d:/Duannnn/react-frontend/src/components/print/ReceiptTemplate.tsx#L87-L102).
+
+---
+
+### 5.2. Phân tích Khoảng trống Kỹ thuật & Rủi ro cần Khắc phục (Gap Analysis)
+
+Qua đối chiếu luồng code thực tế, có **5 vấn đề kỹ thuật quan trọng** cần lưu ý để tránh sai lệch tiền bạc và rủi ro bảo mật khi đưa vào vận hành thực tế:
+
+> [!WARNING]
+> **Vấn đề 1 (Nghiêm trọng - Lệch số tiền thu): Mã QR PayOS chưa trừ Chiết khấu Hạng thành viên (`tierDiscount`) và Điểm tích lũy (`pointsDiscount`), đồng thời không tự sinh lại khi áp dụng ưu đãi.**
+> - **Tại Backend:** Trong [PaymentController.java](file:///d:/Duannnn/backend/src/main/java/com/ioc/internship/controller/admin/PaymentController.java#L50-L53), số tiền gửi sang PayOS đang lấy từ `order.getFinalPrice()`. Tuy nhiên, hàm `preCheckoutOrder` trong [OrderServiceImpl.java](file:///d:/Duannnn/backend/src/main/java/com/ioc/internship/service/impl/OrderServiceImpl.java#L673-L731) chỉ gọi `updateOrderTotal(order)` — hàm này mới chỉ trừ `promoCode` chứ **chưa tính giảm giá hạng thành viên (`SILVER 3%`, `GOLD 5%`, `DIAMOND 10%`) và giảm giá tiêu điểm (`usedPoints * 100`)** (vốn chỉ được tính lúc gọi `checkoutOrder`).
+> - **Tại Frontend:** Trong [POSPage.tsx](file:///d:/Duannnn/react-frontend/src/pages/POS/POSPage.tsx#L353-L381), `useEffect` gọi `createPayosLink` chỉ phụ thuộc `[showPaymentModal, paymentMethod, currentOrder?.id, useFallbackQR]`. Nếu thu ngân chuyển sang tab `VietQR` trước rồi mới nhập SĐT thành viên hoặc nhập mã giảm giá ở cột bên trái, số tiền `Tổng cần thu` trên giao diện giảm xuống nhưng **mã QR bên phải vẫn giữ nguyên số tiền cũ**!
+> - **Hướng khắc phục:** Tính đầy đủ `tierDiscount` và `pointsDiscount` ngay trong `preCheckoutOrder` (hoặc tách hàm dùng chung `calculatePayableAmount`), và bổ sung `calculatedTotalDue` (sau khi `preCheckout` hoàn tất) vào dependency tạo lại QR trên `POSPage.tsx`.
+
+> [!CAUTION]
+> **Vấn đề 2 (Bảo mật Cao): Endpoint `/api/payment/webhook` đang mở công khai (`permitAll`) nhưng chưa xác thực Token/API Key và chưa kiểm tra số tiền chuyển khoản.**
+> - Trong [SecurityConfig.java](file:///d:/Duannnn/backend/src/main/java/com/ioc/internship/config/SecurityConfig.java#L51-L52), `/api/payment/webhook` được mở `permitAll()`.
+> - Trong [PaymentWebhookController.java](file:///d:/Duannnn/backend/src/main/java/com/ioc/internship/controller/admin/PaymentWebhookController.java#L31-L67), hàm `receivePaymentWebhook` chỉ bóc tách `orderId` từ nội dung `DonHang{id}` rồi gọi thẳng `processOrderCheckout(orderId)` mà:
+>   1. **Chưa kiểm tra Header `Authorization: Apikey <SEPAY_API_KEY>`** (bất kỳ ai biết URL đều có thể gửi POST giả mạo `{"content": "DonHang105"}` để chốt khống đơn hàng mà không tốn tiền).
+>   2. **Chưa đối chiếu số tiền thực chuyển (`transferAmount`)** từ SePay/Casso với số tiền phải thu của đơn hàng (khách chuyển `2.000đ` với nội dung `DonHang105` vẫn chốt thành công đơn hàng `500.000đ`).
+> - **Hướng khắc phục:** Bắt buộc kiểm tra `Authorization` header (với khóa bí mật cấu hình trong `application.yml`) và kiểm tra `transferAmount >= expectedAmount` tại `/api/payment/webhook`.
+
+3. **Vấn đề 3 (Kế toán & Báo cáo Z-Report): Thiếu lưu trữ Phương thức thanh toán & Lịch sử giao dịch ngân hàng.**
+   - Bảng `orders` ([OrderEntity.java](file:///d:/Duannnn/backend/src/main/java/com/ioc/internship/entity/OrderEntity.java)) hiện chưa có trường `payment_method` (`CASH`, `VIETQR`, `CARD`), `paid_at` và chưa có bảng `payment_transactions` lưu mã tham chiếu giao dịch (`paymentLinkId`, `orderCode`, `bankReference`). Điều này khiến báo cáo chốt ca cuối ngày (Z-Report) chưa tách bạch được tiền mặt trong két với tiền chuyển khoản ngân hàng.
+4. **Vấn đề 4 (Cô lập dữ liệu Đa chi nhánh trên SSE):**
+   - [SseService.java](file:///d:/Duannnn/backend/src/main/java/com/ioc/internship/service/SseService.java#L63-L84) đang phát thông báo `PAYMENT_SUCCESS` tới toàn bộ kết nối SSE của mọi chi nhánh. Trong mô hình chuỗi nhà hàng, khi Bàn 1 ở **Chi nhánh Quận 1** thanh toán VietQR, màn hình POS ở **Chi nhánh Quận 7** cũng nhận được thông báo và gọi API tải lại danh sách bàn.
+   - **Hướng khắc phục:** Truyền `branchId` khi đăng ký SSE (`GET /api/payment/sse?branchId=...`) và chỉ broadcast tới các Emitters thuộc cùng `branchId`.
+5. **Vấn đề 5 (Độ tin cậy & Riêng tư khi vẽ ảnh QR):**
+   - [POSPage.tsx](file:///d:/Duannnn/react-frontend/src/pages/POS/POSPage.tsx#L2198) và [ReceiptTemplate.tsx](file:///d:/Duannnn/react-frontend/src/components/print/ReceiptTemplate.tsx#L95) đang gửi chuỗi EMVCo `payosLinkData.qrCode` sang dịch vụ miễn phí nước ngoài `https://api.qrserver.com/v1/create-qr-code/...` để lấy ảnh PNG. Nếu server `qrserver.com` chậm hoặc bị chặn DNS, ảnh QR sẽ không hiển thị dù PayOS đã tạo link thành công.
+   - **Hướng khắc phục:** Dùng thư viện nội bộ phía Frontend như `qrcode.react` (`<QRCodeCanvas value={payosLinkData.qrCode} />`) để vẽ mã QR trực tiếp ngay trên trình duyệt trong `1ms`, không phụ thuộc mạng ngoài.
+
+---
+
+## 6. Thiết kế Chuẩn hóa & Checklist Triển khai Production
+
+### 6.1. Đề xuất Thiết kế Cơ sở dữ liệu Giao dịch Thanh toán (`payment_transactions`)
+
+Để đảm bảo truy vết kế toán 100%, hỗ trợ tạo lại nhiều lần mã QR cho 1 đơn hàng mà không sợ va chạm số ngẫu nhiên, và phục vụ báo cáo Z-Report, hệ thống nên bổ sung cột vào bảng `orders` và thêm bảng `payment_transactions`:
+
+```mermaid
+erDiagram
+    ORDERS ||--o{ PAYMENT_TRANSACTIONS : "có các lượt thanh toán"
+    ORDERS {
+        bigint id PK
+        bigint branch_id FK
+        bigint table_id FK
+        decimal total_price
+        decimal discount_amount
+        decimal tier_discount
+        decimal points_discount
+        decimal final_price
+        varchar payment_method "CASH | VIETQR | CARD"
+        varchar status "PENDING | COMPLETED | CANCELLED"
+        datetime created_at
+        datetime paid_at
+    }
+    PAYMENT_TRANSACTIONS {
+        bigint id PK
+        bigint order_id FK
+        bigint branch_id FK
+        bigint order_code UK "Mã duy nhất gửi cổng PayOS"
+        varchar provider "PAYOS | SEPAY | MANUAL"
+        varchar payment_link_id "ID link trên cổng"
+        decimal amount "Số tiền yêu cầu trên QR"
+        decimal paid_amount "Số tiền thực nhận từ Webhook"
+        varchar bank_reference "Mã GD ngân hàng / FT code"
+        varchar qr_payload "Chuỗi EMVCo gốc"
+        varchar status "PENDING | SUCCESS | CANCELLED | EXPIRED | UNDERPAID"
+        varchar raw_webhook "JSON gốc phục vụ đối soát"
+        datetime created_at
+        datetime paid_at
+    }
+```
+
+---
+
+### 6.2. Checklist Bảo mật & Vận hành Thực tế (Production Readiness Checklist)
+
+Trước khi đưa tính năng thanh toán QR Động lên môi trường Production cho chuỗi nhà hàng, đội ngũ phát triển cần rà soát các hạng mục sau:
+
+- [ ] **Quản lý Khóa bí mật (Secrets Management):** Đưa toàn bộ `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY` và `WEBHOOK_SECRET_TOKEN` ra biến môi trường máy chủ (`.env` / Vault / CI-CD Secrets), xóa các giá trị khóa thật mặc định trong file `application.yml`.
+- [ ] **Bắt buộc giao thức HTTPS cho Webhook:** Mọi cổng thanh toán (PayOS, SePay, Ngân hàng) đều yêu cầu URL nhận Webhook phải có chứng chỉ SSL/TLS hợp lệ (`https://api.tenmien.vn/api/payment/payos-webhook`). Khi phát triển ở máy cá nhân (`localhost`), sử dụng công cụ tạo đường hầm như **Cloudflare Tunnel** hoặc **ngrok** để nhận Webhook thật.
+- [ ] **Cấu hình Nginx Reverse Proxy cho SSE:** Khi triển khai sau Nginx, mặc định Nginx sẽ gom bộ đệm (buffer) khiến gói tin SSE không đẩy ngay về trình duyệt POS. Bắt buộc thêm cấu hình sau cho location `/api/payment/sse`:
+  ```nginx
+  location /api/payment/sse {
+      proxy_pass http://backend_upstream;
+      proxy_http_version 1.1;
+      proxy_set_header Connection '';
+      proxy_buffering off;
+      proxy_cache off;
+      chunked_transfer_encoding off;
+      proxy_read_timeout 3600s;
+  }
+  ```
+- [ ] **Xác thực chữ ký & Đối chiếu số tiền nghiêm ngặt:** Đảm bảo 100% endpoint nhận Webhook đều kiểm tra chữ ký số (`HMAC-SHA256` hoặc Secret Header) và kiểm tra `paidAmount >= expectedAmount` trước khi chuyển đơn hàng sang `COMPLETED`.
+- [ ] **Kiểm thử Lũy đẳng & Đồng thời (Idempotency & Concurrency Test):** Giả lập bắn cùng một payload Webhook 5 lần liên tiếp trong 100ms để xác minh đơn hàng chỉ chốt đúng 1 lần, điểm thành viên chỉ cộng đúng 1 lần và không phát sinh lỗi `500 Internal Server Error`.

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Xác nhận đặt vé EzTicket</title>
+  <style>
+    body { margin:0; padding:0; background:#F7F5F0; font-family:Arial,Helvetica,sans-serif; color:#1E293B; }
+    .wrap { max-width:640px; margin:0 auto; padding:28px 14px; }
+    .card { background:#FFFFFF; border-radius:18px; overflow:hidden; border:1px solid #E2DDD5; box-shadow:0 6px 24px rgba(15,118,110,0.08); }
+    .head { background:linear-gradient(135deg,#062623,#0F766E); color:#FFFFFF; padding:28px 24px; text-align:center; }
+    .badge { display:inline-block; background:#FBBF24; color:#0F172A; font-size:11px; font-weight:bold; padding:4px 12px; border-radius:999px; margin-bottom:10px; letter-spacing:0.5px; }
+    .head h1 { margin:0; font-size:21px; line-height:1.35; }
+    .head p { margin:8px 0 0; color:#CCFBF1; font-size:13px; }
+    .body { padding:26px 24px; }
+    .info { background:#F7F5F0; border:1px solid #E2DDD5; border-left:4px solid #0F766E; border-radius:12px; padding:16px; margin:16px 0; }
+    .info p { margin:6px 0; font-size:14px; }
+    table.items { width:100%; border-collapse:collapse; margin:16px 0; font-size:14px; border-radius:10px; overflow:hidden; }
+    table.items th, table.items td { border:1px solid #E2DDD5; padding:10px 12px; text-align:left; }
+    table.items th { background:#E6F4F1; color:#0F766E; font-size:12px; text-transform:uppercase; }
+    .total { text-align:right; font-size:17px; font-weight:bold; color:#0F766E; margin:12px 0 18px; padding-top:12px; border-top:2px dashed #E2DDD5; }
+    .guide { background:#E6F4F1; border:1px solid #99F6E4; border-radius:12px; padding:16px; font-size:13px; color:#134E4A; }
+    .guide ul { margin:8px 0 0; padding-left:18px; }
+    .guide li { margin-bottom:5px; }
+    .foot { background:#134E4A; padding:16px 24px; color:#CCFBF1; font-size:12px; text-align:center; }
+    @media (max-width:480px){ .body{padding:16px;} table.items th, table.items td{padding:8px;} }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <div class="head">
+      <span class="badge">EZTICKET E-PASS</span>
+      <h1>Đặt vé thành công! Vé đã được gửi đến email của bạn.</h1>
+      <p>Cảm ơn bạn đã tin tưởng đặt vé sự kiện trên EzTicket</p>
+    </div>
+    <div class="body">
+      <p>Xin chào <strong th:text="${fullName}">Quý khách</strong>,</p>
+      <p>Đơn đặt vé của bạn đã được thanh toán và xác thực thành công. Thông tin vé điện tử:</p>
+      <div class="info">
+        <p>Mã đơn hàng: <strong th:text="${orderCode}">ORD-001</strong></p>
+        <p>Sự kiện: <strong th:text="${eventTitle}">Tên sự kiện</strong></p>
+        <p>Thời gian diễn ra: <span th:text="${startTime}">20:00 01/01/2026</span></p>
+        <p>Địa điểm: <span th:text="${venue}">Nhà hát Lớn</span></p>
+        <p>Tổng số vé phát hành: <strong th:text="${ticketCount}">1</strong></p>
+      </div>
+      <table class="items">
+        <thead>
+        <tr><th>Hạng vé</th><th>Số lượng</th><th>Đơn giá</th></tr>
+        </thead>
+        <tbody>
+        <tr th:each="item : ${items}">
+          <td th:text="${item.name}">VIP</td>
+          <td th:text="${item.quantity}">2</td>
+          <td th:text="${item.unitPrice}">500.000 ₫</td>
+        </tr>
+        </tbody>
+      </table>
+      <p class="total">Tổng thanh toán: <span th:text="${totalAmount}">1.000.000 ₫</span></p>
+      <div class="guide">
+        <strong>Hướng dẫn soát vé (Check-in) tại cổng:</strong>
+        <ul>
+          <li>Xuất trình mã QR trong file PDF đính kèm email này hoặc tại mục &ldquo;Vé của tôi&rdquo; trên website.</li>
+          <li>Vui lòng có mặt tại cổng soát vé trước giờ bắt đầu ít nhất 30–60 phút.</li>
+          <li>Mỗi mã QR có chữ ký bảo mật duy nhất chỉ cho phép 01 lượt vào cổng; tuyệt đối không chia sẻ công khai.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot">
+      <p>© 2026 EzTicket Vietnam · Hotline: 1900 6868 · Email tự động, vui lòng không trả lời.</p>
+    </div>
+  </div>
+</div>
+</body>
+</html>

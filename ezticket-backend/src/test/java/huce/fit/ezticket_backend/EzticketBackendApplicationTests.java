@@ -1,10 +1,10 @@
 package huce.fit.ezticket_backend;
 
+import huce.fit.ezticket_backend.support.IntegrationTestSupport;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
+import huce.fit.ezticket_backend.support.IntegrationTestSupport;
 
-@SpringBootTest
-class EzticketBackendApplicationTests {
+class EzticketBackendApplicationTests extends IntegrationTestSupport {
 
 	@Test
 	void contextLoads() {

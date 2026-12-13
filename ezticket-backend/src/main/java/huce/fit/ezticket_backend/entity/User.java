@@ -1,5 +1,6 @@
 package huce.fit.ezticket_backend.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import huce.fit.ezticket_backend.entity.enums.UserRole;
 import huce.fit.ezticket_backend.entity.enums.UserStatus;
 import jakarta.persistence.*;
@@ -11,6 +12,8 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "users")
+@SecondaryTable(name = "user_roles", pkJoinColumns = @PrimaryKeyJoinColumn(name = "user_id"))
+@org.hibernate.annotations.DynamicUpdate
 @Getter
 @Setter
 @NoArgsConstructor
@@ -28,6 +31,7 @@ public class User {
     @Column(nullable = false, unique = true, length = 255)
     private String email;
 
+    @JsonIgnore
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
 
@@ -38,7 +42,7 @@ public class User {
     private String address;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
+    @Column(name = "role_code", table = "user_roles", nullable = false, length = 20)
     @Builder.Default
     private UserRole role = UserRole.USER;
 

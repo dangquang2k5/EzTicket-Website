@@ -1,11 +1,9 @@
-version: '3.8'
-
 services:
   # --- CONTAINER POSTGRESQL 17 ---
   postgres:
     image: postgres:17-alpine
     container_name: ezticket-postgres
-    restart: unless-stopped
+    restart: always
     ports:
       - "5432:5432"
     environment:
@@ -21,7 +19,7 @@ services:
   redis:
     image: redis:7-alpine
     container_name: ezticket-redis
-    restart: unless-stopped
+    restart: always
     ports:
       - "6379:6379"
     command: redis-server --appendonly yes # Bật chế độ lưu dữ liệu xuống ổ cứng
@@ -30,8 +28,74 @@ services:
     networks:
       - ezticket-network
 
+  # --- CONTAINER MAILPIT (Local SMTP testing & preview UI) ---
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: ezticket-mailpit
+    restart: always
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    networks:
+      - ezticket-network
+
+  backend:
+    profiles: ["backend"]
+    build: .
+    image: ezticket-backend:local
+    env_file: .env
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/ezticket_db
+      DB_USERNAME: postgres
+      DB_PASSWORD: password
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_SSL: "false"
+      REDIS_USERNAME: ""
+      REDIS_PASSWORD: ""
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      MAIL_SMTP_AUTH: "false"
+      TICKET_PDF_DIR: /app/storage/tickets
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - backend_storage:/app/storage
+    depends_on:
+      - postgres
+      - redis
+      - mailpit
+    restart: on-failure
+    networks:
+      - ezticket-network
+
+  frontend:
+    build:
+      context: ../ezticket-frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8080
+        API_PROXY_TARGET: ${API_PROXY_TARGET:-http://host.docker.internal:8080}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    image: ezticket-frontend:local
+    container_name: ezticket-frontend
+    restart: always
+    init: true
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    networks:
+      - ezticket-network
+
 # --- ĐỊNH NGHĨA VOLUMES ĐỂ LƯU DỮ LIỆU BỀN VỮNG ---
 volumes:
+  backend_storage:
   postgres_data:
   redis_data:
 

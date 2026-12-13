@@ -1,0 +1,373 @@
+@startuml EzTicket_Class_Diagram
+scale max 3840 width
+skinparam packageStyle rectangle
+skinparam roundCorner 10
+skinparam linetype ortho
+skinparam shadowing false
+hide empty members
+
+package "Enums" {
+  enum UserRole <<enumeration>> {
+    USER
+    ADMIN
+  }
+
+  enum UserStatus <<enumeration>> {
+    ACTIVE
+    LOCKED
+  }
+
+  enum EventStatus <<enumeration>> {
+    DRAFT
+    OPEN
+    CLOSED
+    ENDED
+  }
+
+  enum ShowingStatus <<enumeration>> {
+    OPEN
+    SOLD_OUT
+    CLOSED
+    CANCELLED
+  }
+
+  enum TicketTypeStatus <<enumeration>> {
+    OPEN
+    SOLD_OUT
+    CLOSED
+  }
+
+  enum OrderStatus <<enumeration>> {
+    PENDING
+    HOLDING
+    PAID
+    CANCELLED
+    EXPIRED
+  }
+
+  enum PaymentStatus <<enumeration>> {
+    PENDING
+    SUCCEEDED
+    FAILED
+    REVIEW_REQUIRED
+  }
+
+  enum TicketStatus <<enumeration>> {
+    VALID
+    USED
+    EXPIRED
+    CANCELLED
+  }
+
+  UserRole -[hidden]right-> UserStatus
+  UserStatus -[hidden]right-> EventStatus
+  EventStatus -[hidden]right-> ShowingStatus
+  UserRole -[hidden]down-> TicketTypeStatus
+  UserStatus -[hidden]down-> OrderStatus
+  EventStatus -[hidden]down-> PaymentStatus
+  ShowingStatus -[hidden]down-> TicketStatus
+}
+
+package "Controllers" {
+  class CategoriesController {
+    + list(): List<CategoryDto>
+    + getById(id: Long): CategoryDto
+    + create(req: CategoryReq): CategoryDto
+    + update(id: Long, req: CategoryReq): CategoryDto
+    + delete(id: Long): void
+  }
+
+  class EventsController {
+    + list(page: int, size: int): List<EventDto>
+    + getBySlug(slug: String): EventDto
+    + getInventory(id: Long): InventorySnapshot
+    + uploadBanner(file: MultipartFile): BannerUploadDto
+    + create(req: EventReq): EventDto
+    + update(id: Long, req: EventReq): EventDto
+    + delete(id: Long): void
+  }
+
+  class TicketTypesController {
+    + listPublicShowings(eventId: Long): List<ShowingDto>
+    + listAdminShowings(eventId: Long): List<ShowingDto>
+    + createShowing(eventId: Long, req: ShowingReq): ShowingDto
+    + updateShowing(id: Long, req: ShowingReq): ShowingDto
+    + deleteShowing(id: Long): void
+    + create(showingId: Long, req: TierReq): TierDto
+    + update(id: Long, req: TierReq): TierDto
+    + delete(id: Long): void
+  }
+
+  class AuthController {
+    + register(req: RegisterReq): void
+    + login(req: LoginReq): AuthResponse
+    + refreshToken(): AuthResponse
+    + logout(): void
+    + forgotPassword(req: ForgotPasswordReq): void
+    + resetPassword(req: ResetPasswordReq): void
+  }
+
+  class UsersController {
+    + getMe(): AuthResponse
+    + listUsers(): List<UserDto>
+    + updateProfile(req: ProfileReq): AuthResponse
+    + changePassword(req: PasswordReq): void
+    + updateStatus(id: Long, status: UserStatus): void
+  }
+
+  class OrdersController {
+    + createHold(req: HoldTicketReq): HoldTicketRes
+    + listMine(page: int): Page<OrderResponse>
+    + getDetail(id: Long): OrderResponse
+    + cancel(id: Long, reason: String): OrderResponse
+  }
+
+  class PaymentsController {
+    + checkout(orderId: Long, method: String): PaymentStatusRes
+    + confirmFree(orderId: Long): PaymentStatusRes
+    + getStatus(orderId: Long): PaymentStatusRes
+  }
+
+  class TicketsController {
+    + listMine(status: TicketStatus): Page<TicketItemRes>
+    + getDetail(code: String): TicketDetailRes
+    + downloadPdf(code: String): byte[]
+    + verify(req: VerifyTicketReq): VerifyTicketRes
+    + checkIn(code: String, req: CheckInReq): CheckInRes
+  }
+}
+
+package "Services" {
+  class CategoriesService {
+    + listCategories(): List<CategoryDto>
+    + getCategory(id: Long): CategoryDto
+    + createCategory(req: CategoryReq): CategoryDto
+    + updateCategory(id: Long, req: CategoryReq): CategoryDto
+    + deleteCategory(id: Long): void
+  }
+
+  class EventsService {
+    + listPublicEvents(page: int, size: int): List<EventDto>
+    + getBySlug(slug: String): EventDto
+    + getSnapshot(eventId: Long): InventorySnapshot
+    + uploadBanner(file: MultipartFile): BannerUploadDto
+    + createEvent(req: EventReq): EventDto
+    + updateEvent(id: Long, req: EventReq): EventDto
+    + deleteEvent(id: Long): void
+  }
+
+  class TicketTypesService {
+    + listPublicShowings(eventId: Long): List<ShowingDto>
+    + listShowings(eventId: Long): List<ShowingDto>
+    + createShowing(eventId: Long, req: ShowingReq): ShowingDto
+    + updateShowing(id: Long, req: ShowingReq): ShowingDto
+    + deleteShowing(id: Long): void
+    + create(showingId: Long, req: TierReq): TierDto
+    + update(id: Long, req: TierReq): TierDto
+    + delete(id: Long): void
+  }
+
+  class AuthService {
+    + register(req: RegisterReq): void
+    + login(req: LoginReq): AuthResponse
+    + refreshToken(token: String): AuthResponse
+    + logout(): void
+    + forgotPassword(req: ForgotPasswordReq): void
+    + resetPassword(req: ResetPasswordReq): void
+  }
+
+  class UsersService {
+    + getCurrentUser(email: String): AuthResponse
+    + listUsers(): List<UserDto>
+    + updateProfile(email: String, req: ProfileReq): AuthResponse
+    + changePassword(email: String, req: PasswordReq): void
+    + updateStatus(id: Long, status: UserStatus): void
+  }
+
+  class OrdersService {
+    + createHoldOrder(email: String, req: HoldTicketReq): HoldTicketRes
+    + listMine(email: String, page: int): Page<OrderResponse>
+    + getDetail(orderId: Long, email: String): OrderResponse
+    + cancelOrder(orderId: Long, reason: String): OrderResponse
+    + expireOverdue(now: LocalDateTime): int
+  }
+
+  class PaymentsService {
+    + confirmCheckout(orderId: Long, method: String): PaymentStatusRes
+    + confirmFree(orderId: Long, email: String): PaymentStatusRes
+    + getStatus(orderId: Long, email: String): PaymentStatusRes
+  }
+
+  class TicketsService {
+    + listMyTickets(email: String, status: TicketStatus): Page<TicketItemRes>
+    + generateTickets(orderId: Long): List<Ticket>
+    + getTicket(code: String, email: String): TicketDetailRes
+    + getPdfBytes(code: String, email: String): byte[]
+    + verify(qrContent: String, showingId: Long): VerifyTicketRes
+    + checkIn(code: String, showingId: Long, gate: String): CheckInRes
+  }
+}
+
+package "Entities" {
+  class Category {
+    - id: Long
+    - name: String
+    - slug: String
+    - description: String
+    - createdAt: LocalDateTime
+    - updatedAt: LocalDateTime
+  }
+
+  class Organizer {
+    - id: Long
+    - name: String
+    - logoUrl: String
+    - description: String
+    - contactEmail: String
+    - contactPhone: String
+    - createdAt: LocalDateTime
+  }
+
+  class User {
+    - id: Long
+    - fullName: String
+    - email: String
+    - passwordHash: String
+    - phone: String
+    - address: String
+    - role: UserRole
+    - status: UserStatus
+    - createdAt: LocalDateTime
+    - updatedAt: LocalDateTime
+  }
+
+  class Event {
+    - id: Long
+    - category: Category
+    - organizer: Organizer
+    - title: String
+    - slug: String
+    - description: String
+    - bannerUrl: String
+    - venue: String
+    - address: String
+    - city: String
+    - startTime: LocalDateTime
+    - endTime: LocalDateTime
+    - status: EventStatus
+    - createdBy: User
+    - createdAt: LocalDateTime
+    - updatedAt: LocalDateTime
+  }
+
+  class EventShowing {
+    - id: Long
+    - event: Event
+    - startTime: LocalDateTime
+    - endTime: LocalDateTime
+    - status: ShowingStatus
+    - createdAt: LocalDateTime
+  }
+
+  class TicketType {
+    - id: Long
+    - event: Event
+    - showing: EventShowing
+    - name: String
+    - zone: String
+    - description: String
+    - price: BigDecimal
+    - totalQuantity: Integer
+    - soldQuantity: Integer
+    - maxPerOrder: Integer
+    - status: TicketTypeStatus
+    - createdAt: LocalDateTime
+    - updatedAt: LocalDateTime
+  }
+
+  class Order {
+    - id: Long
+    - user: User
+    - orderCode: String
+    - totalAmount: BigDecimal
+    - status: OrderStatus
+    - paymentStatus: PaymentStatus
+    - paymentMethod: String
+    - paymentRef: String
+    - paymentRequestRef: String
+    - holdExpiresAt: LocalDateTime
+    - paidAt: LocalDateTime
+    - createdAt: LocalDateTime
+    - updatedAt: LocalDateTime
+  }
+
+  class OrderItem {
+    - id: Long
+    - order: Order
+    - ticketType: TicketType
+    - quantity: Integer
+    - unitPrice: BigDecimal
+    - subtotal: BigDecimal
+    - createdAt: LocalDateTime
+  }
+
+  class Ticket {
+    - id: Long
+    - ticketCode: String
+    - order: Order
+    - orderItem: OrderItem
+    - ticketType: TicketType
+    - user: User
+    - event: Event
+    - holderName: String
+    - qrPayload: String
+    - qrSignature: String
+    - pdfUrl: String
+    - status: TicketStatus
+    - checkedInAt: LocalDateTime
+    - checkInGate: String
+    - checkedInBy: User
+    - createdAt: LocalDateTime
+  }
+}
+
+' ==================== LAYER DEPENDENCIES ====================
+CategoriesController ..> CategoriesService
+EventsController ..> EventsService
+TicketTypesController ..> TicketTypesService
+AuthController ..> AuthService
+UsersController ..> UsersService
+OrdersController ..> OrdersService
+PaymentsController ..> PaymentsService
+TicketsController ..> TicketsService
+
+CategoriesService ..> Category
+EventsService ..> Event
+EventsService ..> Organizer
+TicketTypesService ..> EventShowing
+TicketTypesService ..> TicketType
+AuthService ..> User
+UsersService ..> User
+OrdersService ..> Order
+OrdersService ..> OrderItem
+OrdersService ..> TicketType
+PaymentsService ..> Order
+PaymentsService ..> Ticket
+TicketsService ..> Ticket
+
+' ==================== ENTITY ASSOCIATIONS ====================
+Category "1" -- "0..*" Event
+Organizer "0..1" -- "0..*" Event
+User "0..1" -- "0..*" Event
+User "1" -- "0..*" Order
+Event "1" *-- "1..*" EventShowing
+EventShowing "1" *-- "1..*" TicketType
+Event "1" -- "0..*" TicketType
+Order "1" *-- "1..*" OrderItem
+TicketType "1" -- "0..*" OrderItem
+Order "1" -- "0..*" Ticket
+OrderItem "1" -- "0..*" Ticket
+TicketType "1" -- "0..*" Ticket
+Event "1" -- "0..*" Ticket
+User "1" -- "0..*" Ticket
+@enduml
