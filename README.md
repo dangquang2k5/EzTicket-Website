@@ -11,3 +11,24 @@ docker compose logs -f backend
 ```
 
 Khi log hiển thị `Started EzticketBackendApplication`, mở [trang web](http://localhost:3000) và [API danh mục](http://localhost:8080/api/categories). Để quay lại chạy backend bằng IntelliJ, dùng `docker compose stop backend`.
+
+## Swagger UI và OpenAPI
+
+Mở [Swagger UI của backend](http://localhost:8080/swagger-ui/index.html) hoặc [Swagger UI của lab Postman](http://127.0.0.1:18080/swagger-ui/index.html) sau khi khởi động môi trường tương ứng. [Hướng dẫn Swagger](ezticket-backend/SWAGGER.md) có các bước đăng nhập JWT, thử phân quyền, tải đặc tả và chạy kiểm thử.
+
+## Kiểm thử API
+
+Bật Docker Desktop và dùng Node.js 22 trở lên. Từ thư mục gốc, chạy hai lệnh sau để cài Newman cục bộ và kiểm tra 30 ca API trên lab riêng.
+
+```sh
+npm --prefix tests/postman ci --ignore-scripts
+npm --prefix tests/postman test
+```
+
+Các lần sau chỉ cần chạy lệnh thứ hai nếu file khóa phiên bản chưa thay đổi. Xem [hướng dẫn Postman, SQL và báo cáo Newman](tests/postman/README.md).
+
+## Kiểm thử hiệu năng
+
+Để kiểm tra logic k6, chạy `npm --prefix tests/k6 run test:unit`. Job **API tests (Newman)** cũng chạy các test này trên CI.
+
+Khi Docker Desktop đang bật, chạy `npm --prefix tests/k6 run smoke` để thử nhanh hoặc `npm --prefix tests/k6 test` để đo đủ 5 kịch bản trên lab riêng. Xem [hướng dẫn k6](tests/k6/README.md) để đọc kết quả.

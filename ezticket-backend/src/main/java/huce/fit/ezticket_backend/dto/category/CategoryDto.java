@@ -1,5 +1,6 @@
 package huce.fit.ezticket_backend.dto.category;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -16,8 +17,10 @@ public class CategoryDto {
     private Long id;
     private String name;
     private String slug;
+    @Schema(nullable = true)
     private String description;
     private long eventCount;
     private LocalDateTime createdAt;
+    @Schema(nullable = true)
     private LocalDateTime updatedAt;
 }

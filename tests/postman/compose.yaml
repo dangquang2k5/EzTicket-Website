@@ -1,0 +1,89 @@
+# Bài thực hành Postman cục bộ. Không dùng các volume hoặc file .env của website.
+name: ezticket-api-lab
+services:
+  init:
+    image: postgres:17-alpine
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for k in db admin jwt qr; do
+          if [ ! -s "/lab/$$k" ]; then
+            head -c 36 /dev/urandom | base64 | tr '+/' 'AZ' > "/lab/$$k"
+          fi
+        done
+        chmod 644 /lab/db /lab/admin /lab/jwt /lab/qr
+    volumes:
+      - lab_keys:/lab
+  db:
+    image: postgres:17-alpine
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_DB: ezticket_api_lab
+      POSTGRES_USER: ezlab
+      POSTGRES_PASSWORD_FILE: /lab/db
+    volumes:
+      - lab_keys:/lab:ro
+      - lab_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ezlab -d ezticket_api_lab"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - lab_redis:/data
+  mail:
+    image: axllent/mailpit:latest
+  api:
+    build:
+      context: ../../ezticket-backend
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mail:
+        condition: service_started
+    ports:
+      # Postman uses 18080. The Newman runner requests a free loopback port.
+      - "127.0.0.1:${EZTICKET_LAB_PORT-18080}:8080"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        export DB_PASSWORD="$$(cat /lab/db)"
+        export JWT_SECRET="$$(cat /lab/jwt)"
+        export TICKET_QR_SECRET="$$(cat /lab/qr)"
+        export ADMIN_PASSWORD="$$(cat /lab/admin)"
+        exec java -jar /app/backend.jar
+    environment:
+      SPRING_PROFILES_DEFAULT: local
+      DB_URL: jdbc:postgresql://db:5432/ezticket_api_lab
+      DB_USERNAME: ezlab
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      MAIL_HOST: mail
+      MAIL_PORT: "1025"
+      MAIL_SMTP_AUTH: "false"
+      APP_SEED_ENABLED: "true"
+      ADMIN_EMAIL: admin.api@example.test
+      ADMIN_NAME: EzTicket API Lab
+      DEMO_PAYMENT_ENABLED: "false"
+      VNPAY_ENABLED: "false"
+      PAYOS_ENABLED: "false"
+      TICKET_PDF_DIR: /app/storage/tickets
+    volumes:
+      - lab_keys:/lab:ro
+      - lab_files:/app/storage
+volumes:
+  lab_pg:
+  lab_redis:
+  lab_keys:
+  lab_files:

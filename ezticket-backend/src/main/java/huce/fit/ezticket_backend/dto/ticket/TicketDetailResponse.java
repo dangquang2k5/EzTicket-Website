@@ -1,5 +1,6 @@
 package huce.fit.ezticket_backend.dto.ticket;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -22,11 +23,14 @@ public class TicketDetailResponse {
     private OffsetDateTime eventTime;
     private String venue;
     private String ticketType;
+    @Schema(nullable = true)
     private String holderName;
     private String buyerEmail;
+    @Schema(nullable = true)
     private String categoryName;
     private String status;
     private String qrContent;
     private String qrSignature;
+    @Schema(nullable = true)
     private OffsetDateTime checkedInAt;
 }
