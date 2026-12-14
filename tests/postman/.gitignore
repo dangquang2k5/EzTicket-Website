@@ -1,0 +1,7 @@
+/node_modules/
+/reports/
+/newman/
+/.env
+/.env.*
+/*.postman_environment.json
+!/EzTicket_Lab.postman_environment.json
