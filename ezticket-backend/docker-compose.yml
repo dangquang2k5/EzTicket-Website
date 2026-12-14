@@ -45,6 +45,7 @@ services:
     image: ezticket-backend:local
     env_file: .env
     environment:
+      SPRING_PROFILES_DEFAULT: local
       DB_URL: jdbc:postgresql://postgres:5432/ezticket_db
       DB_USERNAME: postgres
       DB_PASSWORD: password

@@ -1,0 +1,11 @@
+{
+  "name": "ezticket-k6",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node run.js",
+    "smoke": "node run.js --smoke",
+    "test:unit": "node --test runner.test.js"
+  }
+}

@@ -64,6 +64,7 @@ services:
         export ADMIN_PASSWORD="$$(cat /lab/admin)"
         exec java -jar /app/backend.jar
     environment:
+      SPRING_PROFILES_DEFAULT: local
       DB_URL: jdbc:postgresql://db:5432/ezticket_api_lab
       DB_USERNAME: ezlab
       REDIS_HOST: redis

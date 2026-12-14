@@ -40,6 +40,13 @@ jobs:
         working-directory: ./ezticket-backend
         run: mvn -B -ntp clean verify
 
+      - name: Upload the verified OpenAPI specification
+        uses: actions/upload-artifact@v4
+        with:
+          name: ezticket-openapi
+          path: ezticket-backend/target/openapi/ezticket.openapi.json
+          if-no-files-found: error
+
       - name: Upload complete backend test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -95,6 +102,9 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: tests/postman/package-lock.json
+      - name: Verify k6 response checks without generating load
+        working-directory: ./tests/k6
+        run: npm run test:unit
       - name: Install Newman
         run: npm ci --ignore-scripts
       - name: Run API and RBAC tests in an isolated Docker Compose project
