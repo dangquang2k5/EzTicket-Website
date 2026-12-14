@@ -1,13 +1,17 @@
 package huce.fit.ezticket_backend.controller;
 
+import huce.fit.ezticket_backend.config.ApiStatus;
 import huce.fit.ezticket_backend.dto.category.CategoryDto;
 import huce.fit.ezticket_backend.dto.category.CategoryReq;
 import huce.fit.ezticket_backend.dto.common.ApiResponse;
 import huce.fit.ezticket_backend.service.CategoriesService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -16,24 +20,35 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+@Tag(name = "Danh mục")
 @RestController
+@RequestMapping(produces = MediaType.APPLICATION_JSON_VALUE)
 @RequiredArgsConstructor
 public class CategoriesController {
 
     private final CategoriesService categoriesService;
 
+    @Operation(summary = "Liệt kê danh mục",
+            description = "Đường dẫn /api/admin/categories dành cho ADMIN. Khách dùng /api/categories.")
     @GetMapping({"/api/categories", "/api/admin/categories"})
     public ResponseEntity<ApiResponse<List<CategoryDto>>> list() {
         return ResponseEntity.ok(ApiResponse.ok("Lấy danh sách danh mục thành công", categoriesService.listCategories()));
     }
 
+    @Operation(summary = "Xem chi tiết danh mục",
+            description = "Tra cứu theo ID. Đường dẫn có /admin/ yêu cầu vai trò ADMIN.")
+    @ApiStatus(errors = {400, 404})
     @GetMapping({"/api/categories/{id}", "/api/admin/categories/{id}"})
     public ResponseEntity<ApiResponse<CategoryDto>> getById(@PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.ok("Lấy chi tiết danh mục thành công", categoriesService.getCategory(id)));
     }
 
+    @Operation(summary = "Tạo danh mục",
+            description = "ADMIN cần quyền category.create. Tên và slug phải duy nhất.")
+    @ApiStatus(success = 201, errors = {400, 409})
     @PostMapping("/api/admin/categories")
     @PreAuthorize("hasAuthority('category.create')")
     public ResponseEntity<ApiResponse<CategoryDto>> create(@Valid @RequestBody CategoryReq req) {
@@ -41,6 +56,9 @@ public class CategoriesController {
                 .body(ApiResponse.ok("Tạo danh mục thành công", categoriesService.createCategory(req)));
     }
 
+    @Operation(summary = "Cập nhật danh mục",
+            description = "ADMIN cần quyền category.update.")
+    @ApiStatus(errors = {400, 404, 409})
     @PutMapping("/api/admin/categories/{id}")
     @PreAuthorize("hasAuthority('category.update')")
     public ResponseEntity<ApiResponse<CategoryDto>> update(
@@ -49,6 +67,9 @@ public class CategoriesController {
         return ResponseEntity.ok(ApiResponse.ok("Cập nhật danh mục thành công", categoriesService.updateCategory(id, req)));
     }
 
+    @Operation(summary = "Xóa danh mục",
+            description = "ADMIN cần quyền category.delete. Mã CATEGORY_IN_USE cho biết danh mục đang được sử dụng.")
+    @ApiStatus(errors = {400, 404, 409})
     @DeleteMapping("/api/admin/categories/{id}")
     @PreAuthorize("hasAuthority('category.delete')")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long id) {

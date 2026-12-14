@@ -3,6 +3,7 @@ package huce.fit.ezticket_backend.security;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -28,6 +29,10 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @RequiredArgsConstructor
 public class SecurityConfig {
 
+    private static final String[] DOCUMENTATION_PATHS = {
+            "/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml", "/swagger-ui.html", "/swagger-ui/**"
+    };
+
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
     // Tiêu chuẩn 1: Mã hóa mật khẩu bằng BCrypt
@@ -42,7 +47,9 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, Environment environment) throws Exception {
+        boolean documentation = environment.matchesProfiles("(local | dev | test) & !prod & !production")
+                && environment.getProperty("springdoc.api-docs.enabled", Boolean.class, false);
         http
                 .cors(cors -> {})
                 .csrf(csrf -> csrf.disable())
@@ -50,7 +57,14 @@ public class SecurityConfig {
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
                         .accessDeniedHandler((request, response, denied) -> response.setStatus(HttpStatus.FORBIDDEN.value())))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth
+                .authorizeHttpRequests(auth -> {
+                    if (documentation) {
+                        auth.requestMatchers(HttpMethod.GET, DOCUMENTATION_PATHS).permitAll();
+                    }
+                    auth
+                        // Do not expose the UI, even via the underlying WebJar or an authenticated session.
+                        .requestMatchers(DOCUMENTATION_PATHS).denyAll()
+                        .requestMatchers("/webjars/swagger-ui/**").denyAll()
                         .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
                         // Các endpoint hồ sơ yêu cầu đăng nhập (profile, đổi mật khẩu, thông tin user)
                         .requestMatchers(HttpMethod.GET, "/api/users/me", "/api/auth/me").authenticated()
@@ -68,8 +82,8 @@ public class SecurityConfig {
                         // <!-- SCRUM-29: [GĐ2] soát vé chỉ trên Web Admin (C-06) -->
                         .requestMatchers("/api/tickets/verify", "/api/tickets/*/check-in").hasRole("ADMIN")
                         .requestMatchers("/api/tickets/**").authenticated()
-                        .anyRequest().authenticated()
-                )
+                        .anyRequest().authenticated();
+                })
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

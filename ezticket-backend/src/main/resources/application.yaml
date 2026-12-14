@@ -1,3 +1,21 @@
+# The packaged backend exposes no documentation unless a development profile is selected.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: ${springdoc.api-docs.enabled}
+    disable-swagger-default-url: true
+    persist-authorization: false
+    doc-expansion: none
+    tags-sorter: alpha
+    operations-sorter: alpha
+    display-request-duration: true
+  paths-to-match: /api/**
+  default-produces-media-type: application/json
+  override-with-generic-response: false
+  writer-with-order-by-keys: true
+  writer-with-default-pretty-printer: true
+
 spring:
   # --- SCRUM-19: doc bien moi truong tu file .env local (khong commit) ---
   config:
@@ -150,3 +168,12 @@ cloudinary:
   api-key: ${CLOUDINARY_API_KEY:}
   api-secret: ${CLOUDINARY_API_SECRET:}
   cache-file: ${CLOUDINARY_CACHE_FILE:./storage/cloudinary-banner-cache.json}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: "(local | dev | test) & !prod & !production"
+springdoc:
+  api-docs:
+    enabled: true
