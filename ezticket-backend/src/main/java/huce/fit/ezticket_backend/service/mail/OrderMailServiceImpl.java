@@ -53,6 +53,9 @@ public class OrderMailServiceImpl implements OrderMailService {
     @Value("${app.mail.from:no-reply@ezticket.vn}")
     private String mailFrom;
 
+    @Value("${app.mail.enabled:true}")
+    private boolean mailEnabled = true;
+
     public OrderMailServiceImpl(JavaMailSender mailSender,
                                 TemplateEngine templateEngine,
                                 TicketPdfService ticketPdfService,
@@ -83,6 +86,10 @@ public class OrderMailServiceImpl implements OrderMailService {
 
     @Override
     public void sendOrderConfirmation(Long orderId, List<Long> ticketIds, String recipientEmail, String recipientName) {
+        if (!mailEnabled) {
+            log.info("Order confirmation email skipped because email delivery is disabled, orderId={}", orderId);
+            return;
+        }
         try {
             doSend(orderId, ticketIds, recipientEmail, recipientName);
         } catch (MailException | MessagingException | IllegalStateException | IllegalArgumentException e) {
@@ -100,6 +107,10 @@ public class OrderMailServiceImpl implements OrderMailService {
 
     @Override
     public void sendOrderConfirmationStrict(Long orderId, List<Long> ticketIds, String recipientEmail, String recipientName) {
+        if (!mailEnabled) {
+            throw new BookingException(HttpStatus.SERVICE_UNAVAILABLE, "MAIL_DISABLED",
+                    "Tính năng gửi email đang tạm tắt.");
+        }
         try {
             doSend(orderId, ticketIds, recipientEmail, recipientName);
         } catch (IllegalArgumentException ex) {

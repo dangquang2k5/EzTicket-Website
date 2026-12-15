@@ -50,6 +50,9 @@ public class AuthService {
     @Value("${app.mail.from:no-reply@ezticket.vn}")
     private String mailFrom;
 
+    @Value("${app.mail.enabled:true}")
+    private boolean mailEnabled = true;
+
     @Value("${app.frontend-url:http://localhost:3000}")
     private String frontendUrl;
 
@@ -192,6 +195,10 @@ public class AuthService {
 
     // Quên mật khẩu: phát hành Reset Token 15 phút dùng 1 lần và gửi bất đồng bộ qua Email để chống dò tài khoản
     public void forgotPassword(ForgotPasswordRequest req) {
+        if (!mailEnabled) {
+            log.info("Password reset email skipped because email delivery is disabled");
+            return;
+        }
         String normalizedEmail = normalizeEmail(req.getEmail());
         User user = userRepository.findByEmail(normalizedEmail)
                 .or(() -> req.getEmail() != null ? userRepository.findByEmail(req.getEmail().trim()) : java.util.Optional.empty())

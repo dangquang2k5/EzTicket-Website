@@ -257,6 +257,31 @@ class BookingIntegrationTest extends DatabaseTestSupport {
         assertThat(post("/api/bookings/hold", Map.of("items", List.of()), token).getStatusCode().value()).isEqualTo(400);
         assertThat(post("/api/bookings/hold", new HoldTicketRequest(List.of(
                 new HoldTicketRequest.Item(type.getId(), 1), new HoldTicketRequest.Item(type.getId(), 1))), token).getStatusCode().value()).isEqualTo(400);
+        var decimalQuantity = post("/api/bookings/hold",
+                "{\"items\":[{\"ticketTypeId\":" + type.getId() + ",\"quantity\":1.5}]}", token);
+        assertThat(decimalQuantity.getStatusCode().value()).isEqualTo(400);
+        assertThat(decimalQuantity.getBody().path("errorCode").asText()).isEqualTo("VALIDATION_ERROR");
+        User admin = users.save(User.builder().fullName("Admin").email("admin@example.test")
+                .passwordHash(passwords.encode("Password123!")).role(UserRole.ADMIN).status(UserStatus.ACTIVE).build());
+        String adminToken = jwt.generateAccessToken(admin.getEmail(), admin.getRole().name());
+        var decimalTierQuantity = rest.exchange("/api/admin/ticket-types/" + type.getId(),
+                org.springframework.http.HttpMethod.PUT,
+                new org.springframework.http.HttpEntity<>("{\"totalQuantity\":1.5}", bearer(adminToken)),
+                JsonNode.class);
+        assertThat(decimalTierQuantity.getStatusCode().value()).isEqualTo(400);
+        assertThat(decimalTierQuantity.getBody().path("errorCode").asText()).isEqualTo("VALIDATION_ERROR");
+        var manualSoldOut = rest.exchange("/api/admin/ticket-types/" + type.getId(),
+                org.springframework.http.HttpMethod.PUT,
+                new org.springframework.http.HttpEntity<>("{\"status\":\"SOLD_OUT\"}", bearer(adminToken)),
+                JsonNode.class);
+        assertThat(manualSoldOut.getStatusCode().value()).isEqualTo(400);
+        assertThat(manualSoldOut.getBody().path("errorCode").asText()).isEqualTo("CANNOT_MARK_SOLD_OUT");
+        var manualClosed = rest.exchange("/api/admin/ticket-types/" + type.getId(),
+                org.springframework.http.HttpMethod.PUT,
+                new org.springframework.http.HttpEntity<>("{\"status\":\"CLOSED\"}", bearer(adminToken)),
+                JsonNode.class);
+        assertThat(manualClosed.getStatusCode().value()).isEqualTo(200);
+        assertThat(manualClosed.getBody().path("data").path("status").asText()).isEqualTo("CLOSED");
         assertThat(orders.count()).isZero();
     }
 

@@ -387,6 +387,40 @@ class PayosEdgeAndTicketTypesTest {
     }
 
     @Test
+    void updateTier_manualSoldOutWhileTicketsAvailable_throwsBadRequest() {
+        TicketTypesService service = ticketTypesService();
+
+        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage").build();
+        EventShowing s1 = EventShowing.builder().id(10L).event(evt).startTime(NOW.plusDays(2)).endTime(NOW.plusDays(2).plusHours(2)).status(ShowingStatus.OPEN).build();
+        TicketType existing = TicketType.builder()
+                .id(20L).event(evt).showing(s1).name("VIP").price(new BigDecimal("300000"))
+                .totalQuantity(10).soldQuantity(4).maxPerOrder(4).status(TicketTypeStatus.OPEN).build();
+        when(ticketTypeRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(existing));
+        when(orderItemRepository.heldQuantity(20L, NOW)).thenReturn(2L);
+
+        assertThatThrownBy(() -> service.update(20L, TierReq.builder().status("SOLD_OUT").build()))
+                .isInstanceOf(AuthException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "CANNOT_MARK_SOLD_OUT");
+    }
+
+    @Test
+    void updateTier_manualClosedWhileTicketsAvailable_persistsClosedStatus() {
+        TicketTypesService service = ticketTypesService();
+
+        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage").build();
+        EventShowing s1 = EventShowing.builder().id(10L).event(evt).startTime(NOW.plusDays(2)).endTime(NOW.plusDays(2).plusHours(2)).status(ShowingStatus.OPEN).build();
+        when(ticketTypeRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        TicketType existing = TicketType.builder()
+                .id(20L).event(evt).showing(s1).name("VIP").price(new BigDecimal("300000"))
+                .totalQuantity(10).soldQuantity(4).maxPerOrder(4).status(TicketTypeStatus.OPEN).build();
+        when(ticketTypeRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(existing));
+        when(orderItemRepository.heldQuantity(20L, NOW)).thenReturn(2L);
+
+        TierDto closed = service.update(20L, TierReq.builder().status("CLOSED").build());
+        assertThat(closed.getStatus()).isEqualTo("CLOSED");
+    }
+
+    @Test
     void deleteTier_existingSales_throwsConflict() throws Exception {
         TicketTypesService service = ticketTypesService();
 

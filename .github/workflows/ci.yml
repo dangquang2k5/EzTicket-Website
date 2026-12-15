@@ -157,3 +157,190 @@ jobs:
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           printf 'image=%s\ndigest=%s\n' "$IMAGE" "$digest" >> "$GITHUB_OUTPUT"
           printf 'Published %s\n\nDigest %s\n' "$IMAGE" "$digest" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy_backend:
+    name: Deploy backend to Render
+    needs: publish_backend
+    if: needs.publish_backend.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    concurrency:
+      group: render-production-backend
+      cancel-in-progress: false
+    env:
+      IMAGE: ${{ needs.publish_backend.outputs.image }}
+      IMAGE_DIGEST: ${{ needs.publish_backend.outputs.digest }}
+      RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+      RENDER_BACKEND_URL: ${{ vars.RENDER_BACKEND_URL }}
+    steps:
+      - name: Validate deployment configuration
+        run: |
+          set -euo pipefail
+
+          if [ -n "${RENDER_DEPLOY_HOOK_URL:-}" ]; then
+            echo "::add-mask::$RENDER_DEPLOY_HOOK_URL"
+            hook_key="${RENDER_DEPLOY_HOOK_URL#*key=}"
+            hook_key="${hook_key%%&*}"
+            [ -z "$hook_key" ] || echo "::add-mask::$hook_key"
+          fi
+          [ -z "${RENDER_API_KEY:-}" ] || echo "::add-mask::$RENDER_API_KEY"
+
+          problems=()
+          [ -n "${RENDER_DEPLOY_HOOK_URL:-}" ] || problems+=("missing secret RENDER_DEPLOY_HOOK_URL")
+          [ -n "${RENDER_API_KEY:-}" ] || problems+=("missing secret RENDER_API_KEY")
+          [ -n "${RENDER_BACKEND_URL:-}" ] || problems+=("missing variable RENDER_BACKEND_URL")
+          [ -n "${IMAGE:-}" ] || problems+=("missing output image from publish_backend")
+          [ -n "${IMAGE_DIGEST:-}" ] || problems+=("missing output digest from publish_backend")
+
+          if [ -n "${RENDER_DEPLOY_HOOK_URL:-}" ]; then
+            if [[ "$RENDER_DEPLOY_HOOK_URL" =~ ^https://api\.render\.com/deploy/(srv-[a-z0-9]+)(\?.*)?$ ]]; then
+              echo "RENDER_SERVICE_ID=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+            else
+              problems+=("RENDER_DEPLOY_HOOK_URL is not a Render deploy hook URL")
+            fi
+          fi
+          if [ -n "${RENDER_BACKEND_URL:-}" ] && ! [[ "$RENDER_BACKEND_URL" =~ ^https://[^/?#[:space:]]+$ ]]; then
+            problems+=("RENDER_BACKEND_URL must be an HTTPS origin without a trailing slash or path")
+          fi
+          if [ -n "${IMAGE:-}" ] && ! { [[ "$IMAGE" =~ ^ghcr\.io/[^[:space:]:@]+:[0-9a-f]{40}$ ]] && [[ "$IMAGE" == *":${GITHUB_SHA}" ]]; }; then
+            problems+=("image must be ghcr.io/<owner>/<name>:<full commit SHA of this run>")
+          fi
+          if [ -n "${IMAGE_DIGEST:-}" ] && ! [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            problems+=("image digest has an unexpected format")
+          fi
+
+          if [ "${#problems[@]}" -gt 0 ]; then
+            {
+              printf '## Render deployment not started\n\n'
+              printf -- '- %s\n' "${problems[@]}"
+            } >> "$GITHUB_STEP_SUMMARY"
+            for problem in "${problems[@]}"; do echo "::error::$problem"; done
+            exit 1
+          fi
+
+      - name: Trigger Render deploy with the published image
+        run: |
+          set -euo pipefail
+
+          echo "DEPLOY_SINCE=$(date -u -d '120 seconds ago' +%Y-%m-%dT%H:%M:%S.000Z)" >> "$GITHUB_ENV"
+          echo "DEPLOY_DEADLINE=$(( $(date +%s) + 600 ))" >> "$GITHUB_ENV"
+
+          encoded_image="$(jq -rn --arg value "$IMAGE" '$value | @uri')"
+          if [[ "$RENDER_DEPLOY_HOOK_URL" == *\?* ]]; then
+            hook_url="${RENDER_DEPLOY_HOOK_URL}&imgURL=${encoded_image}"
+          else
+            hook_url="${RENDER_DEPLOY_HOOK_URL}?imgURL=${encoded_image}"
+          fi
+          echo "::add-mask::$hook_url"
+
+          status="$(curl -sS -X POST --max-time 30 -o "$RUNNER_TEMP/hook-response.json" -w '%{http_code}' "$hook_url" 2>/dev/null || true)"
+          if [[ ! "$status" =~ ^2[0-9][0-9]$ ]]; then
+            printf '## Render deploy hook rejected\n\n- HTTP status: `%s`\n- Image: `%s`\n' "${status:-no response}" "$IMAGE" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Render deploy hook was rejected or unreachable (HTTP ${status:-no response})."
+            exit 1
+          fi
+
+          deploy_id="$(jq -r '.deploy.id // .id // empty' "$RUNNER_TEMP/hook-response.json" 2>/dev/null || true)"
+          if [[ "$deploy_id" =~ ^dep-[a-z0-9]+$ ]]; then
+            echo "DEPLOY_ID=$deploy_id" >> "$GITHUB_ENV"
+          fi
+          echo "Render accepted the deploy request for $IMAGE"
+
+      - name: Wait for the matching Render deploy
+        run: |
+          set -euo pipefail
+
+          fail() {
+            printf '## Render deploy failed\n\n- Image: `%s`\n- Commit: `%s`\n- Reason: %s\n' "$IMAGE" "$GITHUB_SHA" "$1" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::$1"
+            exit 1
+          }
+
+          api_url="https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys?limit=20"
+          last_state="the deploy has not appeared in the Render API yet"
+
+          while :; do
+            code="$(curl -sS --max-time 30 -o "$RUNNER_TEMP/deploys.json" -w '%{http_code}' \
+              -H "Authorization: Bearer $RENDER_API_KEY" -H 'Accept: application/json' "$api_url" 2>/dev/null || true)"
+
+            if [ "$code" = "401" ] || [ "$code" = "403" ]; then
+              fail "Render API rejected RENDER_API_KEY (HTTP $code). Ask the team lead to check the secret and its access."
+            elif [ "$code" = "200" ]; then
+              deploy="$(jq -c --arg id "${DEPLOY_ID:-}" --arg sha "$GITHUB_SHA" --arg since "$DEPLOY_SINCE" '
+                [ .[] | (.deploy // .)
+                  | select(if $id != "" then .id == $id
+                           else ((.image.ref // "") | endswith(":" + $sha)) and ((.createdAt // "") >= $since) end) ]
+                | sort_by(.createdAt) | last // empty' "$RUNNER_TEMP/deploys.json")"
+              if [ -n "$deploy" ]; then
+                deploy_id="$(jq -r '.id' <<< "$deploy")"
+                state="$(jq -r '.status' <<< "$deploy")"
+                last_state="deploy $deploy_id is $state"
+                case "$state" in
+                  live)
+                    rendered_digest="$(jq -r '.image.sha // empty' <<< "$deploy")"
+                    if [ -n "$rendered_digest" ] && [ "$rendered_digest" != "$IMAGE_DIGEST" ]; then
+                      fail "Render deployed digest $rendered_digest, expected $IMAGE_DIGEST."
+                    fi
+                    echo "RENDER_LIVE_DEPLOY_ID=$deploy_id" >> "$GITHUB_ENV"
+                    echo "RENDER_LIVE_DIGEST=${rendered_digest:-not reported by Render}" >> "$GITHUB_ENV"
+                    echo "Render deploy $deploy_id is live."
+                    exit 0
+                    ;;
+                  build_failed|update_failed|pre_deploy_failed|canceled|deactivated)
+                    fail "Render reported deploy $deploy_id as $state."
+                    ;;
+                esac
+              fi
+            else
+              last_state="Render API returned HTTP ${code:-no response}"
+            fi
+
+            if [ "$(date +%s)" -ge "$DEPLOY_DEADLINE" ]; then
+              fail "Timed out after 10 minutes waiting for the new Render deploy ($last_state)."
+            fi
+            echo "Waiting for Render: $last_state"
+            sleep 15
+          done
+
+      - name: Smoke test the categories API
+        run: |
+          set -euo pipefail
+
+          url="${RENDER_BACKEND_URL}/api/categories"
+          reason="no response yet"
+
+          while :; do
+            code="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/categories.json" -w '%{http_code}' \
+              -H 'Accept: application/json' "$url" 2>/dev/null || true)"
+            if [ "$code" = "200" ]; then
+              if jq -e '.success == true and (.data | type == "array")' "$RUNNER_TEMP/categories.json" >/dev/null 2>&1; then
+                count="$(jq '.data | length' "$RUNNER_TEMP/categories.json")"
+                {
+                  printf '## Backend deployed to Render\n\n'
+                  printf '| Item | Value |\n|---|---|\n'
+                  printf '| Commit | `%s` |\n' "$GITHUB_SHA"
+                  printf '| Image | `%s` |\n' "$IMAGE"
+                  printf '| Digest published | `%s` |\n' "$IMAGE_DIGEST"
+                  printf '| Digest on Render | `%s` |\n' "$RENDER_LIVE_DIGEST"
+                  printf '| Render deploy | `%s` (live) |\n' "$RENDER_LIVE_DEPLOY_ID"
+                  printf '| Smoke test | GET /api/categories returned HTTP 200, success=true, %s categories |\n' "$count"
+                } >> "$GITHUB_STEP_SUMMARY"
+                echo "Smoke test passed."
+                exit 0
+              fi
+              reason="HTTP 200 but the JSON is not {success: true, data: [...]}"
+            else
+              reason="HTTP ${code:-no response}"
+            fi
+
+            if [ "$(date +%s)" -ge "$DEPLOY_DEADLINE" ]; then
+              printf '## Smoke test failed\n\n- Image: `%s`\n- Render deploy: `%s`\n- Reason: %s\n' "$IMAGE" "$RENDER_LIVE_DEPLOY_ID" "$reason" >> "$GITHUB_STEP_SUMMARY"
+              echo "::error::Smoke test failed on /api/categories: $reason."
+              exit 1
+            fi
+            echo "Smoke test not ready: $reason"
+            sleep 15
+          done

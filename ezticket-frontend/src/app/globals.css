@@ -6091,6 +6091,10 @@
     }
   }
 
+  .dark\:border-amber-800:is(.dark *) {
+    border-color: var(--color-amber-800);
+  }
+
   .dark\:border-amber-800\/50:is(.dark *) {
     border-color: #953d0080;
   }
