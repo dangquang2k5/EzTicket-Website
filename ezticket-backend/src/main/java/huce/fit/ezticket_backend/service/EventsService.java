@@ -212,17 +212,23 @@ public class EventsService {
                 String tierDesc = tReq.getDescription() != null && !tReq.getDescription().isBlank()
                         ? tReq.getDescription().trim()
                         : null;
+                TicketTypeStatus createTierStatus = ticketTypesService.parseTicketTypeStatusStrict(tReq.getStatus());
+                int createTierTotal = tReq.getTotalQuantity() != null ? tReq.getTotalQuantity() : 100;
+                if (createTierStatus == TicketTypeStatus.SOLD_OUT && createTierTotal > 0) {
+                    throw new AuthException(HttpStatus.BAD_REQUEST, "CANNOT_MARK_SOLD_OUT",
+                            "Hạng vé '" + tReq.getName().trim() + "' không thể đặt trạng thái Hết vé (SOLD_OUT) khi vẫn còn vé khả dụng. Vui lòng chọn Tạm đóng bán (CLOSED) nếu muốn ngừng bán.");
+                }
                 ticketTypeRepository.save(TicketType.builder()
                         .event(event)
                         .showing(targetShowing)
                         .name(tReq.getName().trim())
                         .price(tReq.getPrice() != null ? tReq.getPrice() : BigDecimal.ZERO)
-                        .totalQuantity(tReq.getTotalQuantity() != null ? tReq.getTotalQuantity() : 100)
+                        .totalQuantity(createTierTotal)
                         .soldQuantity(0)
                         .maxPerOrder(tReq.getMaxPerOrder() != null ? tReq.getMaxPerOrder() : 4)
                         .zone(zone)
                         .description(tierDesc)
-                        .status(ticketTypesService.parseTicketTypeStatusStrict(tReq.getStatus()))
+                        .status(createTierStatus)
                         .build());
             }
         }
@@ -508,6 +514,21 @@ public class EventsService {
                                         + matched.getSoldQuantity() + ") và đang giữ chỗ (" + held + ")");
                     }
                 }
+                int nextTotal = tReq.getTotalQuantity() != null ? tReq.getTotalQuantity() : matched.getTotalQuantity();
+                if (tReq.getStatus() != null && !tReq.getStatus().isBlank()
+                        && requestedStatus == TicketTypeStatus.SOLD_OUT
+                        && nextTotal > matched.getSoldQuantity() + held) {
+                    throw new AuthException(HttpStatus.BAD_REQUEST, "CANNOT_MARK_SOLD_OUT",
+                            "Hạng vé '" + nextName + "' không thể đặt trạng thái Hết vé (SOLD_OUT) khi vẫn còn vé khả dụng ("
+                                    + (nextTotal - matched.getSoldQuantity() - held)
+                                    + " vé). Vui lòng chọn Tạm đóng bán (CLOSED) nếu muốn ngừng bán.");
+                }
+            } else {
+                int nextTotal = tReq.getTotalQuantity() != null ? tReq.getTotalQuantity() : 100;
+                if (requestedStatus == TicketTypeStatus.SOLD_OUT && nextTotal > 0) {
+                    throw new AuthException(HttpStatus.BAD_REQUEST, "CANNOT_MARK_SOLD_OUT",
+                            "Hạng vé '" + nextName + "' không thể đặt trạng thái Hết vé (SOLD_OUT) khi vẫn còn vé khả dụng. Vui lòng chọn Tạm đóng bán (CLOSED) nếu muốn ngừng bán.");
+                }
             }
             plans.add(new ResolvedTierPlan(tReq, matched, targetShowing, nextName, requestedStatus, held));
         }
@@ -595,12 +616,7 @@ public class EventsService {
                     matched.setDescription(tReq.getDescription().isBlank() ? null : tReq.getDescription().trim());
                 }
                 if (tReq.getStatus() != null && !tReq.getStatus().isBlank()) {
-                    if (plan.requestedStatus() == TicketTypeStatus.SOLD_OUT
-                            && matched.getTotalQuantity() > matched.getSoldQuantity() + plan.held()) {
-                        matched.setStatus(TicketTypeStatus.OPEN);
-                    } else {
-                        matched.setStatus(plan.requestedStatus());
-                    }
+                    matched.setStatus(plan.requestedStatus());
                 } else if (matched.getStatus() == TicketTypeStatus.SOLD_OUT
                         && matched.getTotalQuantity() > matched.getSoldQuantity() + plan.held()) {
                     matched.setStatus(TicketTypeStatus.OPEN);

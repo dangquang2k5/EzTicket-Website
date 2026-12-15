@@ -16,7 +16,7 @@ function eventFixture(id = 1, free = false) {
 async function backend(context: BrowserContext, options: { admin?: boolean; free?: boolean; paged?: boolean; vnpayEnabled?: boolean; payosEnabled?: boolean; demoEnabled?: boolean } = {}) {
   const event = eventFixture(1, options.free);
   const state = { paid: false, held: false, refreshes: 0, denyRefresh: false, blockRefresh: false,
-    releaseRefresh: () => {}, checkInFails: false, verifies: [] as unknown[], checkIns: [] as unknown[], checkoutCalls: 0,
+    releaseRefresh: () => {}, checkInFails: false, checkedInCount: 0, verifies: [] as unknown[], checkIns: [] as unknown[], checkoutCalls: 0,
     vnpayCheckouts: [] as unknown[], payosCheckouts: [] as unknown[], blockFirstStatus: false, statusRequests: 0, releaseStatus: () => {} };
   await context.addInitScript(({ admin }) => {
     localStorage.setItem("ezticket_token", "browser-token");
@@ -50,6 +50,8 @@ async function backend(context: BrowserContext, options: { admin?: boolean; free
     if (path === "/api/events") {
       const page = Number(url.searchParams.get("page") ?? 0);
       await success(options.paged ? page === 0 ? Array.from({ length: 100 }, (_, i) => eventFixture(i + 1)) : [eventFixture(101)] : [event]);
+    } else if (path === "/api/admin/events") {
+      await success([{ ...event, showings: event.showings.map((s) => ({ ...s, checkedInCount: state.checkedInCount })) }]);
     } else if (path === "/api/events/by-slug/regression-1") {
       await success(event);
     } else if (path === "/api/events/1/inventory") {
@@ -115,7 +117,10 @@ async function backend(context: BrowserContext, options: { admin?: boolean; free
     } else if (path === "/api/tickets/TICKET-1/check-in") {
       state.checkIns.push(request.postDataJSON());
       if (state.checkInFails) await route.fulfill({ status: 409, json: { message: "VÉ ĐÃ SỬ DỤNG", errorCode: "ALREADY_USED" }, headers });
-      else await success({ code: "TICKET-1", status: "USED", checkInAt: new Date().toISOString(), gate: "A1" });
+      else {
+        state.checkedInCount += 1;
+        await success({ code: "TICKET-1", status: "USED", checkInAt: new Date().toISOString(), gate: "A1" });
+      }
     } else { await route.fulfill({ status: 404, json: { message: "Unexpected endpoint " + path }, headers }); }
   });
   return state;
@@ -143,8 +148,13 @@ test("scanner alias uses the real flow and never accepts arbitrary codes or fail
   await page.getByLabel("Nội dung mã QR").fill("valid-qr");
   await page.getByRole("button", { name: "Xác thực mã", exact: true }).click();
   await expect(page.getByRole("alert", { name: "Kết quả soát vé" })).toContainText("HỢP LỆ — TICKET-1");
+  await expect(page.getByText(/Tiến độ check-in suất đang chọn \(1\/0 vé đã bán · 4 phát hành\)/)).toBeVisible();
   expect(state.verifies.at(-1)).toEqual({ qrContent: "valid-qr", eventId: 1, showingId: 11 });
   expect(state.checkIns.at(-1)).toEqual({ gate: "A1", showingId: 11 });
+  await page.reload();
+  await page.getByLabel("Sự kiện soát vé", { exact: true }).selectOption("1");
+  await page.getByLabel("Suất diễn soát vé", { exact: true }).selectOption("11");
+  await expect(page.getByText(/Tiến độ check-in suất đang chọn \(1\/0 vé đã bán · 4 phát hành\)/)).toBeVisible();
 });
 
 test("my tickets displays pages beyond ten tickets", async ({ page, context }) => {

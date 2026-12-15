@@ -76,6 +76,7 @@ interface AdminEventApiDto {
     price: number;
     totalQuantity: number;
     soldQuantity: number;
+    heldQuantity?: number;
     maxPerOrder: number;
     zone?: string;
     description?: string;
@@ -103,6 +104,8 @@ interface EventTierFormItem {
   name: string;
   price: number | "";
   totalQuantity: number | "";
+  soldQuantity?: number;
+  heldQuantity?: number;
   maxPerOrder: number | "";
   zone: string;
   description: string;
@@ -123,7 +126,7 @@ type AdminEventRow = Omit<MockEvent, "city" | "ticketTypes" | "organizer"> & {
     contactEmail: string;
     contactPhone: string;
   };
-  ticketTypes: Array<MockTicketType & { showingId?: number; description?: string }>;
+  ticketTypes: Array<MockTicketType & { showingId?: number; description?: string; heldQuantity?: number }>;
 };
 
 const DEFAULT_CATEGORIES: CategoryOption[] = [
@@ -170,6 +173,7 @@ function mapAdminEventDtoToView(e: AdminEventApiDto): AdminEventRow {
     price: Number(t.price),
     totalQuantity: t.totalQuantity,
     soldQuantity: t.soldQuantity ?? 0,
+    heldQuantity: t.heldQuantity ?? 0,
     maxPerOrder: t.maxPerOrder || 4,
     status: (["OPEN", "SOLD_OUT", "CLOSED"].includes(t.status) ? t.status : "OPEN") as "OPEN" | "SOLD_OUT" | "CLOSED",
     benefits: ["Vé điện tử QR", "Vào cổng sự kiện"],
@@ -427,6 +431,8 @@ export default function AdminEventsPage() {
         name: t.name,
         price: t.price,
         totalQuantity: t.totalQuantity,
+        soldQuantity: t.soldQuantity ?? 0,
+        heldQuantity: t.heldQuantity ?? 0,
         maxPerOrder: t.maxPerOrder || 4,
         zone: t.zone,
         description: t.description || "",
@@ -622,7 +628,14 @@ export default function AdminEventsPage() {
   const handleUpdateTicketTier = <K extends keyof typeof formData.ticketTypes[number],>(index: number, field: K, value: typeof formData.ticketTypes[number][K]) => {
     setFormData((prev) => {
       const updated = [...prev.ticketTypes];
-      updated[index] = { ...updated[index], [field]: value };
+      const next = { ...updated[index], [field]: value };
+      if (field === "totalQuantity" && next.status === "SOLD_OUT") {
+        const soldAndHeld = (next.soldQuantity ?? 0) + (next.heldQuantity ?? 0);
+        if (typeof next.totalQuantity === "number" && next.totalQuantity > soldAndHeld) {
+          next.status = "OPEN";
+        }
+      }
+      updated[index] = next;
       return { ...prev, ticketTypes: updated };
     });
   };
@@ -790,14 +803,22 @@ export default function AdminEventsPage() {
         Number(tier.totalQuantity) <= 0 ||
         !Number.isInteger(Number(tier.totalQuantity))
       ) {
-        errors[`tier_${i}_qty`] = "Số lượng phát hành phải > 0";
+        errors[`tier_${i}_qty`] = "Số lượng phát hành phải là số nguyên > 0";
       }
       if (
         tier.maxPerOrder === "" ||
         Number(tier.maxPerOrder) < 1 ||
         !Number.isInteger(Number(tier.maxPerOrder))
       ) {
-        errors[`tier_${i}_max`] = "Giới hạn vé mỗi đơn phải >= 1";
+        errors[`tier_${i}_max`] = "Giới hạn vé mỗi đơn phải là số nguyên >= 1";
+      }
+      if (
+        tier.status === "SOLD_OUT" &&
+        tier.totalQuantity !== "" &&
+        Number(tier.totalQuantity) > (tier.soldQuantity ?? 0) + (tier.heldQuantity ?? 0)
+      ) {
+        errors[`tier_${i}_qty`] =
+          "Không thể đặt Hết vé (SOLD_OUT) khi vẫn còn vé khả dụng — hãy chọn Tạm đóng (CLOSED)";
       }
       if (
         editingEventId === null &&
@@ -2296,6 +2317,7 @@ export default function AdminEventsPage() {
                               <Input
                                 type="number"
                                 min="1"
+                                step="1"
                                 placeholder="VD: 100"
                                 value={tier.totalQuantity}
                                 onChange={(e) =>
@@ -2337,6 +2359,7 @@ export default function AdminEventsPage() {
                               <Input
                                 type="number"
                                 min="1"
+                                step="1"
                                 value={tier.maxPerOrder}
                                 onChange={(e) =>
                                   handleUpdateTicketTier(
@@ -2375,7 +2398,23 @@ export default function AdminEventsPage() {
                               >
                                 <option value="OPEN">Đang mở bán (OPEN)</option>
                                 <option value="CLOSED">Tạm đóng (CLOSED)</option>
-                                <option value="SOLD_OUT">Hết vé (SOLD_OUT)</option>
+                                {(tier.status === "SOLD_OUT" ||
+                                  (tier.id !== undefined &&
+                                    tier.totalQuantity !== "" &&
+                                    Number(tier.totalQuantity) <=
+                                      (tier.soldQuantity ?? 0) + (tier.heldQuantity ?? 0))) && (
+                                  <option
+                                    value="SOLD_OUT"
+                                    disabled={
+                                      tier.id === undefined ||
+                                      tier.totalQuantity === "" ||
+                                      Number(tier.totalQuantity) >
+                                        (tier.soldQuantity ?? 0) + (tier.heldQuantity ?? 0)
+                                    }
+                                  >
+                                    Hết vé (SOLD_OUT — tự động khi bán hết)
+                                  </option>
+                                )}
                               </select>
                             </div>
 
