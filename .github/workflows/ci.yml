@@ -131,6 +131,7 @@ jobs:
     outputs:
       image: ${{ steps.publish.outputs.image }}
       digest: ${{ steps.publish.outputs.digest }}
+      amd64_digest: ${{ steps.publish.outputs.amd64_digest }}
     steps:
       - name: Checkout release commit
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -155,8 +156,30 @@ jobs:
           docker push "$IMAGE"
           digest=$(docker buildx imagetools inspect "$IMAGE" --format '{{.Manifest.Digest}}')
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
-          printf 'image=%s\ndigest=%s\n' "$IMAGE" "$digest" >> "$GITHUB_OUTPUT"
-          printf 'Published %s\n\nDigest %s\n' "$IMAGE" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          # Resolve the platform manifest from the immutable index, not a second tag lookup.
+          docker buildx imagetools inspect "${IMAGE%:*}@$digest" --raw > "$RUNNER_TEMP/manifest.json"
+          amd64_digest=$(python3 - "$RUNNER_TEMP/manifest.json" "$digest" <<'PY'
+          import json, sys
+
+          with open(sys.argv[1]) as source:
+              manifest = json.load(source)
+          if "manifests" not in manifest:
+              print(sys.argv[2])  # Single image without an index.
+          else:
+              matches = [
+                  item["digest"] for item in manifest["manifests"]
+                  if item.get("platform", {}).get("os") == "linux"
+                  and item["platform"].get("architecture") == "amd64"
+                  and item.get("annotations", {}).get("vnd.docker.reference.type") != "attestation-manifest"
+              ]
+              if len(matches) != 1:
+                  sys.exit("Expected exactly one linux/amd64 manifest in the published image index.")
+              print(matches[0])
+          PY
+          )
+          [[ "$amd64_digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          printf 'image=%s\ndigest=%s\namd64_digest=%s\n' "$IMAGE" "$digest" "$amd64_digest" >> "$GITHUB_OUTPUT"
+          printf 'Published %s\n\nDigest %s\n\nLinux AMD64 %s\n' "$IMAGE" "$digest" "$amd64_digest" >> "$GITHUB_STEP_SUMMARY"
 
   deploy_backend:
     name: Deploy backend to Render
@@ -172,6 +195,7 @@ jobs:
     env:
       IMAGE: ${{ needs.publish_backend.outputs.image }}
       IMAGE_DIGEST: ${{ needs.publish_backend.outputs.digest }}
+      AMD64_DIGEST: ${{ needs.publish_backend.outputs.amd64_digest }}
       RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
       RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
       RENDER_BACKEND_URL: ${{ vars.RENDER_BACKEND_URL }}
@@ -194,6 +218,7 @@ jobs:
           [ -n "${RENDER_BACKEND_URL:-}" ] || problems+=("missing variable RENDER_BACKEND_URL")
           [ -n "${IMAGE:-}" ] || problems+=("missing output image from publish_backend")
           [ -n "${IMAGE_DIGEST:-}" ] || problems+=("missing output digest from publish_backend")
+          [[ "${AMD64_DIGEST:-}" =~ ^sha256:[0-9a-f]{64}$ ]] || problems+=("missing or invalid linux/amd64 digest")
 
           if [ -n "${RENDER_DEPLOY_HOOK_URL:-}" ]; then
             if [[ "$RENDER_DEPLOY_HOOK_URL" =~ ^https://api\.render\.com/deploy/(srv-[a-z0-9]+)(\?.*)?$ ]]; then
@@ -281,11 +306,13 @@ jobs:
                 case "$state" in
                   live)
                     rendered_digest="$(jq -r '.image.sha // empty' <<< "$deploy")"
-                    if [ -n "$rendered_digest" ] && [ "$rendered_digest" != "$IMAGE_DIGEST" ]; then
-                      fail "Render deployed digest $rendered_digest, expected $IMAGE_DIGEST."
+                    if [[ -z "$rendered_digest" ]]; then
+                      fail "Render did not report a digest for the live image."
+                    elif [[ "$rendered_digest" != "$IMAGE_DIGEST" && "$rendered_digest" != "$AMD64_DIGEST" ]]; then
+                      fail "Render deployed digest $rendered_digest, expected $IMAGE_DIGEST or $AMD64_DIGEST."
                     fi
                     echo "RENDER_LIVE_DEPLOY_ID=$deploy_id" >> "$GITHUB_ENV"
-                    echo "RENDER_LIVE_DIGEST=${rendered_digest:-not reported by Render}" >> "$GITHUB_ENV"
+                    echo "RENDER_LIVE_DIGEST=$rendered_digest" >> "$GITHUB_ENV"
                     echo "Render deploy $deploy_id is live."
                     exit 0
                     ;;
@@ -324,6 +351,7 @@ jobs:
                   printf '| Commit | `%s` |\n' "$GITHUB_SHA"
                   printf '| Image | `%s` |\n' "$IMAGE"
                   printf '| Digest published | `%s` |\n' "$IMAGE_DIGEST"
+                  printf '| Digest linux/amd64 | `%s` |\n' "$AMD64_DIGEST"
                   printf '| Digest on Render | `%s` |\n' "$RENDER_LIVE_DIGEST"
                   printf '| Render deploy | `%s` (live) |\n' "$RENDER_LIVE_DEPLOY_ID"
                   printf '| Smoke test | GET /api/categories returned HTTP 200, success=true, %s categories |\n' "$count"
