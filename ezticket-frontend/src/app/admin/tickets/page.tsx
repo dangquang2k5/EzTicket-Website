@@ -49,6 +49,7 @@ interface FlattenedTier {
   price: number;
   totalQuantity: number;
   soldQuantity: number;
+  heldQuantity: number;
   maxPerOrder: number;
   status: "OPEN" | "SOLD_OUT" | "CLOSED";
   zone: string;
@@ -96,6 +97,7 @@ export default function AdminTicketsPage() {
               price: number;
               totalQuantity: number;
               soldQuantity: number;
+              heldQuantity?: number;
               maxPerOrder: number;
               zone?: string;
               description?: string;
@@ -129,6 +131,7 @@ export default function AdminTicketsPage() {
               price: Number(t.price),
               totalQuantity: t.totalQuantity,
               soldQuantity: t.soldQuantity,
+              heldQuantity: t.heldQuantity ?? 0,
               maxPerOrder: t.maxPerOrder || 4,
               status: (["OPEN", "SOLD_OUT", "CLOSED"].includes(t.status)
                 ? t.status
@@ -244,16 +247,24 @@ export default function AdminTicketsPage() {
       toast.error("Vui lòng nhập tên hạng vé");
       return;
     }
-    if (formData.price < 0) {
+    if (!Number.isFinite(formData.price) || formData.price < 0) {
       toast.error("Giá vé phải >= 0");
       return;
     }
-    if (formData.totalQuantity <= 0) {
-      toast.error("Tổng số lượng phát hành phải > 0");
+    if (!Number.isInteger(formData.totalQuantity) || formData.totalQuantity <= 0) {
+      toast.error("Tổng số lượng phát hành phải là số nguyên dương (> 0)");
       return;
     }
-    if (!Number.isFinite(formData.maxPerOrder) || formData.maxPerOrder < 1) {
-      toast.error("Giới hạn vé mỗi đơn phải >= 1");
+    if (!Number.isInteger(formData.maxPerOrder) || formData.maxPerOrder < 1) {
+      toast.error("Giới hạn vé mỗi đơn phải là số nguyên >= 1");
+      return;
+    }
+    const existingSold = editingTier?.soldQuantity ?? 0;
+    const existingHeld = editingTier?.heldQuantity ?? 0;
+    if (formData.status === "SOLD_OUT" && formData.totalQuantity > existingSold + existingHeld) {
+      toast.error(
+        "Không thể đặt Hết vé (SOLD OUT) khi vẫn còn vé khả dụng. Vui lòng chọn Đóng bán (CLOSED) nếu muốn tạm ngừng bán."
+      );
       return;
     }
 
@@ -291,6 +302,7 @@ export default function AdminTicketsPage() {
           price: number;
           totalQuantity: number;
           soldQuantity: number;
+          heldQuantity?: number;
           maxPerOrder: number;
           zone?: string;
           description?: string;
@@ -310,6 +322,7 @@ export default function AdminTicketsPage() {
                   price: saved ? Number(saved.price) : requestBody.price,
                   totalQuantity: saved?.totalQuantity ?? requestBody.totalQuantity,
                   soldQuantity: saved?.soldQuantity ?? t.soldQuantity,
+                  heldQuantity: saved?.heldQuantity ?? t.heldQuantity,
                   maxPerOrder: saved?.maxPerOrder ?? requestBody.maxPerOrder,
                   zone: saved?.zone ?? requestBody.zone,
                   description: saved?.description ?? requestBody.description,
@@ -343,6 +356,7 @@ export default function AdminTicketsPage() {
           price: number;
           totalQuantity: number;
           soldQuantity: number;
+          heldQuantity?: number;
           maxPerOrder: number;
           zone?: string;
           description?: string;
@@ -361,6 +375,7 @@ export default function AdminTicketsPage() {
           price: saved ? Number(saved.price) : requestBody.price,
           totalQuantity: saved?.totalQuantity ?? requestBody.totalQuantity,
           soldQuantity: saved?.soldQuantity ?? 0,
+          heldQuantity: saved?.heldQuantity ?? 0,
           maxPerOrder: saved?.maxPerOrder ?? requestBody.maxPerOrder,
           status: (saved?.status && ["OPEN", "SOLD_OUT", "CLOSED"].includes(saved.status)
             ? saved.status
@@ -844,10 +859,20 @@ export default function AdminTicketsPage() {
                   id="tier-qty"
                   type="number"
                   min="1"
+                  step="1"
                   value={formData.totalQuantity}
-                  onChange={(e) =>
-                    setFormData({ ...formData, totalQuantity: Number(e.target.value) })
-                  }
+                  onChange={(e) => {
+                    const nextQty = Number(e.target.value);
+                    const soldAndHeld = (editingTier?.soldQuantity ?? 0) + (editingTier?.heldQuantity ?? 0);
+                    setFormData({
+                      ...formData,
+                      totalQuantity: nextQty,
+                      status:
+                        formData.status === "SOLD_OUT" && nextQty > soldAndHeld
+                          ? "OPEN"
+                          : formData.status,
+                    });
+                  }}
                   className="text-xs font-mono"
                 />
               </div>
@@ -876,6 +901,7 @@ export default function AdminTicketsPage() {
                   id="tier-max-order"
                   type="number"
                   min="1"
+                  step="1"
                   value={formData.maxPerOrder}
                   onChange={(e) =>
                     setFormData({ ...formData, maxPerOrder: Number(e.target.value) })
@@ -902,8 +928,22 @@ export default function AdminTicketsPage() {
                 className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs"
               >
                 <option value="OPEN">Đang mở bán (OPEN)</option>
-                <option value="SOLD_OUT">Hết vé (SOLD OUT)</option>
                 <option value="CLOSED">Đóng bán (CLOSED)</option>
+                {(formData.status === "SOLD_OUT" ||
+                  (editingTier !== null &&
+                    formData.totalQuantity <=
+                      editingTier.soldQuantity + editingTier.heldQuantity)) && (
+                  <option
+                    value="SOLD_OUT"
+                    disabled={
+                      !editingTier ||
+                      formData.totalQuantity >
+                        editingTier.soldQuantity + editingTier.heldQuantity
+                    }
+                  >
+                    Hết vé (SOLD OUT — tự động khi bán hết)
+                  </option>
+                )}
               </select>
             </div>
 

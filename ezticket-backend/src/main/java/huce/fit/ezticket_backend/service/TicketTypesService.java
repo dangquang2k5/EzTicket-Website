@@ -199,17 +199,23 @@ public class TicketTypesService {
         if (req.getMaxPerOrder() != null && req.getMaxPerOrder() <= 0) {
             throw new AuthException(HttpStatus.BAD_REQUEST, "INVALID_MAX_PER_ORDER", "Giới hạn vé mỗi đơn phải lớn hơn 0");
         }
+        TicketTypeStatus requestedStatus = parseTicketTypeStatusStrict(req.getStatus());
+        int nextTotalQuantity = req.getTotalQuantity() != null ? req.getTotalQuantity() : 100;
+        if (requestedStatus == TicketTypeStatus.SOLD_OUT && nextTotalQuantity > 0) {
+            throw new AuthException(HttpStatus.BAD_REQUEST, "CANNOT_MARK_SOLD_OUT",
+                    "Không thể đặt trạng thái Hết vé (SOLD_OUT) khi vẫn còn vé khả dụng. Vui lòng chọn Tạm đóng bán (CLOSED) nếu muốn ngừng bán.");
+        }
         TicketType saved = ticketTypeRepository.save(TicketType.builder()
                 .event(showing.getEvent())
                 .showing(showing)
                 .name(name)
                 .price(req.getPrice() != null ? req.getPrice() : BigDecimal.ZERO)
-                .totalQuantity(req.getTotalQuantity() != null ? req.getTotalQuantity() : 100)
+                .totalQuantity(nextTotalQuantity)
                 .soldQuantity(0)
                 .maxPerOrder(req.getMaxPerOrder() != null ? req.getMaxPerOrder() : 4)
                 .zone(req.getZone() != null ? req.getZone() : "Khu vực chính")
                 .description(req.getDescription())
-                .status(parseTicketTypeStatusStrict(req.getStatus()))
+                .status(requestedStatus)
                 .build());
         eventPublisher.publishEvent(new InventoryChangedEvent(showing.getEvent().getId(), "TIER_CREATED"));
         return toTierDto(saved, LocalDateTime.now(bookingClock));
@@ -308,9 +314,15 @@ public class TicketTypesService {
             tier.setDescription(req.getDescription());
         }
         if (req.getStatus() != null && !req.getStatus().isBlank()) {
-            tier.setStatus(parseTicketTypeStatusStrict(req.getStatus()));
-        }
-        if (tier.getStatus() == TicketTypeStatus.SOLD_OUT && tier.getTotalQuantity() > tier.getSoldQuantity() + held) {
+            TicketTypeStatus requestedStatus = parseTicketTypeStatusStrict(req.getStatus());
+            if (requestedStatus == TicketTypeStatus.SOLD_OUT && tier.getTotalQuantity() > tier.getSoldQuantity() + held) {
+                throw new AuthException(HttpStatus.BAD_REQUEST, "CANNOT_MARK_SOLD_OUT",
+                        "Không thể đặt trạng thái Hết vé (SOLD_OUT) khi vẫn còn vé khả dụng ("
+                                + (tier.getTotalQuantity() - tier.getSoldQuantity() - held)
+                                + " vé). Vui lòng chọn Tạm đóng bán (CLOSED) nếu muốn ngừng bán.");
+            }
+            tier.setStatus(requestedStatus);
+        } else if (tier.getStatus() == TicketTypeStatus.SOLD_OUT && tier.getTotalQuantity() > tier.getSoldQuantity() + held) {
             tier.setStatus(TicketTypeStatus.OPEN);
         }
         TicketType saved = ticketTypeRepository.save(tier);

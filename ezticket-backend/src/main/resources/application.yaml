@@ -26,6 +26,10 @@ spring:
   application:
     name: ezticket-backend
 
+  jackson:
+    deserialization:
+      accept-float-as-int: false
+
   servlet:
     multipart:
       max-file-size: 10MB

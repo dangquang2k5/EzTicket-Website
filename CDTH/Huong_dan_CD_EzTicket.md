@@ -139,6 +139,48 @@ Phần này mô tả phương án Render và Vercel. Nhóm cần tài khoản d�
 
 ## 6. Nối triển khai tự động sau khi có URL thật
 
-- Tạo job triển khai backend phụ thuộc `publish_backend`. Với Render, dùng API hoặc deploy hook có tham số `imgURL` đã mã hóa URL để chọn đúng tag SHA. Lưu hook trong **Settings → Secrets and variables → Actions**. Xác nhận lần deploy đúng phiên bản đã thành công trước khi kiểm tra API, vì URL có thể vẫn phản hồi từ bản cũ. [Render Deploy Hooks](https://render.com/docs/deploy-hooks)
+- Job `deploy_backend` trong `.github/workflows/ci.yml` phụ thuộc `publish_backend` và đã được viết sẵn. Xem mục 7 về cách hoạt động, các giá trị cần cấu hình và cách rollback. [Render Deploy Hooks](https://render.com/docs/deploy-hooks)
 - Tạo job frontend chờ backend sẵn sàng. Dùng cùng commit và project Vercel đã chọn. Cấu hình `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` cho workflow. Chạy `vercel pull`, `vercel build --prod`, rồi `vercel deploy --prebuilt --prod` theo hướng dẫn tích hợp. [Vercel và GitHub Actions](https://vercel.com/kb/guide/how-can-i-use-github-actions-with-vercel)
 - Nghiệm thu bằng một bản phát hành từ main, ghi lại commit, tag GHCR, deployment backend và frontend, URL demo và kết quả đăng nhập. Lưu phiên bản trước để có thể triển khai lại sau khi kiểm tra tương thích với schema Flyway.
+
+## 7. Triển khai backend lên Render và rollback
+
+### 7.1. Giá trị cần cấu hình
+
+Trưởng nhóm tạo các giá trị sau tại **GitHub → Settings → Secrets and variables → Actions**. Không đưa giá trị thật vào commit, log, ảnh chụp hay PR.
+
+| Tên | Nơi lưu | Giá trị |
+|---|---|---|
+| `RENDER_DEPLOY_HOOK_URL` | Secrets | URL tại **Render → Web Service backend → Settings → Deploy Hook** |
+| `RENDER_API_KEY` | Secrets | API key của Render, dùng để theo dõi lần deploy và xác nhận trạng thái `live` |
+| `RENDER_BACKEND_URL` | Variables | URL HTTPS công khai của backend, không có dấu `/` cuối hoặc đường dẫn API |
+
+Mã dịch vụ Render (`srv-...`) được lấy từ chính URL deploy hook, nên không cần cấu hình thêm.
+
+### 7.2. Job `deploy_backend` hoạt động thế nào
+
+1. Chỉ chạy khi `publish_backend` thành công và sự kiện là push lên `refs/heads/main`. PR, push vào `develop` và việc xóa nhánh bỏ qua job này. CI lỗi hoặc publish lỗi thì job cũng không chạy.
+2. Kiểm tra đủ secret và variable, đúng dạng URL, và image phải là `ghcr.io/<owner>/ezticket-backend:<SHA đầy đủ của commit>`. Thiếu giá trị nào thì job dừng và nêu rõ tên giá trị thiếu.
+3. Gọi deploy hook kèm `imgURL` đã mã hóa URL, giữ nguyên các tham số sẵn có của hook. Giá trị hook được che trong log. Hai lần triển khai production không chạy chồng nhau nhờ `concurrency`.
+4. **Cách xác nhận phiên bản:** job gọi Render API để tìm lần deploy mới tạo có `image.ref` kết thúc bằng SHA của commit, rồi chờ trạng thái `live`. Nếu Render báo `build_failed`, `update_failed`, `pre_deploy_failed`, `canceled` hoặc `deactivated` thì job thất bại ngay. Khi `live`, job đối chiếu digest Render đang chạy với digest đã publish lên GHCR.
+5. Sau khi đúng bản mới đã `live`, job gọi `GET {RENDER_BACKEND_URL}/api/categories`, yêu cầu HTTP `200`, `success` bằng `true` và `data` là mảng. Cứ 15 giây thử lại một lần.
+6. Tổng thời gian chờ cho bước 4 và 5 là 10 phút. Hết hạn, sai phiên bản hoặc API sai cấu trúc đều làm job thất bại và ghi nguyên nhân.
+7. Kết quả gồm SHA, image, digest, mã deploy Render và kết quả smoke test được ghi vào **Summary** của lần chạy.
+
+### 7.3. Rollback
+
+1. **Tìm bản tốt gần nhất.** Mở [Actions của EzTicket](https://github.com/dangquang2k5/EzTicket-Website/actions/workflows/ci.yml), chọn lần chạy `main` gần nhất có job `deploy_backend` xanh và phiên bản đó đang ổn định. Từ Summary, ghi lại tên image đầy đủ (tag là SHA) và digest. Có thể đối chiếu trong **Packages → ezticket-backend** trên GHCR.
+2. **Kiểm tra schema.** Nếu bản mới có migration Flyway (thư mục `ezticket-backend/src/main/resources/db/migration`), kiểm tra bản cũ còn tương thích với schema hiện tại. Flyway không tự hoàn tác. Nếu migration đã xóa hoặc đổi cột mà bản cũ cần, không rollback ngay mà báo trưởng nhóm để quyết định cách xử lý dữ liệu.
+3. **Triển khai lại image cũ.** Gọi deploy hook với image cũ. Chạy trên máy cá nhân hoặc terminal bảo mật, không dán hook vào chat hay ảnh chụp:
+
+   ```bash
+   OLD_IMAGE="ghcr.io/dangquang2k5/ezticket-backend:<SHA-ban-cu>"
+   ENCODED="$(jq -rn --arg v "$OLD_IMAGE" '$v|@uri')"
+   curl -X POST "${RENDER_DEPLOY_HOOK_URL}&imgURL=${ENCODED}"
+   ```
+
+   Nếu URL hook chưa có dấu `?`, thay `&imgURL=` bằng `?imgURL=`. Cách khác là vào **Render → Web Service → Events/Deploys**, chọn lần deploy của bản cũ rồi bấm **Rollback** hoặc **Redeploy**.
+4. **Xác nhận.** Trên Render, lần deploy mới phải ở trạng thái **Live** và `image` đúng bản cũ. Sau đó kiểm tra `GET {RENDER_BACKEND_URL}/api/categories` trả `200`, `success=true`, `data` là mảng, và đăng nhập thử trên website.
+5. **Ghi biên bản.** Lưu lý do, phiên bản trước và sau rollback (SHA, digest), thời điểm và kết quả. Sau rollback, sửa lỗi bằng PR mới. Không dùng `latest` và không build lại image.
+
+> Chỉ diễn tập rollback trên production khi trưởng nhóm đã đồng ý.

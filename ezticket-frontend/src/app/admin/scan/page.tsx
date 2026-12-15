@@ -55,14 +55,15 @@ const RESCAN_COOLDOWN_MS = 3000;
 export default function AdminScanPage() {
   const catalog = usePublicEvents();
   const [adminEvents, setAdminEvents] = useState<ScanEventOption[] | null>(null);
+  const [syncWarning, setSyncWarning] = useState<string | null>(null);
   const mountedRef = useRef(true);
-  const scanSeqRef = useRef(0);
+  const scanCountByShowingRef = useRef<Record<number, number>>({});
   const [sessionCheckInsByShowing, setSessionCheckInsByShowing] = useState<Record<number, number>>(
     {}
   );
 
   const syncAdminEvents = useCallback(async () => {
-    const seqAtStart = scanSeqRef.current;
+    const snapshot = { ...scanCountByShowingRef.current };
     try {
       const res = await apiClient<unknown>("/api/admin/events");
       const list = unwrapEnvelope<
@@ -78,7 +79,15 @@ export default function AdminScanPage() {
           }>;
         }>
       >(res.data);
-      if (!mountedRef.current || !res.ok || !Array.isArray(list) || list.length === 0) return;
+      if (!mountedRef.current) return;
+      if (!res.ok || !Array.isArray(list)) {
+        setSyncWarning(
+          "Không đồng bộ được số lượt đã check-in từ máy chủ. Bộ đếm đang tạm tính theo phiên hiện tại."
+        );
+        return;
+      }
+      setSyncWarning(null);
+      if (list.length === 0) return;
       setAdminEvents(
         list.map((ev) => ({
           id: ev.id,
@@ -92,11 +101,23 @@ export default function AdminScanPage() {
           })),
         }))
       );
-      if (scanSeqRef.current === seqAtStart) {
-        setSessionCheckInsByShowing({});
-      }
+      setSessionCheckInsByShowing(() => {
+        const next: Record<number, number> = {};
+        for (const [sidKey, currentSeq] of Object.entries(scanCountByShowingRef.current)) {
+          const sid = Number(sidKey);
+          const diff = currentSeq - (snapshot[sid] ?? 0);
+          if (diff > 0) {
+            next[sid] = diff;
+          }
+        }
+        return next;
+      });
     } catch {
-      // Fallback to public catalog when admin events endpoint is unavailable
+      if (mountedRef.current) {
+        setSyncWarning(
+          "Không đồng bộ được số lượt đã check-in từ máy chủ. Bộ đếm đang tạm tính theo phiên hiện tại."
+        );
+      }
     }
   }, []);
 
@@ -189,7 +210,8 @@ export default function AdminScanPage() {
           " · " +
           verified.ticketType;
         setBanner({ kind: "ok", text: msg });
-        scanSeqRef.current += 1;
+        scanCountByShowingRef.current[showingId] =
+          (scanCountByShowingRef.current[showingId] ?? 0) + 1;
         setSessionCheckInsByShowing((prev) => ({
           ...prev,
           [showingId]: (prev[showingId] ?? 0) + 1,
@@ -319,6 +341,11 @@ export default function AdminScanPage() {
       {catalog.error && !adminEvents && (
         <p role="alert" className="text-sm text-destructive">
           {catalog.error}
+        </p>
+      )}
+      {syncWarning && (
+        <p className="text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl px-3.5 py-2">
+          {syncWarning}
         </p>
       )}
 
