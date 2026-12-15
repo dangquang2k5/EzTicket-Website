@@ -140,6 +140,7 @@ app:
   cookie:
     secure: ${COOKIE_SECURE:false}
   mail:
+    enabled: ${MAIL_ENABLED:true}
     from: ${MAIL_FROM:no-reply@ezticket.vn}
 
   # --- SCRUM-35: giu cho / thanh toan / don het han ---
