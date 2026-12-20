@@ -1,4 +1,4 @@
-name: EzTicket CI
+x`name: EzTicket CI
 
 on:
   push:
