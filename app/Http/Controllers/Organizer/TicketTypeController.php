@@ -7,6 +7,7 @@ use App\Http\Requests\Organizer\TicketTypeRequest;
 use App\Models\Event;
 use App\Models\TicketType;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class TicketTypeController extends Controller
@@ -58,14 +59,124 @@ class TicketTypeController extends Controller
     {
         $this->authorize('delete', $ticketType);
 
-        if ($ticketType->sold > 0 || $ticketType->orderItems()->exists()) {
-            return back()->with('error', 'Không thể xóa loại vé đã có đơn hàng phát sinh hoặc đang giữ chỗ.');
-        }
-
         $event = $ticketType->event;
-        $ticketType->delete();
+
+        $errorMessage = DB::transaction(function () use ($ticketType): ?string {
+            /** @var TicketType $lockedTicketType */
+            $lockedTicketType = TicketType::where('id', $ticketType->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedTicketType->hasOrders()) {
+                return 'Loại vé đã có người đặt nên không được phép xóa, chỉ cho phép ngừng bán.';
+            }
+
+            $lockedTicketType->delete();
+
+            return null;
+        });
+
+        if ($errorMessage !== null) {
+            return back()->with('error', $errorMessage);
+        }
 
         return redirect()->route('organizer.events.show', $event)
             ->with('success', 'Đã xóa loại vé thành công.');
+    }
+
+    public function stopSale(TicketType $ticketType): RedirectResponse
+    {
+        $this->authorize('toggleSale', $ticketType);
+
+        $alreadyStopped = DB::transaction(function () use ($ticketType): bool {
+            /** @var TicketType $lockedTicketType */
+            $lockedTicketType = TicketType::where('id', $ticketType->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! $lockedTicketType->is_active) {
+                return true;
+            }
+
+            $lockedTicketType->is_active = false;
+            $lockedTicketType->save();
+
+            return false;
+        });
+
+        if ($alreadyStopped) {
+            return back()->with('warning', "Loại vé '{$ticketType->name}' hiện đã ở trạng thái ngừng bán.");
+        }
+
+        return back()->with('success', "Đã ngừng bán loại vé '{$ticketType->name}'. Khách hàng không thể đặt thêm, nhưng các vé đã mua trước đó vẫn có hiệu lực.");
+    }
+
+    public function reopenSale(TicketType $ticketType): RedirectResponse
+    {
+        $this->authorize('toggleSale', $ticketType);
+
+        /** @var array{error: string|null, warning: string|null} $result */
+        $result = DB::transaction(function () use ($ticketType): array {
+            /** @var Event $lockedEvent */
+            $lockedEvent = Event::with(['venue', 'organizer', 'ticketTypes'])
+                ->where('id', $ticketType->event_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            /** @var TicketType $lockedTicketType */
+            $lockedTicketType = TicketType::where('id', $ticketType->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedEvent->isCancelled()) {
+                return ['error' => 'Không thể mở bán lại loại vé vì sự kiện đã bị hủy.', 'warning' => null];
+            }
+
+            if ($lockedEvent->hasEnded()) {
+                return ['error' => 'Không thể mở bán lại loại vé vì sự kiện đã kết thúc.', 'warning' => null];
+            }
+
+            if ($lockedEvent->organizer && ! $lockedEvent->organizer->is_active) {
+                return ['error' => 'Không thể mở bán lại loại vé khi tài khoản Ban tổ chức đang bị khóa.', 'warning' => null];
+            }
+
+            if ($lockedTicketType->remaining <= 0) {
+                return ['error' => "Không thể mở bán lại loại vé '{$lockedTicketType->name}' vì đã bán hết số lượng vé phát hành.", 'warning' => null];
+            }
+
+            if ($lockedTicketType->sale_end === null || $lockedTicketType->sale_end->lte(now())) {
+                return ['error' => "Không thể mở bán lại loại vé '{$lockedTicketType->name}' vì thời hạn kết thúc bán đã qua. Vui lòng cập nhật gia hạn thời gian bán trước.", 'warning' => null];
+            }
+
+            if ($lockedEvent->end_time && $lockedTicketType->sale_end->gt($lockedEvent->end_time)) {
+                return ['error' => 'Thời gian kết thúc bán vé vượt quá thời điểm kết thúc sự kiện.', 'warning' => null];
+            }
+
+            if ($lockedEvent->venue) {
+                $totalIssued = (int) $lockedEvent->ticketTypes->sum('quantity');
+                if ($totalIssued > $lockedEvent->venue->capacity) {
+                    return ['error' => "Tổng số lượng vé phát hành ({$totalIssued} vé) vượt quá sức chứa địa điểm ({$lockedEvent->venue->capacity} chỗ).", 'warning' => null];
+                }
+            }
+
+            if ($lockedTicketType->is_active) {
+                return ['error' => null, 'warning' => "Loại vé '{$lockedTicketType->name}' hiện vẫn đang được mở bán."];
+            }
+
+            $lockedTicketType->is_active = true;
+            $lockedTicketType->save();
+
+            return ['error' => null, 'warning' => null];
+        });
+
+        if ($result['error'] !== null) {
+            return back()->with('error', $result['error']);
+        }
+
+        if ($result['warning'] !== null) {
+            return back()->with('warning', $result['warning']);
+        }
+
+        return back()->with('success', "Đã mở bán lại loại vé '{$ticketType->name}' thành công.");
     }
 }

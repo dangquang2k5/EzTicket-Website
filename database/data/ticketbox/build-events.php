@@ -5,7 +5,7 @@ use Illuminate\Support\Str;
 
 /**
  * Chuyển dữ liệu Ticketbox (bản gốc lấy từ repo EzTicket-Website,
- * nhánh develop-Frontend, thư mục importDataTicketBox) sang định dạng
+ * nhánh main, thư mục importDataTicketBox) sang định dạng
  * phù hợp với schema của ứng dụng Event Ticket (Laravel).
  *
  * Cách chạy:
@@ -18,6 +18,8 @@ $baseDir = __DIR__;
 $projectRoot = dirname(__DIR__, 3);
 if (is_file($projectRoot.'/vendor/autoload.php')) {
     require $projectRoot.'/vendor/autoload.php';
+} elseif (is_file($projectRoot.'/app/Support/TextFormatter.php')) {
+    require_once $projectRoot.'/app/Support/TextFormatter.php';
 }
 
 $sourceFile = $baseDir.'/source/ticketbox_merged.json';
@@ -40,22 +42,91 @@ $allEvents = array_map(static fn (array $row) => $row['data']['result'], $raw);
 /**
  * Danh sách sự kiện được chọn (index trong file nguồn) kèm thiết lập hiển thị.
  * capacity: sức chứa ước tính dùng để chia tồn kho cho các hạng vé.
+ * venue / address (tùy chọn): ghi đè khi dữ liệu gốc ghi "Online Event" hoặc thiếu địa chỉ.
  */
 $picks = [
     0 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 588],
-    5 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 3000],
-    16 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 900],
     1 => ['category' => 'tham-quan-trai-nghiem', 'capacity' => 500],
-    34 => ['category' => 'tham-quan-trai-nghiem', 'capacity' => 1200],
     2 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 800],
+    3 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 800],
+    4 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 5000],
+    5 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 3000],
+    6 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 4000],
+    7 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 2500],
+    8 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 400],
+    9 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 500],
     10 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 500],
-    42 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 1500],
+    11 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 500],
+    12 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 400],
+    13 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 300],
+    14 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 600],
+    15 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 1000],
+    16 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 900],
+    17 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 900],
+    18 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 800],
     19 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 2500],
+    20 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 2000],
+    21 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 1000],
+    22 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 800],
+    23 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 800],
+    24 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 1000],
+    25 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 400],
     26 => ['category' => 'hoi-thao-workshop', 'capacity' => 60],
-    37 => ['category' => 'cong-nghe-trien-lam', 'capacity' => 600],
-    51 => ['category' => 'hoi-thao-workshop', 'capacity' => 300],
+    27 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 900],
+    28 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 600],
+    29 => ['category' => 'hoi-thao-workshop', 'capacity' => 80],
+    30 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 500],
+    31 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 2500],
+    32 => [
+        'category' => 'tham-quan-trai-nghiem',
+        'capacity' => 100,
+        'venue' => 'Bãi bay Dù lượn Sa Pa',
+    ],
     33 => ['category' => 'the-thao-giai-dau', 'capacity' => 3500],
+    34 => ['category' => 'tham-quan-trai-nghiem', 'capacity' => 1200],
+    35 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 2000],
+    36 => [
+        'category' => 'nghe-thuat-san-khau',
+        'capacity' => 2500,
+        'venue' => 'Regal Legend',
+    ],
+    37 => ['category' => 'cong-nghe-trien-lam', 'capacity' => 600],
+    38 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 3500],
+    39 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 500],
+    40 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 600],
     41 => ['category' => 'the-thao-giai-dau', 'capacity' => 400],
+    42 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 1500],
+    43 => ['category' => 'tham-quan-trai-nghiem', 'capacity' => 300],
+    44 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 450],
+    45 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 450],
+    46 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 400],
+    47 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 1000],
+    48 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 400],
+    49 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 400],
+    50 => ['category' => 'the-thao-giai-dau', 'capacity' => 2000],
+    51 => ['category' => 'hoi-thao-workshop', 'capacity' => 300],
+    52 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 450],
+    53 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 450],
+    54 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 400],
+    55 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 1500],
+    56 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 400],
+    57 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 450],
+    58 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 450],
+    59 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 1100],
+    60 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 1000],
+    61 => ['category' => 'hoi-thao-workshop', 'capacity' => 120],
+    62 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 800],
+    63 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 800],
+    64 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 1000],
+    65 => [
+        'category' => 'nghe-thuat-san-khau',
+        'capacity' => 2500,
+        'venue' => 'Regal Legend',
+        'address' => 'Võ Nguyên Giáp, Phường Đồng Hới, Tỉnh Quảng Trị',
+    ],
+    66 => ['category' => 'the-thao-giai-dau', 'capacity' => 500],
+    67 => ['category' => 'am-nhac-hoa-nhac', 'capacity' => 3500],
+    68 => ['category' => 'nghe-thuat-san-khau', 'capacity' => 1000],
 ];
 
 // Tỉ trọng tồn kho theo hạng vé (giá thấp -> cao), tổng = 1.
@@ -275,11 +346,29 @@ $download = static function (string $url): ?string {
     return ($data !== false && $status === 200) ? $data : null;
 };
 
+$toAscii = static function (string $value): string {
+    if (class_exists(Str::class)) {
+        return Str::ascii($value);
+    }
+
+    $value = str_replace(['Đ', 'đ'], ['D', 'd'], $value);
+    if (function_exists('transliterator_transliterate')) {
+        $converted = transliterator_transliterate('Any-Latin; Latin-ASCII', $value);
+        if ($converted !== false) {
+            return $converted;
+        }
+    }
+
+    return $value;
+};
+
 $skipImages = in_array('--skip-images', $argv ?? [], true);
+$refreshImages = in_array('--refresh-images', $argv ?? [], true);
 
 $output = [];
 $usedSlugs = [];
 $usedEmails = [];
+$orgEmails = [];
 
 foreach ($picks as $index => $config) {
     $source = $allEvents[$index] ?? null;
@@ -312,14 +401,20 @@ foreach ($picks as $index => $config) {
     if ($orgName === '') {
         $orgName = 'Ban tổ chức Ticketbox';
     }
-    $emailSlug = trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower(Str::ascii($orgName))), '-');
-    $emailSlug = $emailSlug !== '' ? mb_substr($emailSlug, 0, 40) : 'organizer';
-    $email = $emailSlug.'@ticketbox.local';
-    $emailSuffix = 2;
-    while (isset($usedEmails[$email])) {
-        $email = $emailSlug.'-'.$emailSuffix++.'@ticketbox.local';
+    $orgKey = mb_strtolower($orgName, 'UTF-8');
+    if (isset($orgEmails[$orgKey])) {
+        $email = $orgEmails[$orgKey];
+    } else {
+        $emailSlug = trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower($toAscii($orgName))), '-');
+        $emailSlug = $emailSlug !== '' ? mb_substr($emailSlug, 0, 40) : 'organizer';
+        $email = $emailSlug.'@ticketbox.local';
+        $emailSuffix = 2;
+        while (isset($usedEmails[$email])) {
+            $email = $emailSlug.'-'.$emailSuffix++.'@ticketbox.local';
+        }
+        $usedEmails[$email] = true;
+        $orgEmails[$orgKey] = $email;
     }
-    $usedEmails[$email] = true;
 
     $capacity = (int) $config['capacity'];
     $tiers = $pickTiers($source, $capacity);
@@ -332,9 +427,9 @@ foreach ($picks as $index => $config) {
     $imagePath = 'images/'.$slug.'.jpg';
     $absoluteImage = $baseDir.'/'.$imagePath;
     $imageOk = false;
-    if ($skipImages && is_file($absoluteImage)) {
+    if (($skipImages || ! $refreshImages) && is_file($absoluteImage)) {
         $imageOk = true;
-    } else {
+    } elseif (! $skipImages) {
         $downloaded = $download((string) $source['bannerURL']);
         if ($downloaded !== null) {
             $imageOk = $makeBanner($downloaded, $absoluteImage);
@@ -344,16 +439,21 @@ foreach ($picks as $index => $config) {
         fwrite(STDERR, "CẢNH BÁO: không tải/xử lý được ảnh cho '{$source['title']}' ({$source['bannerURL']}).\n");
     }
 
-    $address = trim((string) preg_replace('/\s+/u', ' ', (string) $source['address']));
-    $venueName = trim((string) preg_replace('/\s+/u', ' ', (string) $source['venue']));
+    $address = trim((string) preg_replace('/\s+/u', ' ', (string) ($config['address'] ?? $source['address'])));
+    $venueName = trim((string) preg_replace('/\s+/u', ' ', (string) ($config['venue'] ?? $source['venue'])));
+    $title = trim((string) preg_replace('/\s+/u', ' ', (string) $source['title']));
+    $description = $plainText($source['description'] ?? '');
+    if ($description === '') {
+        $description = "Sự kiện {$title} do {$orgName} tổ chức tại {$venueName} ({$address}).";
+    }
 
     $output[] = [
         'source_id' => (int) $source['id'],
         'source_url' => 'https://ticketbox.vn/event/'.$source['url'],
-        'title' => trim((string) preg_replace('/\s+/u', ' ', (string) $source['title'])),
+        'title' => $title,
         'slug' => $slug,
         'category' => $config['category'],
-        'description' => $plainText($source['description'] ?? ''),
+        'description' => $description,
         'banner' => $imageOk ? 'events/ticketbox/'.$slug.'.jpg' : null,
         'image_source' => $source['bannerURL'],
         'venue' => [
@@ -376,7 +476,7 @@ foreach ($picks as $index => $config) {
 }
 
 $payload = [
-    'source' => 'https://github.com/dangquang2k5/EzTicket-Website (nhánh develop-Frontend, importDataTicketBox/ticketbox_merged.json)',
+    'source' => 'https://github.com/dangquang2k5/EzTicket-Website (nhánh main, importDataTicketBox/ticketbox_merged.json)',
     'generated_at' => (new DateTimeImmutable('now', new DateTimeZone('Asia/Ho_Chi_Minh')))->format('Y-m-d H:i:s'),
     'timezone' => 'Asia/Ho_Chi_Minh',
     'events' => $output,

@@ -51,6 +51,10 @@ class TicketCheckinService
                 throw new BusinessException("Mã vé '{$ticketCode}' không tồn tại trong hệ thống.");
             }
 
+            if ($ticket->isCancelled()) {
+                throw new BusinessException('Vé này đã bị hủy, mã QR đã bị vô hiệu hóa và không còn giá trị sử dụng.');
+            }
+
             if ($qrPayload !== null && ! $this->qrTicketService->verifySignature($qrPayload, (string) $ticket->qr_signature)) {
                 throw new BusinessException('Chữ ký số của mã QR không khớp với dữ liệu phát hành. Vé này có thể đã bị chỉnh sửa hoặc làm giả.');
             }

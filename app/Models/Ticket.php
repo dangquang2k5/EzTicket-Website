@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\TicketStatus;
+use App\Exceptions\BusinessException;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -20,6 +21,9 @@ class Ticket extends Model
         'status',
         'checked_in_at',
         'checked_in_by',
+        'cancelled_at',
+        'cancelled_by',
+        'cancel_reason',
     ];
 
     protected function casts(): array
@@ -27,6 +31,7 @@ class Ticket extends Model
         return [
             'status' => TicketStatus::class,
             'checked_in_at' => 'datetime',
+            'cancelled_at' => 'datetime',
         ];
     }
 
@@ -40,6 +45,10 @@ class Ticket extends Model
             if (empty($ticket->qr_signature)) {
                 $ticket->qr_signature = static::generateQrSignature($ticket->qr_payload);
             }
+        });
+
+        static::deleting(function (): void {
+            throw new BusinessException('Không được phép xóa vật lý vé điện tử để giữ nguyên lịch sử giao dịch và soát vé.');
         });
     }
 
@@ -82,7 +91,7 @@ class Ticket extends Model
 
     public function hasValidQrSignature(): bool
     {
-        if (empty($this->qr_payload) || empty($this->qr_signature)) {
+        if ($this->isCancelled() || empty($this->qr_payload) || empty($this->qr_signature)) {
             return false;
         }
 
@@ -106,6 +115,11 @@ class Ticket extends Model
     public function checkedInBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'checked_in_by');
+    }
+
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
     }
 
     public function isValid(): bool

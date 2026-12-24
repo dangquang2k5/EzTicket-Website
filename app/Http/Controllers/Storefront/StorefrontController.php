@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Storefront;
 
 use App\Enums\OrderStatus;
+use App\Enums\TicketStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Event;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Ticket;
 use App\Models\Venue;
 use App\Services\OrderService;
 use Illuminate\Http\Request;
@@ -31,6 +33,7 @@ class StorefrontController extends Controller
             ->withCount('ticketTypes')
             ->withCount([
                 'ticketTypes as available_ticket_types_count' => fn ($q) => $q
+                    ->where('is_active', true)
                     ->whereColumn('sold', '<', 'quantity')
                     ->where('sale_start', '<=', $now)
                     ->where('sale_end', '>=', $now),
@@ -38,6 +41,7 @@ class StorefrontController extends Controller
             ->withMin('ticketTypes as min_price', 'price')
             ->withMin([
                 'ticketTypes as active_min_price' => fn ($q) => $q
+                    ->where('is_active', true)
                     ->whereColumn('sold', '<', 'quantity')
                     ->where('sale_start', '<=', $now)
                     ->where('sale_end', '>=', $now),
@@ -71,7 +75,7 @@ class StorefrontController extends Controller
         }
 
         $effectiveMinPriceSql = 'COALESCE('
-            .'(SELECT MIN(price) FROM ticket_types WHERE ticket_types.event_id = events.id AND sold < quantity AND sale_start <= ? AND sale_end >= ?), '
+            .'(SELECT MIN(price) FROM ticket_types WHERE ticket_types.event_id = events.id AND is_active = 1 AND sold < quantity AND sale_start <= ? AND sale_end >= ?), '
             .'(SELECT MIN(price) FROM ticket_types WHERE ticket_types.event_id = events.id)'
             .')';
 
@@ -132,6 +136,22 @@ class StorefrontController extends Controller
                     ->pluck('total_qty', 'ticket_type_id')
                     ->map(fn ($qty): int => (int) $qty)
                     ->all();
+
+                $cancelledByType = Ticket::where('tickets.status', TicketStatus::CANCELLED)
+                    ->join('order_items', 'tickets.order_item_id', '=', 'order_items.id')
+                    ->join('orders', 'order_items.order_id', '=', 'orders.id')
+                    ->whereIn('order_items.ticket_type_id', $ticketTypeIds)
+                    ->where('orders.user_id', $userId)
+                    ->where('orders.status', OrderStatus::PAID->value)
+                    ->selectRaw('order_items.ticket_type_id as ticket_type_id, COUNT(tickets.id) as cancelled_qty')
+                    ->groupBy('order_items.ticket_type_id')
+                    ->pluck('cancelled_qty', 'ticket_type_id');
+
+                foreach ($cancelledByType as $typeId => $cancelledQty) {
+                    if (isset($heldQuantitiesByType[$typeId])) {
+                        $heldQuantitiesByType[$typeId] = max(0, $heldQuantitiesByType[$typeId] - (int) $cancelledQty);
+                    }
+                }
 
                 $existingPendingOrder = Order::where('user_id', $userId)
                     ->where('status', OrderStatus::PENDING)

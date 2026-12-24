@@ -21,6 +21,7 @@ class OrderFactory extends Factory
             'customer_email' => fake()->safeEmail(),
             'customer_phone' => fake()->numerify('09########'),
             'total_amount' => 500000,
+            'refunded_amount' => 0,
             'status' => OrderStatus::PENDING,
             'payment_method' => null,
             'paid_at' => null,

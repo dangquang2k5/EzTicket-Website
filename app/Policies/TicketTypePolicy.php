@@ -14,7 +14,7 @@ class TicketTypePolicy
     public function create(User $user, Event $event): bool
     {
         if ($user->isAdmin()) {
-            return true;
+            return $event->canBeEdited();
         }
 
         return $user->isOrganizer()
@@ -27,14 +27,16 @@ class TicketTypePolicy
      */
     public function update(User $user, TicketType $ticketType): bool
     {
+        if ($ticketType->event === null || ! $ticketType->event->canBeEdited()) {
+            return false;
+        }
+
         if ($user->isAdmin()) {
             return true;
         }
 
         return $user->isOrganizer()
-            && $ticketType->event !== null
-            && $user->id === $ticketType->event->organizer_id
-            && $ticketType->event->canBeEdited();
+            && $user->id === $ticketType->event->organizer_id;
     }
 
     /**
@@ -42,13 +44,33 @@ class TicketTypePolicy
      */
     public function delete(User $user, TicketType $ticketType): bool
     {
+        if ($ticketType->event === null || ! $ticketType->event->canBeEdited()) {
+            return false;
+        }
+
         if ($user->isAdmin()) {
             return true;
         }
 
         return $user->isOrganizer()
-            && $ticketType->event !== null
-            && $user->id === $ticketType->event->organizer_id
-            && $ticketType->event->canBeEdited();
+            && $user->id === $ticketType->event->organizer_id;
+    }
+
+    /**
+     * Determine whether the user can pause or resume ticket type sales.
+     */
+    public function toggleSale(User $user, TicketType $ticketType): bool
+    {
+        $event = $ticketType->event;
+        if ($event === null || $event->isCancelled() || $event->hasEnded()) {
+            return false;
+        }
+
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        return $user->isOrganizer()
+            && $user->id === $event->organizer_id;
     }
 }

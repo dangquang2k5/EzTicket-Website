@@ -31,6 +31,10 @@
                 @if ($order->isPaid() || $order->isRefunded())
                     <li><span class="text-muted">Thời điểm thanh toán:</span> <strong class="text-success">{{ $order->paid_at?->format('H:i - d/m/Y') }}</strong></li>
                     <li><span class="text-muted">Hình thức:</span> <span class="badge bg-light text-dark border">{{ $order->paymentMethodLabel() }}</span></li>
+                    @if ((int) $order->refunded_amount > 0)
+                        <li><span class="text-muted">Đã hoàn tiền:</span> <strong class="text-danger">{{ number_format($order->refunded_amount, 0, ',', '.') }} đ</strong></li>
+                        <li><span class="text-muted">Doanh thu còn lại:</span> <strong class="text-primary">{{ number_format($order->netAmount(), 0, ',', '.') }} đ</strong></li>
+                    @endif
                 @elseif ($order->isPending())
                     <li><span class="text-muted">Hết hạn giữ chỗ:</span> <strong class="text-danger">{{ $order->expires_at?->format('H:i:s - d/m/Y') }}</strong></li>
                 @endif
@@ -142,7 +146,13 @@
                                     </div>
                                 @elseif ($ticket->isCancelled())
                                     <div class="mt-2 pt-2 border-top small text-danger">
-                                        <i class="bi bi-x-circle me-1"></i>Vé đã bị vô hiệu hóa, không còn giá trị check-in.
+                                        <div><i class="bi bi-x-circle me-1"></i>Vé đã bị vô hiệu hóa, không còn giá trị check-in.</div>
+                                        @if ($ticket->cancelled_at)
+                                            <div class="text-muted mt-1">Hủy lúc: <strong class="text-dark">{{ $ticket->cancelled_at->format('H:i - d/m/Y') }}</strong></div>
+                                        @endif
+                                        @if ($ticket->cancel_reason)
+                                            <div class="text-muted">Lý do: <span class="text-dark">{{ $ticket->cancel_reason }}</span></div>
+                                        @endif
                                     </div>
                                 @endif
                             </div>

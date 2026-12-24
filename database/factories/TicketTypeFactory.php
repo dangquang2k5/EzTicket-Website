@@ -24,6 +24,14 @@ class TicketTypeFactory extends Factory
             'sale_start' => now()->subDays(5),
             'sale_end' => now()->addDays(20),
             'max_per_order' => 10,
+            'is_active' => true,
         ];
+    }
+
+    public function stopped(): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'is_active' => false,
+        ]);
     }
 }

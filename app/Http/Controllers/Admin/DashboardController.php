@@ -29,7 +29,9 @@ class DashboardController extends Controller
         $cancelledEvents = Event::where('status', EventStatus::CANCELLED)->count();
         $totalEvents = $draftEvents + $pendingEvents + $publishedEvents + $cancelledEvents;
 
-        $totalRevenue = Order::where('status', OrderStatus::PAID)->sum('total_amount');
+        $totalRevenue = (int) Order::whereIn('status', [OrderStatus::PAID, OrderStatus::REFUNDED])
+            ->selectRaw('COALESCE(SUM(total_amount - refunded_amount), 0) as net_revenue')
+            ->value('net_revenue');
         $totalPaidOrders = Order::where('status', OrderStatus::PAID)->count();
 
         $topEvents = Event::published()

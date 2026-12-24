@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\EventStatus;
+use App\Exceptions\BusinessException;
 use App\Support\TextFormatter;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -53,7 +54,17 @@ class Event extends Model
             }
         });
 
-        static::forceDeleting(function (Event $event) {
+        static::forceDeleting(function (Event $event): void {
+            if ($event->hasOrders()) {
+                throw new BusinessException("Không thể xóa vĩnh viễn sự kiện '{$event->title}' vì đã phát sinh lịch sử đơn hàng đối soát.");
+            }
+
+            if ($event->hasEnded()) {
+                throw new BusinessException("Không thể xóa sự kiện '{$event->title}' vì sự kiện đã kết thúc, cần giữ nguyên lịch sử thống kê và đối soát.");
+            }
+
+            $event->ticketTypes()->get()->each->delete();
+
             if ($event->banner_path) {
                 Storage::disk('public')->delete($event->banner_path);
             }
@@ -203,6 +214,16 @@ class Event extends Model
         }
 
         return $this->ticketTypes()->where('sold', '>', 0)->exists();
+    }
+
+    public function hasOrders(): bool
+    {
+        return OrderItem::whereHas('ticketType', fn (Builder $query) => $query->where('event_id', $this->id))->exists();
+    }
+
+    public function canBeSoftDeleted(): bool
+    {
+        return $this->isDraft() && ! $this->hasEnded() && ! $this->hasOrders();
     }
 
     public function canBeEdited(): bool

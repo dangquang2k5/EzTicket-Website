@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\EventStatus;
 use App\Enums\OrderStatus;
 use App\Enums\TicketStatus;
+use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Mail\EventCancelledMail;
 use App\Models\Event;
@@ -136,17 +137,64 @@ class EventController extends Controller
     }
 
     /**
+     * Soft-delete a draft event that has no orders and has not ended.
+     */
+    public function destroy(Event $event): RedirectResponse
+    {
+        $this->authorize('delete', $event);
+
+        $errorMessage = DB::transaction(function () use ($event): ?string {
+            /** @var Event $lockedEvent */
+            $lockedEvent = Event::where('id', $event->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedEvent->hasEnded()) {
+                return "Không thể xóa sự kiện '{$lockedEvent->title}' vì sự kiện đã kết thúc, cần giữ nguyên lịch sử thống kê và đối soát.";
+            }
+
+            if ($lockedEvent->hasOrders()) {
+                return "Sự kiện '{$lockedEvent->title}' đã có người đặt vé nên không được phép xóa, chỉ cho phép hủy sự kiện.";
+            }
+
+            if (! $lockedEvent->isDraft()) {
+                return 'Chỉ cho phép xóa mềm sự kiện ở trạng thái Bản nháp và chưa phát sinh đơn hàng.';
+            }
+
+            $lockedEvent->delete();
+
+            return null;
+        });
+
+        if ($errorMessage !== null) {
+            return back()->with('error', $errorMessage);
+        }
+
+        return redirect()->route('admin.events.index')
+            ->with('success', "Đã chuyển sự kiện bản nháp '{$event->title}' vào thùng rác.");
+    }
+
+    /**
      * Cancel an event and cascade updates to pending orders, paid orders (refunded), and valid tickets.
      */
-    public function cancel(Event $event): RedirectResponse
+    public function cancel(Request $request, Event $event): RedirectResponse
     {
         $this->authorize('cancel', $event);
+
+        $request->validate([
+            'cancel_reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $reason = trim((string) $request->input('cancel_reason', ''));
+        if ($reason === '') {
+            $reason = 'Sự kiện bị hủy bởi Quản trị viên.';
+        }
+
+        $adminId = (int) $request->user()->id;
 
         /** @var Collection<int, Order> $refundedOrders */
         $refundedOrders = collect();
 
-        /** @var array{already_cancelled: bool, cancelled_orders: int, refunded_orders: int, cancelled_tickets: int} $summary */
-        $summary = DB::transaction(function () use ($event, &$refundedOrders): array {
+        /** @var array{already_cancelled: bool, ended: bool, cancelled_orders: int, refunded_orders: int, cancelled_tickets: int} $summary */
+        $summary = DB::transaction(function () use ($event, $adminId, $reason, &$refundedOrders): array {
             /** @var Event $lockedEvent */
             $lockedEvent = Event::where('id', $event->id)
                 ->lockForUpdate()
@@ -155,6 +203,17 @@ class EventController extends Controller
             if ($lockedEvent->isCancelled()) {
                 return [
                     'already_cancelled' => true,
+                    'ended' => false,
+                    'cancelled_orders' => 0,
+                    'refunded_orders' => 0,
+                    'cancelled_tickets' => 0,
+                ];
+            }
+
+            if ($lockedEvent->hasEnded()) {
+                return [
+                    'already_cancelled' => false,
+                    'ended' => true,
                     'cancelled_orders' => 0,
                     'refunded_orders' => 0,
                     'cancelled_tickets' => 0,
@@ -171,6 +230,7 @@ class EventController extends Controller
             if ($ticketTypeIds->isEmpty()) {
                 return [
                     'already_cancelled' => false,
+                    'ended' => false,
                     'cancelled_orders' => 0,
                     'refunded_orders' => 0,
                     'cancelled_tickets' => 0,
@@ -202,18 +262,30 @@ class EventController extends Controller
                 ->lockForUpdate()
                 ->get();
 
+            $refundByOrderId = [];
             foreach ($validTickets as $validTicket) {
                 $typeId = $validTicket->orderItem?->ticket_type_id;
                 if ($typeId !== null) {
                     $restoreByTicketType[$typeId] = ($restoreByTicketType[$typeId] ?? 0) + 1;
                 }
+
+                $orderId = $validTicket->orderItem?->order_id;
+                if ($orderId !== null) {
+                    $refundByOrderId[$orderId] = ($refundByOrderId[$orderId] ?? 0) + max(0, (int) ($validTicket->orderItem?->unit_price ?? 0));
+                }
             }
 
+            $now = now();
             $cancelledTicketsCount = 0;
             foreach ($validTickets->pluck('id')->chunk(500) as $ticketIdChunk) {
                 $cancelledTicketsCount += Ticket::whereIn('id', $ticketIdChunk)
                     ->update([
                         'status' => TicketStatus::CANCELLED->value,
+                        'qr_payload' => null,
+                        'qr_signature' => null,
+                        'cancelled_at' => $now,
+                        'cancelled_by' => $adminId,
+                        'cancel_reason' => $reason,
                     ]);
             }
 
@@ -227,12 +299,16 @@ class EventController extends Controller
             $refundedCount = 0;
             foreach ($paidOrders as $paidOrder) {
                 $isFree = ((int) $paidOrder->total_amount) === 0 || $paidOrder->payment_method === 'free';
-                $paidOrder->status = $isFree ? OrderStatus::CANCELLED : OrderStatus::REFUNDED;
-                $paidOrder->save();
+                $orderRefund = $isFree ? 0 : min((int) ($refundByOrderId[$paidOrder->id] ?? 0), $paidOrder->refundableAmount());
 
+                $paidOrder->status = $isFree ? OrderStatus::CANCELLED : OrderStatus::REFUNDED;
                 if (! $isFree) {
+                    $paidOrder->refunded_amount = (int) $paidOrder->refunded_amount + $orderRefund;
+                    $paidOrder->refunded_at = $now;
+                    $paidOrder->refund_reason = $reason;
                     $refundedCount++;
                 }
+                $paidOrder->save();
             }
 
             $refundedOrders = $paidOrders;
@@ -258,11 +334,16 @@ class EventController extends Controller
 
             return [
                 'already_cancelled' => false,
+                'ended' => false,
                 'cancelled_orders' => $pendingOrders->count(),
                 'refunded_orders' => $refundedCount,
                 'cancelled_tickets' => $cancelledTicketsCount,
             ];
         });
+
+        if ($summary['ended']) {
+            return back()->with('error', "Không thể hủy sự kiện '{$event->title}' vì sự kiện đã kết thúc, phải giữ nguyên lịch sử phục vụ thống kê và đối soát.");
+        }
 
         if ($summary['already_cancelled']) {
             return back()->with('warning', "Sự kiện '{$event->title}' đã ở trạng thái hủy trước đó.");
@@ -332,8 +413,19 @@ class EventController extends Controller
             );
         }
 
+        if ($event->hasEnded()) {
+            return back()->with(
+                'error',
+                "Không thể xóa vĩnh viễn sự kiện '{$event->title}' vì sự kiện đã kết thúc, cần giữ nguyên lịch sử thống kê và đối soát."
+            );
+        }
+
         $title = $event->title;
-        $event->forceDelete();
+        try {
+            $event->forceDelete();
+        } catch (BusinessException $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         return back()->with('success', "Đã xóa vĩnh viễn sự kiện '{$title}' và dọn sạch tệp đính kèm.");
     }
@@ -345,14 +437,18 @@ class EventController extends Controller
         $skippedCount = 0;
 
         foreach ($trashedEvents as $trashedEvent) {
-            if ($this->eventHasOrderItems($trashedEvent->id)) {
+            if ($this->eventHasOrderItems($trashedEvent->id) || $trashedEvent->hasEnded()) {
                 $skippedCount++;
 
                 continue;
             }
 
-            $trashedEvent->forceDelete();
-            $deletedCount++;
+            try {
+                $trashedEvent->forceDelete();
+                $deletedCount++;
+            } catch (BusinessException) {
+                $skippedCount++;
+            }
         }
 
         if ($skippedCount > 0) {

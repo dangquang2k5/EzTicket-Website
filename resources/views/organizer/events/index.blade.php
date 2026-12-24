@@ -112,7 +112,7 @@
                                         </form>
                                     @endif
 
-                                    @if ($event->isDraft())
+                                    @if ($event->isDraft() && ! $event->hasEnded())
                                         @if ($event->canBeSubmitted())
                                             <form method="POST" action="{{ route('organizer.events.submit', $event) }}" class="d-inline" onsubmit="return confirm('Bạn có chắc chắn muốn gửi duyệt sự kiện này đến Ban Quản Trị?');">
                                                 @csrf
@@ -122,10 +122,10 @@
                                             </form>
                                         @endif
 
-                                        <form method="POST" action="{{ route('organizer.events.destroy', $event) }}" class="d-inline" onsubmit="return confirm('Bạn có chắc chắn muốn xóa bản nháp sự kiện này?');">
+                                        <form method="POST" action="{{ route('organizer.events.destroy', $event) }}" class="d-inline" onsubmit="return confirm('Bạn có chắc chắn muốn xóa mềm bản nháp sự kiện này?');">
                                             @csrf
                                             @method('DELETE')
-                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Xóa">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Xóa mềm">
                                                 <i class="bi bi-trash"></i>
                                             </button>
                                         </form>

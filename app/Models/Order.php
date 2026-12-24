@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\OrderStatus;
+use App\Exceptions\BusinessException;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,6 +15,10 @@ class Order extends Model
 {
     use HasFactory;
 
+    protected $attributes = [
+        'refunded_amount' => 0,
+    ];
+
     protected $fillable = [
         'user_id',
         'order_code',
@@ -21,9 +26,12 @@ class Order extends Model
         'customer_email',
         'customer_phone',
         'total_amount',
+        'refunded_amount',
         'status',
         'payment_method',
         'paid_at',
+        'refunded_at',
+        'refund_reason',
         'expires_at',
     ];
 
@@ -31,10 +39,19 @@ class Order extends Model
     {
         return [
             'total_amount' => 'decimal:0',
+            'refunded_amount' => 'decimal:0',
             'status' => OrderStatus::class,
             'paid_at' => 'datetime',
+            'refunded_at' => 'datetime',
             'expires_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::deleting(function (): void {
+            throw new BusinessException('Không được phép xóa vật lý đơn hàng đã phát sinh trong hệ thống.');
+        });
     }
 
     public static function generateUniqueOrderCode(): string
@@ -79,6 +96,23 @@ class Order extends Model
     public function isRefunded(): bool
     {
         return $this->status === OrderStatus::REFUNDED;
+    }
+
+    public function isPartiallyRefunded(): bool
+    {
+        return $this->isPaid()
+            && (int) $this->refunded_amount > 0
+            && (int) $this->refunded_amount < (int) $this->total_amount;
+    }
+
+    public function netAmount(): int
+    {
+        return max(0, (int) $this->total_amount - (int) $this->refunded_amount);
+    }
+
+    public function refundableAmount(): int
+    {
+        return max(0, (int) $this->total_amount - (int) $this->refunded_amount);
     }
 
     public function isExpired(): bool

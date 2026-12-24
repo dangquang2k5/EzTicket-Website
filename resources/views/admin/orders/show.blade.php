@@ -4,6 +4,11 @@
 @section('page_title', 'Chi Tiết Đơn Hàng ' . $order->order_code)
 
 @section('content')
+@include('partials.form-errors')
+@php
+    $validTicketsCount = $order->tickets->filter(fn ($t) => $t->isValid())->count();
+    $usedTicketsCount = $order->tickets->filter(fn ($t) => $t->isUsed())->count();
+@endphp
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
     <div>
         <a href="{{ route('admin.orders.index') }}" class="btn btn-sm btn-outline-secondary mb-1">
@@ -13,9 +18,31 @@
             Mã Đơn: <span class="ticket-code-font text-primary">{{ $order->order_code }}</span>
         </h4>
     </div>
-    <span class="badge {{ $order->statusBadgeClass() }} fs-6 px-3 py-2">
-        {{ $order->statusLabel() }}
-    </span>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <span class="badge {{ $order->statusBadgeClass() }} fs-6 px-3 py-2">
+            {{ $order->statusLabel() }}
+        </span>
+        @if ($order->isPartiallyRefunded())
+            <span class="badge bg-info text-dark fs-6 px-3 py-2">Hoàn tiền một phần</span>
+        @endif
+
+        @if ($order->isPending())
+            <form method="POST" action="{{ route('admin.orders.cancel', $order->order_code) }}" onsubmit="return confirm('Xác nhận hủy đơn hàng chờ thanh toán này và hoàn trả số lượng vé đang giữ chỗ vào kho?');">
+                @csrf
+                <button type="submit" class="btn btn-outline-danger btn-sm fw-semibold">
+                    <i class="bi bi-x-circle me-1"></i> Hủy Đơn Giữ Chỗ
+                </button>
+            </form>
+        @elseif ($order->isPaid() && $validTicketsCount > 0)
+            <form method="POST" action="{{ route('admin.orders.refund', $order->order_code) }}" onsubmit="const r = prompt('Nhập lý do hoàn tiền đơn hàng ({{ $usedTicketsCount > 0 ? "hoàn tiền một phần cho {$validTicketsCount} vé chưa dùng, giữ nguyên {$usedTicketsCount} vé đã check-in" : "hoàn tiền toàn phần và hủy {$validTicketsCount} vé" }}):', 'Hoàn tiền theo yêu cầu hỗ trợ khách hàng.'); if (r === null) return false; this.querySelector('[name=refund_reason]').value = r; return true;">
+                @csrf
+                <input type="hidden" name="refund_reason" value="">
+                <button type="submit" class="btn btn-warning text-dark btn-sm fw-semibold">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i> {{ $usedTicketsCount > 0 ? "Hoàn Tiền Phần Vé Chưa Dùng ({$validTicketsCount} vé)" : 'Hoàn Tiền Toàn Bộ Đơn' }}
+                </button>
+            </form>
+        @endif
+    </div>
 </div>
 
 <div class="row g-4 mb-4">
@@ -32,6 +59,16 @@
                 @if ($order->isPaid() || $order->isRefunded())
                     <li><span class="text-muted">Thời điểm thanh toán:</span> <strong class="text-success">{{ $order->paid_at?->format('H:i:s - d/m/Y') }}</strong></li>
                     <li><span class="text-muted">Phương thức:</span> <span class="badge bg-light text-dark border">{{ $order->paymentMethodLabel() }}</span></li>
+                    @if ((int) $order->refunded_amount > 0)
+                        <li><span class="text-muted">Số tiền đã hoàn:</span> <strong class="text-danger">{{ number_format($order->refunded_amount, 0, ',', '.') }} đ</strong></li>
+                        <li><span class="text-muted">Doanh thu thực thu:</span> <strong class="text-primary">{{ number_format($order->netAmount(), 0, ',', '.') }} đ</strong></li>
+                        @if ($order->refunded_at)
+                            <li><span class="text-muted">Hoàn tiền lúc:</span> <strong class="text-dark">{{ $order->refunded_at->format('H:i:s - d/m/Y') }}</strong></li>
+                        @endif
+                        @if ($order->refund_reason)
+                            <li><span class="text-muted">Lý do hoàn:</span> <span class="text-dark">{{ $order->refund_reason }}</span></li>
+                        @endif
+                    @endif
                 @elseif ($order->isPending())
                     <li><span class="text-muted">Hết hạn giữ chỗ:</span> <strong class="text-danger">{{ $order->expires_at?->format('H:i:s - d/m/Y') }}</strong></li>
                 @endif
@@ -91,6 +128,20 @@
                                 {{ number_format($order->total_amount, 0, ',', '.') }} đ
                             </td>
                         </tr>
+                        @if ((int) $order->refunded_amount > 0)
+                            <tr>
+                                <td colspan="3" class="text-end pt-1 text-danger small fw-semibold">Số tiền đã hoàn trả:</td>
+                                <td class="text-end pt-1 text-danger fw-bold text-nowrap">
+                                    -{{ number_format($order->refunded_amount, 0, ',', '.') }} đ
+                                </td>
+                            </tr>
+                            <tr>
+                                <td colspan="3" class="text-end pt-1 fw-bold">Giá trị thực thu còn lại:</td>
+                                <td class="text-end pt-1 fw-bold text-success text-nowrap">
+                                    {{ number_format($order->netAmount(), 0, ',', '.') }} đ
+                                </td>
+                            </tr>
+                        @endif
                     </tfoot>
                 </table>
             </div>
@@ -139,7 +190,29 @@
                                     </div>
                                 @elseif ($ticket->isCancelled())
                                     <div class="mt-2 pt-2 border-top small text-danger">
-                                        <i class="bi bi-x-circle me-1"></i>Vé đã bị vô hiệu hóa, không còn giá trị check-in.
+                                        <div><i class="bi bi-x-circle me-1"></i>Vé đã bị vô hiệu hóa, không còn giá trị check-in.</div>
+                                        @if ($ticket->cancelled_at)
+                                            <div class="text-muted mt-1">
+                                                Hủy lúc: <strong class="text-dark">{{ $ticket->cancelled_at->format('H:i - d/m/Y') }}</strong>
+                                                @if ($ticket->cancelledBy)
+                                                    bởi <strong class="text-dark">{{ $ticket->cancelledBy->name }}</strong>
+                                                @endif
+                                            </div>
+                                        @endif
+                                        @if ($ticket->cancel_reason)
+                                            <div class="text-muted">Lý do: <span class="text-dark">{{ $ticket->cancel_reason }}</span></div>
+                                        @endif
+                                    </div>
+                                @elseif ($ticket->isValid() && $order->isPaid())
+                                    <div class="mt-2 pt-2 border-top d-flex justify-content-between align-items-center gap-2">
+                                        <small class="text-success"><i class="bi bi-qr-code me-1"></i>Chưa sử dụng</small>
+                                        <form method="POST" action="{{ route('admin.tickets.cancel', $ticket) }}" onsubmit="const r = prompt('Nhập lý do hủy vé {{ $ticket->ticket_code }} (vô hiệu hóa mã QR & hoàn tiền vé nếu đủ điều kiện):', 'Hủy vé theo yêu cầu của khách hàng.'); if (r === null) return false; this.querySelector('[name=cancel_reason]').value = r; return true;">
+                                            @csrf
+                                            <input type="hidden" name="cancel_reason" value="">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2">
+                                                <i class="bi bi-slash-circle me-1"></i>Hủy vé này
+                                            </button>
+                                        </form>
                                     </div>
                                 @endif
                             </div>

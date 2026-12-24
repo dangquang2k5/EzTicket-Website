@@ -23,6 +23,8 @@ Route::prefix('organizer')
         Route::resource('events.ticket-types', TicketTypeController::class)
             ->shallow()
             ->except(['index', 'show']);
+        Route::post('ticket-types/{ticket_type}/stop-sale', [TicketTypeController::class, 'stopSale'])->name('ticket-types.stop-sale');
+        Route::post('ticket-types/{ticket_type}/reopen-sale', [TicketTypeController::class, 'reopenSale'])->name('ticket-types.reopen-sale');
 
         // Orders of Organizer's events
         Route::get('orders', [OrderController::class, 'index'])->name('orders.index');

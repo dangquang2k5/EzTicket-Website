@@ -22,7 +22,7 @@
             <div style="background: #fef2f2; border-left: 4px solid #dc2626; padding: 12px 16px; margin: 16px 0; border-radius: 4px;">
                 <strong>Mã đơn hàng:</strong> {{ $order->order_code }}<br>
                 @if (! $isFreeOrder)
-                    <strong>Số tiền hoàn trả:</strong> {{ number_format($order->total_amount, 0, ',', '.') }} đ<br>
+                    <strong>Số tiền hoàn trả:</strong> {{ number_format((int) $order->refunded_amount > 0 ? $order->refunded_amount : $order->total_amount, 0, ',', '.') }} đ<br>
                 @endif
                 <strong>Trạng thái đơn hàng:</strong> {{ $order->statusLabel() }}
             </div>

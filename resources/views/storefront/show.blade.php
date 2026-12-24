@@ -113,9 +113,10 @@
                         <div class="d-flex flex-column gap-3 mb-4">
                             @foreach ($event->ticketTypes as $type)
                                 @php
-                                    $isUpcomingSale = $now->lt($type->sale_start);
-                                    $isSaleEnded = $now->gt($type->sale_end);
-                                    $inSalePeriod = ! $isUpcomingSale && ! $isSaleEnded;
+                                    $isStopped = ! $type->is_active;
+                                    $isUpcomingSale = ! $isStopped && $now->lt($type->sale_start);
+                                    $isSaleEnded = ! $isStopped && $now->gt($type->sale_end);
+                                    $inSalePeriod = ! $isStopped && ! $isUpcomingSale && ! $isSaleEnded;
                                     $alreadyHeld = (int) ($heldQuantitiesByType[$type->id] ?? 0);
                                     $remainingQuota = max(0, $type->max_per_order - $alreadyHeld);
                                     $availableQty = min($remainingQuota, $type->remaining);
@@ -142,7 +143,9 @@
                                                 @endif
                                             </div>
                                         </div>
-                                        @if ($isUpcomingSale)
+                                        @if ($isStopped)
+                                            <span class="badge bg-secondary">Ngừng bán</span>
+                                        @elseif ($isUpcomingSale)
                                             <span class="badge bg-info text-dark">Sắp mở bán</span>
                                         @elseif ($isSaleEnded)
                                             <span class="badge bg-secondary">Đã đóng bán</span>

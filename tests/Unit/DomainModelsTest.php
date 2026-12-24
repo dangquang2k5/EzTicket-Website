@@ -11,7 +11,7 @@ use App\Models\Order;
 use App\Models\Ticket;
 use App\Models\TicketType;
 use App\Models\User;
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase;
 
 class DomainModelsTest extends TestCase
 {
@@ -77,5 +77,53 @@ class DomainModelsTest extends TestCase
         $this->assertSame('bg-secondary', $emptyEvent->statusBadgeClass());
         $this->assertSame('', $emptyUser->roleLabel());
         $this->assertSame('badge-role-customer', $emptyUser->roleBadgeClass());
+    }
+
+    public function test_order_refund_helpers_and_ticket_type_sale_state(): void
+    {
+        $order = new Order([
+            'total_amount' => 600000,
+            'refunded_amount' => 200000,
+            'status' => OrderStatus::PAID->value,
+        ]);
+
+        $this->assertTrue($order->isPartiallyRefunded());
+        $this->assertSame(400000, $order->netAmount());
+        $this->assertSame(400000, $order->refundableAmount());
+
+        $fullyRefunded = new Order([
+            'total_amount' => 600000,
+            'refunded_amount' => 600000,
+            'status' => OrderStatus::REFUNDED->value,
+        ]);
+
+        $this->assertFalse($fullyRefunded->isPartiallyRefunded());
+        $this->assertSame(0, $fullyRefunded->netAmount());
+        $this->assertSame(0, $fullyRefunded->refundableAmount());
+
+        $event = new Event([
+            'status' => EventStatus::PUBLISHED->value,
+            'start_time' => now()->addDays(5),
+            'end_time' => now()->addDays(5)->addHours(3),
+        ]);
+
+        $ticketType = new TicketType([
+            'quantity' => 50,
+            'sold' => 10,
+            'sale_start' => now()->subDay(),
+            'sale_end' => now()->addDays(3),
+            'is_active' => true,
+        ]);
+        $ticketType->setRelation('event', $event);
+        $this->assertTrue($ticketType->isOnSale());
+
+        $ticketType->is_active = false;
+        $this->assertFalse($ticketType->isOnSale());
+
+        $cancelledTicket = new Ticket([
+            'ticket_code' => 'TKT-UNITCANCEL',
+            'status' => TicketStatus::CANCELLED->value,
+        ]);
+        $this->assertFalse($cancelledTicket->hasValidQrSignature());
     }
 }

@@ -12,6 +12,7 @@ use App\Models\Ticket;
 use App\Models\Venue;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
@@ -125,14 +126,33 @@ class EventController extends Controller
     {
         $this->authorize('delete', $event);
 
-        if (! $event->isDraft()) {
-            return back()->with('error', 'Chỉ có thể xóa sự kiện khi ở trạng thái Bản nháp.');
+        $errorMessage = DB::transaction(function () use ($event): ?string {
+            /** @var Event $lockedEvent */
+            $lockedEvent = Event::where('id', $event->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedEvent->hasEnded()) {
+                return 'Không thể xóa sự kiện đã kết thúc để giữ nguyên lịch sử phục vụ thống kê và đối soát.';
+            }
+
+            if ($lockedEvent->hasOrders()) {
+                return 'Sự kiện đã có người đặt vé nên không được phép xóa, chỉ cho phép hủy sự kiện.';
+            }
+
+            if (! $lockedEvent->isDraft()) {
+                return 'Chỉ có thể xóa mềm sự kiện khi ở trạng thái Bản nháp và chưa phát sinh đơn hàng.';
+            }
+
+            $lockedEvent->delete();
+
+            return null;
+        });
+
+        if ($errorMessage !== null) {
+            return back()->with('error', $errorMessage);
         }
 
-        $event->delete();
-
         return redirect()->route('organizer.events.index')
-            ->with('success', 'Đã xóa sự kiện bản nháp thành công.');
+            ->with('success', 'Đã xóa mềm sự kiện bản nháp thành công.');
     }
 
     public function submit(Event $event): RedirectResponse

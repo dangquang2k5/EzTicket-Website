@@ -102,6 +102,9 @@
                                     <span class="badge {{ $event->statusBadgeClass() }} px-2 py-1">
                                         {{ $event->statusLabel() }}
                                     </span>
+                                    @if (! $event->trashed() && $event->hasEnded())
+                                        <span class="badge bg-dark-subtle text-dark border ms-1">Đã kết thúc</span>
+                                    @endif
                                 </td>
                                 <td class="text-end pe-3 text-nowrap">
                                     @if ($event->trashed())
@@ -140,8 +143,18 @@
                                             </form>
                                         @endif
 
+                                        @if ($event->isDraft() && ! $event->hasEnded())
+                                            <form method="POST" action="{{ route('admin.events.destroy', $event) }}" class="d-inline" onsubmit="return confirm('Chuyển sự kiện bản nháp này vào thùng rác (xóa mềm)?');">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="btn btn-sm btn-outline-secondary" title="Xóa mềm bản nháp">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </form>
+                                        @endif
+
                                         @can('cancel', $event)
-                                            <form method="POST" action="{{ route('admin.events.cancel', $event) }}" class="d-inline" onsubmit="return confirm('CẢNH BÁO: Hủy sự kiện sẽ tự động hủy các đơn chờ thanh toán, hoàn tiền các đơn đã thanh toán và vô hiệu hóa toàn bộ vé hợp lệ. Bạn có chắc chắn muốn HỦY sự kiện này không?');">
+                                            <form method="POST" action="{{ route('admin.events.cancel', $event) }}" class="d-inline" onsubmit="return confirm('CẢNH BÁO: Hủy sự kiện sẽ tự động hủy các đơn chờ thanh toán, hoàn tiền các đơn đã thanh toán và vô hiệu hóa toàn bộ vé chưa sử dụng. Bạn có chắc chắn muốn HỦY sự kiện này không?');">
                                                 @csrf
                                                 <button type="submit" class="btn btn-sm btn-outline-danger" title="Hủy sự kiện">
                                                     <i class="bi bi-slash-circle"></i>

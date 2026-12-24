@@ -71,11 +71,17 @@
                                 </td>
                                 <td class="fw-bold text-dark">
                                     {{ number_format($order->total_amount, 0, ',', '.') }} đ
+                                    @if ((int) $order->refunded_amount > 0)
+                                        <div class="small text-info-emphasis fw-normal">Đã hoàn: {{ number_format($order->refunded_amount, 0, ',', '.') }} đ</div>
+                                    @endif
                                 </td>
                                 <td>
                                     <span class="badge {{ $order->statusBadgeClass() }} px-2 py-1">
                                         {{ $order->statusLabel() }}
                                     </span>
+                                    @if ($order->isPartiallyRefunded())
+                                        <span class="badge bg-info-subtle text-info-emphasis border ms-1">Hoàn một phần</span>
+                                    @endif
                                 </td>
                                 <td class="small text-muted">
                                     {{ $order->created_at->format('H:i - d/m/Y') }}

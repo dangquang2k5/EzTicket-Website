@@ -55,6 +55,16 @@
                     <i class="bi bi-send me-1"></i> Chưa đủ điều kiện gửi duyệt
                 </button>
             @endif
+
+            @if ($event->canBeSoftDeleted())
+                <form method="POST" action="{{ route('organizer.events.destroy', $event) }}" onsubmit="return confirm('Bạn có chắc chắn muốn xóa mềm bản nháp sự kiện này?');">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit" class="btn btn-sm btn-outline-danger">
+                        <i class="bi bi-trash me-1"></i> Xóa bản nháp
+                    </button>
+                </form>
+            @endif
         @endif
     </div>
 </div>
@@ -128,7 +138,7 @@
                                 <th class="text-center">Số lượng</th>
                                 <th class="text-center">Đã bán</th>
                                 <th class="text-center">Còn lại</th>
-                                @if ($event->canBeEdited())
+                                @if (! $event->isCancelled() && ! $event->hasEnded())
                                     <th class="text-end">Thao tác</th>
                                 @endif
                             </tr>
@@ -137,7 +147,12 @@
                             @foreach ($event->ticketTypes as $type)
                                 <tr>
                                     <td>
-                                        <div class="fw-bold text-dark">{{ $type->name }}</div>
+                                        <div class="d-flex align-items-center gap-1 flex-wrap">
+                                            <span class="fw-bold text-dark">{{ $type->name }}</span>
+                                            @if (! $type->is_active)
+                                                <span class="badge bg-secondary">Ngừng bán</span>
+                                            @endif
+                                        </div>
                                         <small class="text-muted">Tối đa: {{ $type->max_per_order }} vé/TK &bull; Đóng: {{ $type->sale_end->format('H:i d/m') }}</small>
                                         @if ($type->description)
                                             <div class="small text-secondary mt-1">{{ \Illuminate\Support\Str::limit($type->description, 90) }}</div>
@@ -156,12 +171,31 @@
                                     <td class="text-center fw-semibold">{{ number_format($type->quantity) }}</td>
                                     <td class="text-center text-success fw-semibold">{{ number_format($type->sold) }}</td>
                                     <td class="text-center text-secondary fw-semibold">{{ number_format($type->remaining) }}</td>
-                                    @if ($event->canBeEdited())
+                                    @if (! $event->isCancelled() && ! $event->hasEnded())
                                         <td class="text-end text-nowrap">
-                                            <a href="{{ route('organizer.ticket-types.edit', $type) }}" class="btn btn-sm btn-outline-primary" title="Sửa">
-                                                <i class="bi bi-pencil"></i>
-                                            </a>
-                                            @if ($type->sold === 0 && ($type->order_items_count ?? 0) === 0)
+                                            @if ($event->canBeEdited())
+                                                <a href="{{ route('organizer.ticket-types.edit', $type) }}" class="btn btn-sm btn-outline-primary" title="Sửa">
+                                                    <i class="bi bi-pencil"></i>
+                                                </a>
+                                            @endif
+
+                                            @if ($type->is_active)
+                                                <form method="POST" action="{{ route('organizer.ticket-types.stop-sale', $type) }}" class="d-inline" onsubmit="return confirm('Xác nhận ngừng bán loại vé này? Khách hàng sẽ không thể đặt thêm, các vé đã mua vẫn giữ nguyên hiệu lực.');">
+                                                    @csrf
+                                                    <button type="submit" class="btn btn-sm btn-outline-warning text-dark" title="Ngừng bán">
+                                                        <i class="bi bi-pause-circle"></i>
+                                                    </button>
+                                                </form>
+                                            @else
+                                                <form method="POST" action="{{ route('organizer.ticket-types.reopen-sale', $type) }}" class="d-inline" onsubmit="return confirm('Xác nhận mở bán lại loại vé này?');">
+                                                    @csrf
+                                                    <button type="submit" class="btn btn-sm btn-outline-success" title="Mở bán lại">
+                                                        <i class="bi bi-play-circle"></i>
+                                                    </button>
+                                                </form>
+                                            @endif
+
+                                            @if ($event->canBeEdited() && $type->sold === 0 && ($type->order_items_count ?? 0) === 0)
                                                 <form method="POST" action="{{ route('organizer.ticket-types.destroy', $type) }}" class="d-inline" onsubmit="return confirm('Bạn có chắc chắn muốn xóa loại vé này?');">
                                                     @csrf
                                                     @method('DELETE')

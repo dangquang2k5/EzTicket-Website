@@ -61,6 +61,9 @@
                     <div>
                         <h6 class="fw-bold text-success mb-1">
                             {{ $order->payment_method === 'free' ? 'Đăng ký vé miễn phí hoàn tất!' : 'Thanh toán hoàn tất!' }}
+                            @if ($order->isPartiallyRefunded())
+                                <span class="badge bg-info text-dark ms-1">Đã hoàn một phần: {{ number_format($order->refunded_amount, 0, ',', '.') }} đ</span>
+                            @endif
                         </h6>
                         <small class="text-muted">
                             Hình thức: <strong>{{ $order->paymentMethodLabel() }}</strong> &bull; Thời gian: {{ $order->paid_at?->format('H:i - d/m/Y') }}.
@@ -73,8 +76,10 @@
                 <div class="card-body p-3 d-flex align-items-center gap-3">
                     <i class="bi bi-arrow-counterclockwise fs-3 text-info"></i>
                     <div>
-                        <h6 class="fw-bold text-dark mb-1">Đơn hàng đã chuyển hoàn tiền (Sự kiện bị hủy)</h6>
-                        <small class="text-secondary">Sự kiện của đơn hàng này đã bị hủy, các vé đã được vô hiệu hóa và giao dịch được ghi nhận hoàn tiền.</small>
+                        <h6 class="fw-bold text-dark mb-1">Đơn hàng đã chuyển hoàn tiền ({{ number_format((int) $order->refunded_amount > 0 ? $order->refunded_amount : $order->total_amount, 0, ',', '.') }} đ)</h6>
+                        <small class="text-secondary">
+                            {{ $order->refund_reason ?: 'Các vé chưa sử dụng của đơn hàng đã được vô hiệu hóa và giao dịch được ghi nhận hoàn tiền.' }}
+                        </small>
                     </div>
                 </div>
             </div>
@@ -129,6 +134,14 @@
                                         {{ number_format($order->total_amount, 0, ',', '.') }} đ
                                     </td>
                                 </tr>
+                                @if ((int) $order->refunded_amount > 0)
+                                    <tr>
+                                        <td colspan="3" class="text-end pt-1 small text-danger fw-semibold">Đã hoàn tiền:</td>
+                                        <td class="text-end pt-1 text-danger fw-bold">
+                                            -{{ number_format($order->refunded_amount, 0, ',', '.') }} đ
+                                        </td>
+                                    </tr>
+                                @endif
                             </tfoot>
                         </table>
                     </div>
@@ -239,7 +252,14 @@
 
                                 <div class="p-3 bg-white rounded border text-center my-2">
                                     <div class="mb-2">
-                                        <img src="{{ ($qrTicketService ?? app(\App\Services\QrTicketService::class))->svgDataUri($ticket) }}" alt="QR Code {{ $ticket->ticket_code }}" class="img-fluid bg-white p-1 rounded border shadow-sm {{ $ticket->isCancelled() ? 'opacity-25' : '' }}" style="max-width: 130px; aspect-ratio: 1/1;" />
+                                        @if ($ticket->isCancelled())
+                                            <div class="d-inline-flex flex-column align-items-center justify-content-center border rounded bg-light text-danger p-2" style="width: 130px; height: 130px;">
+                                                <i class="bi bi-qr-code fs-2 opacity-50"></i>
+                                                <small class="fw-semibold mt-1" style="font-size: 0.72rem;">Mã QR đã vô hiệu</small>
+                                            </div>
+                                        @else
+                                            <img src="{{ ($qrTicketService ?? app(\App\Services\QrTicketService::class))->svgDataUri($ticket) }}" alt="QR Code {{ $ticket->ticket_code }}" class="img-fluid bg-white p-1 rounded border shadow-sm" style="max-width: 130px; aspect-ratio: 1/1;" />
+                                        @endif
                                     </div>
                                     <small class="text-muted d-block text-uppercase letter-spacing-1 mb-1" style="font-size: 0.75rem;">Mã vé điểm danh</small>
                                     <span class="ticket-code-font fs-4 text-primary fw-bold letter-spacing-1 d-block">
@@ -267,9 +287,14 @@
                                             <i class="bi bi-check-all me-1"></i> Đã soát vé lúc: {{ $ticket->checked_in_at?->format('H:i d/m/Y') }}
                                         </small>
                                     @elseif ($ticket->isCancelled())
-                                        <small class="text-danger fw-semibold">
-                                            <i class="bi bi-x-circle me-1"></i> Vé đã bị hủy
-                                        </small>
+                                        <div>
+                                            <small class="text-danger fw-semibold d-block">
+                                                <i class="bi bi-x-circle me-1"></i> Vé đã bị hủy
+                                            </small>
+                                            @if ($ticket->cancel_reason)
+                                                <small class="text-muted d-block" style="font-size: 0.75rem;">Lý do: {{ $ticket->cancel_reason }}</small>
+                                            @endif
+                                        </div>
                                     @else
                                         <small class="text-success fw-semibold">
                                             <i class="bi bi-check2-circle me-1"></i> Sẵn sàng sử dụng

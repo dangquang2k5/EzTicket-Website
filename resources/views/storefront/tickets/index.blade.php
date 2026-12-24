@@ -37,7 +37,14 @@
                             <!-- Ticket Code Monospace Box with QR -->
                             <div class="p-3 bg-light rounded-3 border text-center my-3">
                                 <div class="mb-2">
-                                    <img src="{{ ($qrTicketService ?? app(\App\Services\QrTicketService::class))->svgDataUri($ticket) }}" alt="QR Code {{ $ticket->ticket_code }}" class="img-fluid bg-white p-2 rounded border shadow-sm {{ $ticket->isCancelled() ? 'opacity-25' : '' }}" style="max-width: 140px; aspect-ratio: 1/1;" />
+                                    @if ($ticket->isCancelled())
+                                        <div class="d-inline-flex flex-column align-items-center justify-content-center border rounded bg-white text-danger p-2" style="width: 140px; height: 140px;">
+                                            <i class="bi bi-qr-code fs-2 opacity-50"></i>
+                                            <small class="fw-semibold mt-1" style="font-size: 0.75rem;">Mã QR đã vô hiệu</small>
+                                        </div>
+                                    @else
+                                        <img src="{{ ($qrTicketService ?? app(\App\Services\QrTicketService::class))->svgDataUri($ticket) }}" alt="QR Code {{ $ticket->ticket_code }}" class="img-fluid bg-white p-2 rounded border shadow-sm" style="max-width: 140px; aspect-ratio: 1/1;" />
+                                    @endif
                                 </div>
                                 <small class="text-muted d-block text-uppercase letter-spacing-1 mb-1">Mã Vé Điểm Danh / Check-in</small>
                                 <span class="ticket-code-font fs-3 text-primary fw-bold letter-spacing-2">
@@ -66,7 +73,10 @@
                                     </div>
                                 @elseif ($ticket->isCancelled())
                                     <div class="p-2 rounded bg-danger bg-opacity-10 text-danger small fw-semibold mb-2">
-                                        <i class="bi bi-x-circle-fill me-1"></i> Vé đã bị hủy, không còn hiệu lực sử dụng
+                                        <div><i class="bi bi-x-circle-fill me-1"></i> Vé đã bị hủy, không còn hiệu lực sử dụng</div>
+                                        @if ($ticket->cancel_reason)
+                                            <div class="fw-normal text-secondary mt-1">Lý do: {{ $ticket->cancel_reason }}</div>
+                                        @endif
                                     </div>
                                 @else
                                     <div class="mb-2">

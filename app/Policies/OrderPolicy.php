@@ -48,7 +48,16 @@ class OrderPolicy
      */
     public function cancel(User $user, Order $order): bool
     {
-        return $user->id === $order->user_id
-            && $order->isPending();
+        return $order->isPending()
+            && ($user->isAdmin() || $user->id === $order->user_id);
+    }
+
+    /**
+     * Determine whether the user can refund a paid order.
+     */
+    public function refund(User $user, Order $order): bool
+    {
+        return $user->isAdmin()
+            && $order->isPaid();
     }
 }

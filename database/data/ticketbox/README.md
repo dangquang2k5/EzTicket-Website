@@ -4,7 +4,7 @@ Thư mục này chứa bộ dữ liệu sự kiện thật được chuyển t�
 [EzTicket-Website](https://github.com/dangquang2k5/EzTicket-Website) về đúng
 schema của ứng dụng Laravel trong repo này.
 
-- Nguồn: nhánh `develop-Frontend`, commit `e6db91a`, thư mục `importDataTicketBox/`
+- Nguồn: nhánh `main`, thư mục `importDataTicketBox/`
   (`ticketbox_merged.json` do nhóm EzTicket thu thập từ ticketbox.vn).
 - Bản gốc được giữ nguyên tại `source/ticketbox_merged.json` để đối chiếu.
 - Ảnh banner được tải từ Cloudinary của bộ dữ liệu gốc, xử lý thành ảnh ngang
@@ -16,7 +16,7 @@ schema của ứng dụng Laravel trong repo này.
 database/data/ticketbox/
 ├── source/ticketbox_merged.json  # dữ liệu gốc (69 sự kiện)
 ├── build-events.php              # script chuyển đổi dữ liệu gốc -> events.json
-├── events.json                   # 14 sự kiện đã map sang schema của app
+├── events.json                   # 69 sự kiện đã map sang schema của app
 └── images/                       # banner 16:9 (được copy sang storage khi seed)
 ```
 

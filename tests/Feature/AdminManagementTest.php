@@ -503,7 +503,8 @@ class AdminManagementTest extends TestCase
         // Running seeder a second time is idempotent
         $this->seed(DatabaseSeeder::class);
 
-        $this->assertDatabaseCount('events', 14);
+        $expectedEventsCount = count(json_decode((string) file_get_contents(database_path('data/ticketbox/events.json')), true)['events'] ?? []);
+        $this->assertDatabaseCount('events', $expectedEventsCount);
         foreach (Event::all() as $event) {
             $this->assertNotEmpty($event->banner_path);
             Storage::disk('public')->assertExists($event->banner_path);

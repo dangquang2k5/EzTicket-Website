@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Exceptions\BusinessException;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -26,6 +27,13 @@ class OrderItem extends Model
             'unit_price' => 'decimal:0',
             'subtotal' => 'decimal:0',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::deleting(function (): void {
+            throw new BusinessException('Không được phép xóa vật lý chi tiết đơn hàng đã phát sinh.');
+        });
     }
 
     public function order(): BelongsTo

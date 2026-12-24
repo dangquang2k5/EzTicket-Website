@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Exceptions\BusinessException;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -11,6 +12,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class TicketType extends Model
 {
     use HasFactory;
+
+    protected $attributes = [
+        'is_active' => true,
+    ];
 
     protected $fillable = [
         'event_id',
@@ -23,6 +28,7 @@ class TicketType extends Model
         'sale_start',
         'sale_end',
         'max_per_order',
+        'is_active',
     ];
 
     protected function casts(): array
@@ -34,7 +40,17 @@ class TicketType extends Model
             'max_per_order' => 'integer',
             'sale_start' => 'datetime',
             'sale_end' => 'datetime',
+            'is_active' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::deleting(function (TicketType $ticketType): void {
+            if ($ticketType->hasOrders()) {
+                throw new BusinessException("Loại vé '{$ticketType->name}' đã có người đặt nên không được phép xóa.");
+            }
+        });
     }
 
     // Accessor: remaining = quantity - sold
@@ -45,9 +61,14 @@ class TicketType extends Model
         );
     }
 
+    public function hasOrders(): bool
+    {
+        return $this->sold > 0 || $this->orderItems()->exists();
+    }
+
     public function isOnSale(): bool
     {
-        if (! $this->event) {
+        if (! $this->is_active || ! $this->event) {
             return false;
         }
 

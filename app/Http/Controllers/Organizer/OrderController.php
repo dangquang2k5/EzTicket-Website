@@ -59,6 +59,7 @@ class OrderController extends Controller
             'orderItems.ticketType.event.venue',
             'tickets.orderItem.ticketType',
             'tickets.checkedInBy',
+            'tickets.cancelledBy',
         ]);
 
         return view('organizer.orders.show', compact('order'));

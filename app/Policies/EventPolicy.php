@@ -25,7 +25,7 @@ class EventPolicy
     public function update(User $user, Event $event): bool
     {
         if ($user->isAdmin()) {
-            return true;
+            return $event->canBeEdited();
         }
 
         return $user->isOrganizer()
@@ -88,7 +88,7 @@ class EventPolicy
     {
         return $user->isAdmin()
             && ! $event->isCancelled()
-            && ! $event->isDraft()
+            && (! $event->isDraft() || $event->hasOrders())
             && ! $event->hasEnded();
     }
 }

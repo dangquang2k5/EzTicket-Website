@@ -13,10 +13,23 @@
         <h4 class="fw-bold mb-0 text-dark">{{ $event->title }}</h4>
     </div>
 
-    <div class="d-flex gap-2 align-items-center">
+    <div class="d-flex gap-2 align-items-center flex-wrap">
         <span class="badge {{ $event->statusBadgeClass() }} fs-6 px-3 py-2">
             {{ $event->statusLabel() }}
         </span>
+        @if ($event->hasEnded())
+            <span class="badge bg-dark fs-6 px-3 py-2">Đã kết thúc</span>
+        @endif
+
+        @if ($event->canBeSoftDeleted())
+            <form method="POST" action="{{ route('admin.events.destroy', $event) }}" onsubmit="return confirm('Bạn có chắc chắn muốn xóa mềm sự kiện bản nháp này?');">
+                @csrf
+                @method('DELETE')
+                <button type="submit" class="btn btn-outline-secondary">
+                    <i class="bi bi-trash me-1"></i> Xóa Mềm Bản Nháp
+                </button>
+            </form>
+        @endif
 
         @if ($event->isPending())
             <form method="POST" action="{{ route('admin.events.approve', $event) }}" onsubmit="return confirm('Bạn có chắc chắn muốn phê duyệt sự kiện này để mở bán công khai?');">
@@ -105,7 +118,11 @@
                                 <th class="text-center">Số lượng</th>
                                 <th class="text-center">Đã bán</th>
                                 <th class="text-center">Còn lại</th>
+                                <th>Trạng thái bán</th>
                                 <th>Thời gian mở bán</th>
+                                @if (! $event->isCancelled() && ! $event->hasEnded())
+                                    <th class="text-end">Thao tác</th>
+                                @endif
                             </tr>
                         </thead>
                         <tbody>
@@ -135,9 +152,37 @@
                                     <td class="text-center fw-semibold">{{ number_format($type->quantity) }}</td>
                                     <td class="text-center text-success fw-semibold">{{ number_format($type->sold) }}</td>
                                     <td class="text-center text-secondary fw-semibold">{{ number_format($type->remaining) }}</td>
+                                    <td>
+                                        @if (! $type->is_active)
+                                            <span class="badge bg-secondary">Ngừng bán</span>
+                                        @elseif ($type->remaining <= 0)
+                                            <span class="badge bg-danger">Hết vé</span>
+                                        @else
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle">Đang mở</span>
+                                        @endif
+                                    </td>
                                     <td class="small text-muted text-nowrap">
                                         {{ $type->sale_start->format('H:i d/m/Y') }} - {{ $type->sale_end->format('H:i d/m/Y') }}
                                     </td>
+                                    @if (! $event->isCancelled() && ! $event->hasEnded())
+                                        <td class="text-end text-nowrap">
+                                            @if ($type->is_active)
+                                                <form method="POST" action="{{ route('admin.ticket-types.stop-sale', $type) }}" class="d-inline" onsubmit="return confirm('Xác nhận tạm ngừng bán loại vé này? Các vé đã mua trước đó vẫn giữ nguyên hiệu lực.');">
+                                                    @csrf
+                                                    <button type="submit" class="btn btn-sm btn-outline-warning text-dark" title="Ngừng bán">
+                                                        <i class="bi bi-pause-circle"></i> Ngừng bán
+                                                    </button>
+                                                </form>
+                                            @else
+                                                <form method="POST" action="{{ route('admin.ticket-types.reopen-sale', $type) }}" class="d-inline" onsubmit="return confirm('Xác nhận mở bán lại loại vé này?');">
+                                                    @csrf
+                                                    <button type="submit" class="btn btn-sm btn-outline-success" title="Mở bán lại">
+                                                        <i class="bi bi-play-circle"></i> Mở bán lại
+                                                    </button>
+                                                </form>
+                                            @endif
+                                        </td>
+                                    @endif
                                 </tr>
                             @endforeach
                         </tbody>
