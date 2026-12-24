@@ -503,7 +503,11 @@ class AdminManagementTest extends TestCase
         // Running seeder a second time is idempotent
         $this->seed(DatabaseSeeder::class);
 
-        $this->assertGreaterThan(0, Event::count());
+        $this->assertDatabaseCount('events', 14);
+        foreach (Event::all() as $event) {
+            $this->assertNotEmpty($event->banner_path);
+            Storage::disk('public')->assertExists($event->banner_path);
+        }
         $this->assertGreaterThan(0, Ticket::count());
         $this->assertSame($orderCountAfterFirstSeed, Order::count());
     }

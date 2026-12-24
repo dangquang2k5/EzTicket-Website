@@ -82,6 +82,13 @@ class TicketboxEventSeeder extends Seeder
         $updated = 0;
 
         foreach ($eventsData as $data) {
+            $bannerPath = $this->publishBanner($data, $imageSourceDir);
+            if ($bannerPath === null) {
+                $this->command?->warn('Bỏ qua sự kiện thiếu ảnh: '.$data['title']);
+
+                continue;
+            }
+
             $organizer = $this->seedOrganizer($data['organizer']);
             $venue = $this->seedVenue($data['venue'], $data['ticket_types']);
             $category = $categories[$data['category']] ?? reset($categories);
@@ -91,8 +98,6 @@ class TicketboxEventSeeder extends Seeder
             if ($end->lessThanOrEqualTo($start)) {
                 $end = $start->copy()->addHours(2);
             }
-
-            $bannerPath = $this->publishBanner($data, $imageSourceDir);
 
             $event = Event::withTrashed()->firstOrNew(['slug' => $data['slug']]);
             $isNew = ! $event->exists;
@@ -114,9 +119,7 @@ class TicketboxEventSeeder extends Seeder
                 'status' => EventStatus::PUBLISHED,
             ]);
 
-            if ($bannerPath !== null) {
-                $event->banner_path = $bannerPath;
-            }
+            $event->banner_path = $bannerPath;
 
             if (! $isNew && $event->trashed()) {
                 $event->restore();
@@ -229,8 +232,9 @@ class TicketboxEventSeeder extends Seeder
         }
 
         $target = $data['banner'];
-        if (! Storage::disk('public')->exists($target)) {
-            Storage::disk('public')->put($target, File::get($source));
+        $disk = Storage::disk('public');
+        if (! $disk->exists($target) && ! $disk->put($target, File::get($source))) {
+            return null;
         }
 
         return $target;

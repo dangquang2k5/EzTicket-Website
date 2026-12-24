@@ -3,7 +3,7 @@
 > **Đồ án môn học**: Phần mềm Nguồn mở Nâng cao — Hệ thống Quản lý Bán vé Sự kiện trực tuyến  
 > **Nhóm thực hiện**: **Nhóm 8 — Lớp 68PM2** (Hồ Đăng Quang - `0021568`, Tống Xuân Định - `0008268`, Nguyễn Hữu Quý - `0022968`)  
 > **Framework**: Laravel 13 (PHP 8.3+)  
-> **Frontend**: Laravel Blade + Bootstrap 5.3 CDN + Bootstrap Icons CDN (Zero-node / Không yêu cầu npm build)  
+> **Frontend**: Laravel Blade + Bootstrap 5.3 CDN + Bootstrap Icons CDN. Không cần build giao diện.
 > **Cơ sở dữ liệu**: **MySQL 8.0 Community Server / DBeaver** (Mặc định) — Hỗ trợ XAMPP / Laragon & SQLite dự phòng  
 > **Tính năng nâng cao**: Vé QR ký số HMAC-SHA256, Quét Camera Check-in offline, Xuất PDF động khổ A5, Email Mailpit, GitHub Actions CI  
 
@@ -65,7 +65,7 @@ Hệ thống Quản lý Bán vé Sự kiện là ứng dụng web phục vụ 4 
 > 3. Lưu file và khởi động lại terminal hoặc web server.
 
 - **Composer**: Phiên bản `2.x`.
-- **Node.js / npm**: **Không yêu cầu** (Giao diện dùng Blade + Bootstrap 5.3 & Bootstrap Icons qua CDN; camera QR dùng JS local; không cần build asset).
+- **Node.js / npm**: Cần cho `composer run dev` để chạy song song website và Scheduler. Giao diện không cần build.
 - **Hệ điều hành**: Windows 10/11, macOS hoặc Linux.
 
 ---
@@ -94,8 +94,9 @@ php artisan storage:link
 # 6. Chạy Migration và nạp dữ liệu mẫu ban đầu (Seeders)
 php artisan migrate:fresh --seed --force
 
-# 7. Khởi động Web Server cục bộ
-php artisan serve
+# 7. Cài công cụ chạy song song một lần, sau đó khởi động website và Scheduler
+npm install
+composer run dev
 ```
 
 Mở trình duyệt web và truy cập: **[http://localhost:8000](http://localhost:8000)**
@@ -297,7 +298,9 @@ php artisan orders:expire-pending
 ```
 
 ### 10.2 Chạy Scheduler tự động mỗi phút trên Local
-Lệnh `orders:expire-pending` đã được đăng ký định kỳ mỗi phút trong [`routes/console.php`](./routes/console.php):
+Chạy `composer run dev` trong một terminal để khởi động cả website và Scheduler. Laravel kiểm tra đơn quá hạn mỗi phút theo lịch trong [`routes/console.php`](./routes/console.php). Nhấn Ctrl+C để dừng cả hai. Không cần tạo lịch Windows.
+
+Nếu dùng `php artisan serve` riêng, hãy mở thêm một terminal và chạy lệnh sau để bật Scheduler.
 ```bash
 php artisan schedule:work
 ```
