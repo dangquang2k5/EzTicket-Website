@@ -4326,6 +4326,10 @@
     color: var(--color-teal-300);
   }
 
+  .text-teal-700 {
+    color: var(--color-teal-700);
+  }
+
   .text-transparent {
     color: #0000;
   }
@@ -5959,6 +5963,10 @@
       border-top-width: 0;
     }
 
+    .md\:p-8 {
+      padding: calc(var(--spacing) * 8);
+    }
+
     .md\:pt-0 {
       padding-top: 0;
     }
@@ -6078,6 +6086,12 @@
     .lg\:text-5xl {
       font-size: var(--text-5xl);
       line-height: var(--tw-leading, var(--text-5xl--line-height));
+    }
+  }
+
+  @media (min-width: 80rem) {
+    .xl\:grid-cols-4 {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
     }
   }
 
@@ -7063,6 +7077,10 @@
   .\[\&\>svg\]\:size-3\! > svg {
     width: calc(var(--spacing) * 3) !important;
     height: calc(var(--spacing) * 3) !important;
+  }
+
+  .\[\&\>td\]\:p-4 > td {
+    padding: calc(var(--spacing) * 4);
   }
 }
 

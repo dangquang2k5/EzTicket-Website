@@ -323,7 +323,13 @@ class PayosServiceUnitTest {
         when(detailsStore.get(42L)).thenReturn(Optional.empty());
         when(locks.withLocks(anyList(), any())).thenAnswer(inv -> ((Supplier<?>) inv.getArgument(1)).get());
         when(transactions.applyPayos(eq(42L), eq(List.of(2L)), eq(42555111L), eq(100000L), eq("FT26999"), any(), eq(true), eq(null)))
-                .thenReturn(true);
+                .thenReturn(true, false);
+
+        mockMvc.perform(post("/api/payments/payos/webhook")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(body)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
 
         mockMvc.perform(post("/api/payments/payos/webhook")
                         .contentType(MediaType.APPLICATION_JSON)

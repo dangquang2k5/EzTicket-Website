@@ -461,6 +461,7 @@ export default function AdminOrdersPage() {
         </Card>
       </div>
 
+      <p role="status" className="text-xs text-muted-foreground">{totalItems} đơn hàng phù hợp</p>
       {/* Filter and Search Bar */}
       <div className="flex flex-col sm:flex-row items-center gap-3">
         <div className="relative flex-1 w-full">

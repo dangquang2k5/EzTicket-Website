@@ -26,13 +26,26 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+type Stock = { id: number; showingId?: number; totalQuantity: number; soldQuantity: number };
+type ReportOrder = AdminOrder & {
+  paidDay: string;
+  lines: Array<{ ticketTypeId: number; quantity: number; unitPrice: number }>;
+};
+
+// LocalDateTime from the API is already in Vietnam time.
+function paymentDay(value?: string) {
+  if (!value) return "";
+  if (!/(Z|[+-]\d{2}:\d{2})$/.test(value)) return value.slice(0, 10);
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(value));
+}
+
 interface DashboardEvent {
   id: number;
   title: string;
   city: string;
   categoryName: string;
   status: string;
-  ticketTypes: Array<{ price: number; totalQuantity: number; soldQuantity: number }>;
+  ticketTypes: Stock[];
 }
 
 function formatShortVnd(amount: number): string {
@@ -46,8 +59,11 @@ export default function AdminPage() {
   const [chartRange, setChartRange] = useState<"6M" | "8M">("8M");
   const [hoveredBar, setHoveredBar] = useState<number | null>(null);
 
-  const [liveEvents, setLiveEvents] = useState<DashboardEvent[]>([]);
-  const [liveOrders, setLiveOrders] = useState<AdminOrder[]>([]);
+  const [events, setLiveEvents] = useState<DashboardEvent[]>([]);
+  const [orders, setLiveOrders] = useState<ReportOrder[]>([]);
+  const [day, setDay] = useState("");
+  const [eventFilter, setEventFilter] = useState("");
+  const liveOrders = useMemo(() => orders.filter(order => !day || order.paidDay === day), [orders, day]);
   const [userCount, setUserCount] = useState<number>(0);
 
   useEffect(() => {
@@ -61,7 +77,8 @@ export default function AdminPage() {
           city?: string;
           categoryName?: string;
           status: string;
-          ticketTypes?: Array<{ price: number; totalQuantity: number; soldQuantity: number }>;
+          ticketTypes?: Stock[];
+          showings?: Array<{ id: number; status: string; ticketTypes?: Stock[] }>;
         }>>(res.data);
         if (!active || !res.ok || !Array.isArray(list)) return;
         setLiveEvents(
@@ -71,11 +88,10 @@ export default function AdminPage() {
             city: e.city || "Hà Nội",
             categoryName: e.categoryName || "Sự kiện khác",
             status: e.status,
-            ticketTypes: (e.ticketTypes || []).map((t) => ({
-              price: Number(t.price),
-              totalQuantity: t.totalQuantity,
-              soldQuantity: t.soldQuantity,
-            })),
+            ticketTypes: e.showings?.length
+              ? e.showings.filter(s => s.status !== "CANCELLED").flatMap(s =>
+                  s.ticketTypes ?? e.ticketTypes?.filter(tier => tier.showingId === s.id) ?? [])
+              : e.ticketTypes ?? [],
           }))
         );
       })
@@ -94,7 +110,9 @@ export default function AdminPage() {
           paymentMethod?: string;
           status: string;
           createdAt?: string;
-          items?: Array<{ ticketTypeName?: string; quantity: number; unitPrice: number }>;
+          paidAt?: string;
+          paymentStatus?: string;
+          items?: Array<{ ticketTypeId: number; ticketTypeName?: string; quantity: number; unitPrice: number }>;
         }>>(res.data);
         if (!active || !res.ok || !Array.isArray(list)) return;
         setLiveOrders(
@@ -110,7 +128,12 @@ export default function AdminPage() {
               quantity: i.quantity,
               price: i.unitPrice,
             })),
-            totalAmount: Number(o.totalAmount || 0),
+            paidDay: paymentDay(o.paidAt),
+            paymentStatus: o.paymentStatus,
+            lines: o.items ?? [],
+            totalAmount: o.items?.length
+              ? o.items.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
+              : Number(o.totalAmount || 0),
             paymentMethod: normalizePaymentMethod(o.paymentMethod),
             status: (["PAID", "HOLDING", "EXPIRED", "CANCELLED"].includes(o.status)
               ? o.status
@@ -134,8 +157,31 @@ export default function AdminPage() {
     };
   }, []);
 
+  const successful = useMemo(() => liveOrders.filter(order =>
+    order.status === "PAID" && order.paymentStatus === "SUCCEEDED"), [liveOrders]);
+
+  const liveEvents = useMemo(() => {
+    const sales = new Map<number, { quantity: number; revenue: number }>();
+    for (const order of successful) {
+      for (const line of order.lines) {
+        const entry = sales.get(line.ticketTypeId) ?? { quantity: 0, revenue: 0 };
+        entry.quantity += line.quantity;
+        entry.revenue += line.quantity * line.unitPrice;
+        sales.set(line.ticketTypeId, entry);
+      }
+    }
+    return events.map(event => ({
+      ...event,
+      ticketTypes: event.ticketTypes.map(tier => ({
+        ...tier,
+        soldQuantity: day ? sales.get(tier.id)?.quantity ?? 0 : tier.soldQuantity,
+        revenue: sales.get(tier.id)?.revenue ?? 0,
+      })),
+    }));
+  }, [events, successful, day]);
+
   const monthlySeries = useMemo(() => {
-    const now = new Date();
+    const now = day ? new Date(day + "T00:00:00") : new Date();
     const buckets: Array<{ key: string; month: string; label: string; revenue: number; tickets: number }> = [];
     for (let offset = 7; offset >= 0; offset--) {
       const d = new Date(now.getFullYear(), now.getMonth() - offset, 1);
@@ -149,9 +195,9 @@ export default function AdminPage() {
         tickets: 0,
       });
     }
-    for (const o of liveOrders) {
-      if (o.status !== "PAID" || !o.createdAt) continue;
-      const ym = o.createdAt.slice(0, 7);
+    for (const o of successful) {
+      if (!o.paidDay) continue;
+      const ym = o.paidDay.slice(0, 7);
       const found = buckets.find((b) => b.key === ym);
       if (found) {
         found.revenue += o.totalAmount / 1_000_000;
@@ -164,7 +210,7 @@ export default function AdminPage() {
       revenue: Number(b.revenue.toFixed(1)),
       tickets: b.tickets,
     }));
-  }, [liveOrders]);
+  }, [successful, day]);
 
   const displayedMonths =
     chartRange === "6M" ? monthlySeries.slice(2) : monthlySeries;
@@ -195,13 +241,7 @@ export default function AdminPage() {
     [liveEvents]
   );
 
-  const totalPaidRevenue = useMemo(
-    () =>
-      liveOrders
-        .filter((o) => o.status === "PAID")
-        .reduce((sum, o) => sum + o.totalAmount, 0),
-    [liveOrders]
-  );
+  const totalPaidRevenue = successful.reduce((sum, o) => sum + o.totalAmount, 0);
 
   const categoryShareData = useMemo(() => {
     const palette = [
@@ -214,7 +254,7 @@ export default function AdminPage() {
     for (const evt of liveEvents) {
       const prev = byCat.get(evt.categoryName) ?? { rev: 0, cap: 0 };
       for (const t of evt.ticketTypes) {
-        prev.rev += t.soldQuantity * t.price;
+        prev.rev += t.revenue;
         prev.cap += t.totalQuantity;
       }
       byCat.set(evt.categoryName, prev);
@@ -239,7 +279,7 @@ export default function AdminPage() {
   }, [liveEvents]);
 
   const paymentChannelsData = useMemo(() => {
-    const paidOrders = liveOrders.filter((o) => o.status === "PAID");
+    const paidOrders = successful;
     const totalAmt = paidOrders.reduce((s, o) => s + o.totalAmount, 0);
     const defs: Array<{
       key: AdminOrder["paymentMethod"];
@@ -269,7 +309,7 @@ export default function AdminPage() {
         textClass: d.textClass,
       };
     });
-  }, [liveOrders]);
+  }, [successful]);
 
   const fillRate = totalTickets > 0 ? ((soldTickets / totalTickets) * 100).toFixed(1) : "0";
   const openEventsCount = liveEvents.filter((e) => e.status === "OPEN").length;
@@ -279,7 +319,7 @@ export default function AdminPage() {
     {
       title: "Tổng doanh thu bán vé",
       value: `${totalPaidRevenue.toLocaleString("vi-VN")} ₫`,
-      change: `${liveOrders.filter((o) => o.status === "PAID").length} đơn thanh toán thành công`,
+      change: `${successful.length} đơn thanh toán thành công`,
       icon: DollarSign,
       iconBg: "bg-emerald-600 text-white shadow-xs shadow-emerald-600/30",
       cardBorder: "border-t-4 border-t-emerald-600",
@@ -322,11 +362,11 @@ export default function AdminPage() {
       "from-violet-600 to-purple-400",
       "from-rose-500 to-pink-400",
     ];
-    return [...liveEvents]
+    return liveEvents.filter(evt => !eventFilter || String(evt.id) === eventFilter)
       .map((evt) => {
         const total = evt.ticketTypes.reduce((s, t) => s + t.totalQuantity, 0);
         const sold = evt.ticketTypes.reduce((s, t) => s + t.soldQuantity, 0);
-        const revenue = evt.ticketTypes.reduce((s, t) => s + t.soldQuantity * t.price, 0);
+        const revenue = evt.ticketTypes.reduce((s, t) => s + t.revenue, 0);
         const pct = total > 0 ? Math.min(100, Math.round((sold / total) * 100)) : 0;
         return { id: evt.id, title: evt.title, city: evt.city, sold, total, revenue, pct };
       })
@@ -336,7 +376,7 @@ export default function AdminPage() {
         ...item,
         gradient: barColors[idx % barColors.length],
       }));
-  }, [liveEvents]);
+  }, [liveEvents, eventFilter]);
 
   const radius = 58;
   const circumference = 2 * Math.PI * radius;
@@ -364,6 +404,9 @@ export default function AdminPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 shrink-0 relative z-10">
+          <Link href="/admin/attendees" className="rounded-lg border px-4 py-2 text-sm font-medium hover:bg-muted">
+            Khách tham dự · Excel
+          </Link>
           <Link
             href="/admin/events"
             className={cn(
@@ -383,6 +426,13 @@ export default function AdminPage() {
             <QrCode className="h-4 w-4 text-amber-300" /> Trình Soát vé QR
           </Link>
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <label htmlFor="paid-day" className="font-semibold">Ngày thanh toán (giờ Việt Nam)</label>
+        <input id="paid-day" type="date" className="rounded-lg border border-border bg-card px-3 py-2"
+          value={day} onChange={e => { setDay(e.target.value); setHoveredBar(null); }} />
+        {day && <button type="button" className="text-primary underline" onClick={() => setDay("")}>Tất cả ngày</button>}
       </div>
 
       {/* KPI Cards */}
@@ -652,7 +702,7 @@ export default function AdminPage() {
             </div>
           </div>
           <Badge variant="outline" className="border-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs self-start sm:self-auto">
-            {`${liveOrders.filter((o) => o.status === "PAID").length} giao dịch PAID`}
+            {`${successful.length} giao dịch PAID`}
           </Badge>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -775,9 +825,16 @@ export default function AdminPage() {
             </Link>
           </CardHeader>
           <CardContent className="space-y-3.5">
+            <select aria-label="Lọc hiệu suất theo sự kiện" value={eventFilter}
+              onChange={e => setEventFilter(e.target.value)}
+              className="w-full rounded-lg border border-border bg-card px-3 py-2 text-sm">
+              <option value="">Tất cả sự kiện</option>
+              {events.map(event => <option key={event.id} value={event.id}>{event.title}</option>)}
+            </select>
             {eventPerformance.map((item) => (
               <div
                 key={item.id}
+                data-testid="event-performance"
                 className="p-3 rounded-xl border border-border bg-background/50 space-y-2"
               >
                 <div className="flex items-start justify-between gap-2">
@@ -793,7 +850,7 @@ export default function AdminPage() {
                   </div>
                   <div className="text-right shrink-0">
                     <span className="font-mono text-xs font-bold text-[#0F766E] dark:text-teal-400 block">
-                      {(item.revenue / 1_000_000).toFixed(1)}M ₫
+                      {item.revenue.toLocaleString("vi-VN")} ₫
                     </span>
                     <span className="text-[10px] font-semibold text-muted-foreground">
                       {item.pct}% lấp đầy

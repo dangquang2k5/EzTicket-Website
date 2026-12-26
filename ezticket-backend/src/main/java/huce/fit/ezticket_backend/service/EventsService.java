@@ -136,6 +136,17 @@ public class EventsService {
                         "Vui lòng thêm ít nhất 1 suất diễn trước khi cấu hình hạng vé");
             }
         } else {
+            if (targetStatus == EventStatus.OPEN) {
+                LocalDateTime currentTime = LocalDateTime.now(bookingClock);
+                if (parsedShowings.stream().anyMatch(s -> !s.start().isAfter(currentTime))) {
+                    throw new AuthException(HttpStatus.BAD_REQUEST, "INVALID_START_TIME",
+                            "Suất diễn phải bắt đầu trong tương lai");
+                }
+                if (!hasTiers) {
+                    throw new AuthException(HttpStatus.BAD_REQUEST, "TIER_REQUIRED",
+                            "Cần ít nhất một hạng vé để mở bán");
+                }
+            }
             validateCreateTiers(req.getTicketTypes(), parsedShowings.size());
         }
 
@@ -390,6 +401,20 @@ public class EventsService {
             }
         }
 
+        if (nextStatus == EventStatus.OPEN && event.getStatus() != EventStatus.OPEN) {
+            if (showings.stream().noneMatch(s -> s.getStartTime().isAfter(now))) {
+                throw new AuthException(HttpStatus.BAD_REQUEST, "INVALID_START_TIME",
+                        "Cần ít nhất một suất diễn trong tương lai để mở bán");
+            }
+            boolean hasTiers = req.getTicketTypes() == null
+                    ? !ticketTypeRepository.findByShowingIdInOrderByIdAsc(
+                            showings.stream().map(EventShowing::getId).toList()).isEmpty()
+                    : hasNonBlankTiers(req.getTicketTypes());
+            if (!hasTiers) {
+                throw new AuthException(HttpStatus.BAD_REQUEST, "TIER_REQUIRED",
+                        "Cần ít nhất một hạng vé để mở bán");
+            }
+        }
         if (req.getStatus() != null && !req.getStatus().isBlank()) {
             event.setStatus(nextStatus);
         }

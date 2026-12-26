@@ -60,7 +60,7 @@ class FlywaySchemaTest {
             // Re-running Flyway does not reapply migrations already recorded as successful.
             assertThat(flyway.migrate().migrationsExecuted).isZero();
             flyway.validate();
-            assertThat(jdbc.queryForObject("select version from flyway_schema_history where success order by installed_rank desc limit 1", String.class)).isEqualTo("12");
+            assertThat(jdbc.queryForObject("select version from flyway_schema_history where success order by installed_rank desc limit 1", String.class)).isEqualTo("13");
         }
     }
 }

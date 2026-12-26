@@ -83,21 +83,8 @@ function EventsPageContent({
         map.set(event.category.slug, { id: event.category.slug, name: event.category.name });
       }
     }
-    // Ensure initialCategory from URL has an option label even if slug differs slightly
-    if (initialCategory !== "ALL" && !map.has(initialCategory)) {
-      const labelMap: Record<string, string> = {
-        "am-nhac": "Âm nhạc & Concert",
-        "cong-nghe": "Công nghệ",
-        "the-thao": "Thể thao",
-        workshop: "Hội thảo & Workshop",
-        "nghe-thuat": "Sân khấu & Nghệ thuật",
-      };
-      if (labelMap[initialCategory]) {
-        map.set(initialCategory, { id: initialCategory, name: labelMap[initialCategory] });
-      }
-    }
     return [{ id: "ALL", name: "Tất cả danh mục" }, ...Array.from(map.values())];
-  }, [events, initialCategory]);
+  }, [events]);
 
   const cities = useMemo(
     () => [

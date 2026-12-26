@@ -139,7 +139,7 @@ public class OpenApiConfig {
     @Bean
     OpenApiCustomizer pathDocumentation() {
         return api -> api.getPaths().forEach((path, item) -> {
-            // Public and admin category URLs share the same controller methods.
+            // Admin routes always require authentication.
             if (path.startsWith("/api/admin/")) {
                 item.readOperations().forEach(OpenApiConfig::requireJwt);
             }

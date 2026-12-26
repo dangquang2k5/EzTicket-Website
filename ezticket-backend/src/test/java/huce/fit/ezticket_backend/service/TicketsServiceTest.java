@@ -67,7 +67,7 @@ class TicketsServiceTest {
     private TicketPdfService ticketPdfService;
 
     @Spy
-    private Clock bookingClock = Clock.fixed(Instant.parse("2026-10-23T13:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
+    private Clock bookingClock = Clock.fixed(Instant.parse("2026-10-23T11:30:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
 
     @InjectMocks
     private TicketsService ticketsService;
@@ -107,6 +107,10 @@ class TicketsServiceTest {
         assertTrue(res.isValid());
         assertEquals("HỢP LỆ", res.getMessage());
         assertEquals(CODE, res.getCode());
+        assertEquals(TicketStatus.VALID, validTicket.getStatus());
+        org.mockito.Mockito.verify(ticketRepository).findDetailByTicketCode(CODE);
+        org.mockito.Mockito.verify(ticketRepository).findByTicketCode(CODE);
+        org.mockito.Mockito.verifyNoMoreInteractions(ticketRepository);
     }
 
     @Test
@@ -117,6 +121,7 @@ class TicketsServiceTest {
         TicketException ex = assertThrows(TicketException.class,
                 () -> ticketsService.verify("fake", null, 21L));
 
+        org.mockito.Mockito.verifyNoInteractions(ticketRepository);
         assertEquals("INVALID_SIGNATURE", ex.getErrorCode());
         assertEquals(HttpStatus.BAD_REQUEST, ex.getHttpStatus());
         assertEquals("VÉ KHÔNG HỢP LỆ", ex.getMessage());
@@ -202,11 +207,13 @@ class TicketsServiceTest {
         when(ticketRepository.findByTicketCode(CODE)).thenReturn(Optional.of(validTicket));
         when(userRepository.findByEmail("admin@ezticket.vn")).thenReturn(Optional.of(admin));
         when(userRepository.getReferenceById(9L)).thenReturn(admin);
-        when(ticketRepository.checkIn(eq(CODE), eq(21L), any(), eq("A1"), eq(admin))).thenReturn(1);
+        when(ticketRepository.checkIn(eq(CODE), eq(21L), any(), eq("A"), eq(admin))).thenReturn(1);
 
-        CheckInResponse res = ticketsService.checkIn(CODE, 21L, "A1", "admin@ezticket.vn");
+        CheckInResponse res = ticketsService.checkIn(CODE, 21L, "A", "admin@ezticket.vn");
 
         assertEquals("USED", res.getStatus());
+        org.mockito.Mockito.verify(ticketRepository).checkIn(CODE, 21L,
+                LocalDateTime.of(2026, 10, 23, 18, 30), "A", admin);
     }
 
     @Test
@@ -214,7 +221,7 @@ class TicketsServiceTest {
         Ticket used = Ticket.builder().ticketCode(CODE).user(owner)
                 .event(futureEvent).ticketType(validTicket.getTicketType())
                 .status(TicketStatus.USED)
-                .checkedInAt(LocalDateTime.of(2026, 8, 15, 19, 5, 7))
+                .checkInGate("B").checkedInAt(LocalDateTime.of(2026, 8, 15, 18, 20, 0))
                 .build();
         // First lookup sees VALID, atomic UPDATE loses (0 rows), reload sees USED.
         when(ticketRepository.findByTicketCode(CODE))
@@ -226,7 +233,8 @@ class TicketsServiceTest {
                 () -> ticketsService.checkIn(CODE, 21L, "A1", "admin@ezticket.vn"));
 
         assertEquals("ALREADY_USED", ex.getErrorCode());
-        assertEquals("CẢNH BÁO: VÉ ĐÃ SỬ DỤNG LÚC [19:05:07]", ex.getMessage());
+        assertEquals("B", used.getCheckInGate());
+        assertEquals("CẢNH BÁO: VÉ ĐÃ SỬ DỤNG LÚC [18:20:00]", ex.getMessage());
     }
 
     @Test
@@ -316,5 +324,54 @@ class TicketsServiceTest {
             }
         }
         throw new IllegalStateException("method not found: " + name);
+    }
+
+    @Test
+    void listMine_owner_returnsOnlyPersonalTickets() {
+        var page = org.springframework.data.domain.PageRequest.of(0, 10);
+        var second = Ticket.builder().ticketCode("V2").user(owner).ticketType(validTicket.getTicketType())
+                .event(futureEvent).status(TicketStatus.VALID).build();
+        when(ticketRepository.searchMine(eq(owner.getEmail()), eq(null), any(), any(), eq(page)))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of(validTicket, second)));
+        var result = ticketsService.listMine(owner.getEmail(), null, null, page);
+        assertEquals(java.util.List.of(CODE, "V2"), result.stream().map(t -> t.getCode()).toList());
+    }
+
+    @Test
+    void getDetail_owner_returnsTicketQr() {
+        when(ticketRepository.findDetailByTicketCode(CODE)).thenReturn(Optional.of(validTicket));
+        var result = ticketsService.getDetail(CODE, owner.getEmail(), false);
+        assertEquals(CODE, result.getCode());
+        assertEquals(futureEvent.getTitle(), result.getEventTitle());
+        assertEquals(validTicket.getQrPayload() + ".sig", result.getQrContent());
+    }
+
+    @Test
+    void getPdfBytes_nonOwner_deniesAccessBeforeRendering() {
+        when(ticketRepository.findDetailByTicketCode(CODE)).thenReturn(Optional.of(validTicket));
+        assertEquals("FORBIDDEN", assertThrows(TicketException.class,
+                () -> ticketsService.getPdfBytes(CODE, "other@example.test", false)).getErrorCode());
+        org.mockito.Mockito.verifyNoInteractions(ticketPdfService);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"CANCELLED,TICKET_CANCELLED", "EXPIRED,EXPIRED"})
+    void checkIn_unusableTicket_preservesStatus(TicketStatus status, String error) {
+        validTicket.setStatus(status);
+        when(ticketRepository.findByTicketCode(CODE)).thenReturn(Optional.of(validTicket));
+        assertEquals(error, assertThrows(TicketException.class,
+                () -> ticketsService.checkIn(CODE, 21L, "A", "staff")).getErrorCode());
+        assertEquals(status, validTicket.getStatus());
+        org.junit.jupiter.api.Assertions.assertNull(validTicket.getCheckedInAt());
+        org.mockito.Mockito.verify(ticketRepository).findByTicketCode(CODE);
+        org.mockito.Mockito.verifyNoMoreInteractions(ticketRepository);
+    }
+
+    @Test
+    void checkIn_unknownCode_rejectsWithoutWrite() {
+        assertEquals("TICKET_NOT_FOUND", assertThrows(TicketException.class,
+                () -> ticketsService.checkIn(CODE, 21L, "A", "staff")).getErrorCode());
+        org.mockito.Mockito.verify(ticketRepository).findByTicketCode(CODE);
+        org.mockito.Mockito.verifyNoMoreInteractions(ticketRepository);
     }
 }

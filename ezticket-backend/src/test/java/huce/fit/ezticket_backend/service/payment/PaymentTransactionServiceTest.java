@@ -117,15 +117,20 @@ class PaymentTransactionServiceTest {
         line.setUnitPrice(BigDecimal.ZERO);
         line.setSubtotal(BigDecimal.ZERO);
         type.setPrice(BigDecimal.ZERO);
-
+        line.setQuantity(2);
         processingOrder();
-        when(items.heldQuantity(2L, NOW)).thenReturn(1L);
-        when(issuance.generateTickets(42L)).thenReturn(List.of(Ticket.builder().id(1L).build()));
+        when(items.heldQuantity(2L, NOW)).thenReturn(2L);
+        when(issuance.generateTickets(42L)).thenReturn(List.of(Ticket.builder().id(1L).build(), Ticket.builder().id(2L).build()));
 
         var res = service.confirmFree(42L, List.of(2L), "buyer@test.local");
         assertThat(res.orderStatus()).isEqualTo(OrderStatus.PAID);
         assertThat(res.paymentStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
         assertThat(order.getPaymentMethod()).isEqualTo("FREE");
+        assertThat(order.getTotalAmount()).isZero();
+        assertThat(service.confirmFree(42L, List.of(2L), "buyer@test.local").orderStatus()).isEqualTo(OrderStatus.PAID);
+        assertThat(type.getSoldQuantity()).isEqualTo(2);
+        verify(issuance).generateTickets(42L);
+        verify(events).publishEvent(new OrderPaidEvent(42L));
     }
 
     @Test void confirmMock_nonOwnerWithoutGlobalAccess_throwsForbidden() {
@@ -198,8 +203,12 @@ class PaymentTransactionServiceTest {
         order.setPaymentRequestRef("EZ123");
         order.setPaymentRequestedAt(NOW.minusMinutes(1));
 
+        order.setTotalAmount(new BigDecimal("240000"));
         lockedOrder();
-        assertThat(service.apply(42L, List.of(2L), vnpayNotification("00", "00", 9999L, NOW)).responseCode()).isEqualTo("04");
+        assertThat(service.apply(42L, List.of(2L), vnpayNotification("00", "00", 23999900L, NOW)).responseCode()).isEqualTo("04");
+        assertThat(type.getSoldQuantity()).isZero();
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.HOLDING);
+        verifyNoInteractions(issuance);
     }
 
     @Test
@@ -207,11 +216,17 @@ class PaymentTransactionServiceTest {
         order.setPaymentMethod("VNPAY");
         order.setPaymentRequestRef("EZ123");
         order.setPaymentRequestedAt(NOW.minusMinutes(1));
+        line.setQuantity(2);
+        line.setUnitPrice(new BigDecimal("50"));
         processingOrder();
         var failed = service.apply(42L, List.of(2L), vnpayNotification("24", "02", 10000L, NOW));
         assertThat(failed.responseCode()).isEqualTo("00");
         assertThat(order.getPaymentStatus()).isEqualTo(PaymentStatus.FAILED);
         assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(type.getSoldQuantity()).isZero();
+        verifyNoInteractions(issuance);
+        afterCommit();
+        verify(reservations).remove(42L);
     }
 
     @Test
@@ -477,5 +492,56 @@ class PaymentTransactionServiceTest {
         boolean backfill = service.applyPayos(42L, List.of(2L), 42123456L, 50000L, "FT-LATE", NOW, true, null);
         assertThat(backfill).isTrue();
         assertThat(order.getPaymentRef()).isEqualTo("PAYOS:FT-LATE");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "1000,HOLDING,buyer@test.local,NOT_FREE_ORDER",
+            "80000,HOLDING,buyer@test.local,NOT_FREE_ORDER",
+            "0,HOLDING,other@test.local,FORBIDDEN",
+            "0,EXPIRED,buyer@test.local,ORDER_NOT_HOLDING"})
+    void confirmFree_ineligibleOrder_rejectsWithoutIssuing(BigDecimal total, OrderStatus status, String email, String code) {
+        lockedOrder();
+        order.setStatus(status);
+        order.setTotalAmount(total);
+        assertThatThrownBy(() -> service.confirmFree(42L, List.of(2L), email))
+                .extracting("errorCode").isEqualTo(code);
+        assertThat(order.getStatus()).isEqualTo(status);
+        assertThat(type.getSoldQuantity()).isZero();
+        verifyNoInteractions(issuance, events, reservations);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {1, 2})
+    void applyVnpay_twoUnits_requiresExactIssuance(int issued) throws Exception {
+        order.setPaymentMethod("VNPAY");
+        order.setPaymentRequestRef("EZ123");
+        order.setPaymentRequestedAt(NOW.minusMinutes(1));
+        order.setTotalAmount(new BigDecimal("240000"));
+        line.setQuantity(2);
+        line.setSubtotal(order.getTotalAmount());
+        line.setUnitPrice(new BigDecimal("120000"));
+        type.setPrice(line.getUnitPrice());
+        type.setTotalQuantity(10);
+        type.setSoldQuantity(6);
+        processingOrder();
+        when(items.heldQuantity(2L, NOW)).thenReturn(2L);
+        when(issuance.generateTickets(42L)).thenReturn(
+                List.of(Ticket.builder().id(1L).build(), Ticket.builder().id(2L).build()).subList(0, issued));
+        var notification = vnpayNotification("00", "00", 24000000L, NOW);
+        if (issued == 1) {
+            assertThatThrownBy(() -> service.apply(42L, List.of(2L), notification))
+                    .isInstanceOf(IllegalStateException.class);
+            verify(issuance).generateTickets(42L);
+            verify(events, never()).publishEvent(any(OrderPaidEvent.class));
+        } else {
+            assertThat(service.apply(42L, List.of(2L), notification).responseCode()).isEqualTo("00");
+            assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
+            assertThat(type.getSoldQuantity()).isEqualTo(8);
+            assertThat(service.apply(42L, List.of(2L), notification).responseCode()).isEqualTo("02");
+            assertThat(type.getSoldQuantity()).isEqualTo(8);
+            verify(issuance).generateTickets(42L);
+            verify(events).publishEvent(new OrderPaidEvent(42L));
+        }
     }
 }

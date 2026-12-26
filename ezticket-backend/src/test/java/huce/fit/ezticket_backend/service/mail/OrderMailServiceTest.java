@@ -22,7 +22,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
 import org.thymeleaf.spring6.SpringTemplateEngine;
@@ -73,8 +72,8 @@ class OrderMailServiceTest {
         realTemplateEngine = engine;
 
         service = new OrderMailServiceImpl(
-                mailSender, realTemplateEngine, ticketPdfService, orderRepository, ticketRepository);
-        ReflectionTestUtils.setField(service, "mailFrom", "no-reply@ezticket.vn");
+                new SmtpMailDelivery(mailSender, "no-reply@ezticket.vn"),
+                realTemplateEngine, ticketPdfService, orderRepository, ticketRepository);
     }
 
     private Order orderFixture() {
@@ -125,6 +124,7 @@ class OrderMailServiceTest {
     void sendOrderConfirmation_multipleTickets_attachesOnePdfPerTicket() throws Exception {
         Order order = orderFixture();
         Ticket t1 = ticketFixture(1L, "CODE-1", order);
+        order.getUser().setEmail("an@example.test");
         Ticket t2 = ticketFixture(2L, "CODE-2", order);
         when(orderRepository.findForMail(501L)).thenReturn(Optional.of(order));
         when(ticketRepository.findAllByIdIn(List.of(1L, 2L))).thenReturn(List.of(t1, t2));
@@ -137,6 +137,8 @@ class OrderMailServiceTest {
 
         ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
         verify(mailSender).send(captor.capture());
+        assertThat(mime.getAllRecipients()[0].toString()).contains("an@example.test");
+        assertThat(mime.getSubject()).contains(order.getOrderCode());
         Object content = captor.getValue().getContent();
         assertThat(content).isInstanceOf(jakarta.mail.internet.MimeMultipart.class);
         jakarta.mail.internet.MimeMultipart mp = (jakarta.mail.internet.MimeMultipart) content;
@@ -155,8 +157,31 @@ class OrderMailServiceTest {
         when(mailSender.createMimeMessage()).thenReturn(mime);
         doThrow(new MailSendException("smtp down")).when(mailSender).send(any(MimeMessage.class));
 
+        order.setStatus(huce.fit.ezticket_backend.entity.enums.OrderStatus.PAID);
         assertThatCode(() -> service.sendOrderConfirmation(501L, List.of(1L)))
                 .doesNotThrowAnyException();
+        verify(mailSender).send(mime);
+        assertThat(order.getStatus().name()).isEqualTo("PAID");
+        org.mockito.Mockito.verifyNoMoreInteractions(orderRepository, ticketRepository);
+    }
+
+    @Test
+    void sendOrderConfirmation_brevoUnavailable_preservesPaidOrder() {
+        MailDelivery delivery = org.mockito.Mockito.mock(MailDelivery.class);
+        var orders = new OrderMailServiceImpl(delivery, realTemplateEngine, ticketPdfService,
+                orderRepository, ticketRepository);
+        Order order = orderFixture();
+        order.setStatus(huce.fit.ezticket_backend.entity.enums.OrderStatus.PAID);
+        when(orderRepository.findForMail(501L)).thenReturn(Optional.of(order));
+        when(ticketRepository.findAllByIdIn(List.of(1L))).thenReturn(List.of(ticketFixture(1L, "ONE", order)));
+        when(ticketPdfService.getPdfBytes(1L)).thenReturn(new byte[]{1});
+        doThrow(new MailSendException("Brevo HTTP 503")).when(delivery).sendTickets(any(), any(), any(), any());
+
+        assertThatCode(() -> orders.sendOrderConfirmation(501L, List.of(1L))).doesNotThrowAnyException();
+
+        verify(delivery).sendTickets(any(), any(), any(), any());
+        assertThat(order.getStatus().name()).isEqualTo("PAID");
+        org.mockito.Mockito.verifyNoMoreInteractions(orderRepository, ticketRepository);
     }
 
     @Test
@@ -173,7 +198,8 @@ class OrderMailServiceTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(
                         () -> service.sendOrderConfirmationStrict(501L, List.of(1L), null, null))
                 .isInstanceOf(huce.fit.ezticket_backend.exception.BookingException.class)
-                .hasMessageContaining("SMTP");
+                .hasFieldOrPropertyWithValue("errorCode", "MAIL_SEND_FAILED")
+                .hasFieldOrPropertyWithValue("httpStatus", org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE);
     }
 
     @Test
@@ -232,8 +258,6 @@ class OrderMailServiceTest {
         Ticket t1 = ticketFixture(1L, "CODE-1", order);
         when(ticketRepository.findAllByIdIn(List.of(1L))).thenReturn(List.of(t1));
         when(ticketPdfService.getPdfBytes(1L)).thenReturn(new byte[0]);
-        MimeMessage mime = new MimeMessage(session);
-        when(mailSender.createMimeMessage()).thenReturn(mime);
 
         org.assertj.core.api.Assertions.assertThatThrownBy(
                         () -> service.sendOrderConfirmationStrict(501L, List.of(1L), null, null))

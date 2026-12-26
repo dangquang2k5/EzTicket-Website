@@ -77,4 +77,10 @@ class HmacQrSecurityTest {
         assertThat(codec.verify(signed.qrContent()).eventId()).isEqualTo(Long.MAX_VALUE);
         assertThat(codec.verify(signed.qrContent()).signatureValid()).isTrue();
     }
+
+    @Test
+    void verify_replacedTicketCode_rejectsOriginalSignature() throws Exception {
+        var modified = PAYLOAD.replace(CODE, "22222222-2222-4222-8222-222222222222");
+        assertThat(codec.verify(modified + "." + SIGNATURE).signatureValid()).isFalse();
+    }
 }

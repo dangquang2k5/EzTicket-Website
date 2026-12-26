@@ -7,6 +7,7 @@ import huce.fit.ezticket_backend.dto.showing.ShowingDto;
 import huce.fit.ezticket_backend.dto.showing.ShowingReq;
 import huce.fit.ezticket_backend.dto.ticket.TierDto;
 import huce.fit.ezticket_backend.dto.ticket.TierReq;
+import huce.fit.ezticket_backend.entity.Category;
 import huce.fit.ezticket_backend.entity.Event;
 import huce.fit.ezticket_backend.entity.EventShowing;
 import huce.fit.ezticket_backend.entity.Order;
@@ -277,7 +278,8 @@ class PayosEdgeAndTicketTypesTest {
     void createShowing_validRequest_returnsNewShowing() throws Exception {
         TicketTypesService service = ticketTypesService();
 
-        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage").build();
+        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage")
+                .category(Category.builder().active(true).build()).build();
         EventShowing s1 = EventShowing.builder().id(10L).event(evt).startTime(NOW.plusDays(2)).endTime(NOW.plusDays(2).plusHours(2)).status(ShowingStatus.OPEN).build();
         when(eventRepository.findById(1L)).thenReturn(Optional.of(evt));
         when(showingRepository.saveAndFlush(any())).thenAnswer(inv -> {
@@ -297,7 +299,8 @@ class PayosEdgeAndTicketTypesTest {
     void updateShowing_endBeforeStart_throwsInvalidTimeRange() throws Exception {
         TicketTypesService service = ticketTypesService();
 
-        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage").build();
+        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage")
+                .category(Category.builder().active(true).build()).build();
         EventShowing s1 = EventShowing.builder().id(10L).event(evt).startTime(NOW.plusDays(2)).endTime(NOW.plusDays(2).plusHours(2)).status(ShowingStatus.OPEN).build();
         when(showingRepository.findById(10L)).thenReturn(Optional.of(s1));
         assertThatThrownBy(() -> service.updateShowing(10L, ShowingReq.builder()
@@ -310,7 +313,8 @@ class PayosEdgeAndTicketTypesTest {
     void deleteShowing_lastShowingOfOpenEvent_throwsConflict() throws Exception {
         TicketTypesService service = ticketTypesService();
 
-        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage").build();
+        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage")
+                .category(Category.builder().active(true).build()).build();
         EventShowing s1 = EventShowing.builder().id(10L).event(evt).startTime(NOW.plusDays(2)).endTime(NOW.plusDays(2).plusHours(2)).status(ShowingStatus.OPEN).build();
         when(showingRepository.findByEventIdOrderByStartTimeAscIdAsc(1L)).thenReturn(List.of(s1));
         when(showingRepository.findById(10L)).thenReturn(Optional.of(s1));
@@ -323,7 +327,8 @@ class PayosEdgeAndTicketTypesTest {
     void createTier_negativePrice_throwsInvalidPrice() throws Exception {
         TicketTypesService service = ticketTypesService();
 
-        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage").build();
+        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage")
+                .category(Category.builder().active(true).build()).build();
         EventShowing s1 = EventShowing.builder().id(10L).event(evt).startTime(NOW.plusDays(2)).endTime(NOW.plusDays(2).plusHours(2)).status(ShowingStatus.OPEN).build();
         when(showingRepository.findById(10L)).thenReturn(Optional.of(s1));
         assertThatThrownBy(() -> service.create(10L, TierReq.builder().name("VIP").price(new BigDecimal("-1")).build()))
@@ -335,7 +340,8 @@ class PayosEdgeAndTicketTypesTest {
     void createTier_validRequest_returnsNewTier() throws Exception {
         TicketTypesService service = ticketTypesService();
 
-        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage").build();
+        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage")
+                .category(Category.builder().active(true).build()).build();
         EventShowing s1 = EventShowing.builder().id(10L).event(evt).startTime(NOW.plusDays(2)).endTime(NOW.plusDays(2).plusHours(2)).status(ShowingStatus.OPEN).build();
         when(showingRepository.findById(10L)).thenReturn(Optional.of(s1));
         when(ticketTypeRepository.existsByShowingIdAndName(10L, "VIP")).thenReturn(false);
@@ -353,7 +359,8 @@ class PayosEdgeAndTicketTypesTest {
     void updateTier_quantityBelowSoldAndHeld_throwsInvalidQuantity() throws Exception {
         TicketTypesService service = ticketTypesService();
 
-        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage").build();
+        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage")
+                .category(Category.builder().active(true).build()).build();
         EventShowing s1 = EventShowing.builder().id(10L).event(evt).startTime(NOW.plusDays(2)).endTime(NOW.plusDays(2).plusHours(2)).status(ShowingStatus.OPEN).build();
         TicketType existing = TicketType.builder()
                 .id(20L).event(evt).showing(s1).name("VIP").price(new BigDecimal("300000"))
@@ -370,7 +377,8 @@ class PayosEdgeAndTicketTypesTest {
     void updateTier_soldOutWithIncreasedCapacity_reopensTier() throws Exception {
         TicketTypesService service = ticketTypesService();
 
-        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage").build();
+        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage")
+                .category(Category.builder().active(true).build()).build();
         EventShowing s1 = EventShowing.builder().id(10L).event(evt).startTime(NOW.plusDays(2)).endTime(NOW.plusDays(2).plusHours(2)).status(ShowingStatus.OPEN).build();
         when(ticketTypeRepository.save(any())).thenAnswer(inv -> {
             TicketType t = inv.getArgument(0);
@@ -390,7 +398,8 @@ class PayosEdgeAndTicketTypesTest {
     void updateTier_manualSoldOutWhileTicketsAvailable_throwsBadRequest() {
         TicketTypesService service = ticketTypesService();
 
-        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage").build();
+        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage")
+                .category(Category.builder().active(true).build()).build();
         EventShowing s1 = EventShowing.builder().id(10L).event(evt).startTime(NOW.plusDays(2)).endTime(NOW.plusDays(2).plusHours(2)).status(ShowingStatus.OPEN).build();
         TicketType existing = TicketType.builder()
                 .id(20L).event(evt).showing(s1).name("VIP").price(new BigDecimal("300000"))
@@ -407,7 +416,8 @@ class PayosEdgeAndTicketTypesTest {
     void updateTier_manualClosedWhileTicketsAvailable_persistsClosedStatus() {
         TicketTypesService service = ticketTypesService();
 
-        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage").build();
+        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage")
+                .category(Category.builder().active(true).build()).build();
         EventShowing s1 = EventShowing.builder().id(10L).event(evt).startTime(NOW.plusDays(2)).endTime(NOW.plusDays(2).plusHours(2)).status(ShowingStatus.OPEN).build();
         when(ticketTypeRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         TicketType existing = TicketType.builder()
@@ -424,7 +434,8 @@ class PayosEdgeAndTicketTypesTest {
     void deleteTier_existingSales_throwsConflict() throws Exception {
         TicketTypesService service = ticketTypesService();
 
-        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage").build();
+        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage")
+                .category(Category.builder().active(true).build()).build();
         EventShowing s1 = EventShowing.builder().id(10L).event(evt).startTime(NOW.plusDays(2)).endTime(NOW.plusDays(2).plusHours(2)).status(ShowingStatus.OPEN).build();
         TicketType existing = TicketType.builder()
                 .id(20L).event(evt).showing(s1).name("VIP").price(new BigDecimal("300000"))
@@ -440,7 +451,8 @@ class PayosEdgeAndTicketTypesTest {
     void listPublicShowings_openEvent_returnsShowing() throws Exception {
         TicketTypesService service = ticketTypesService();
 
-        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage").build();
+        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage")
+                .category(Category.builder().active(true).build()).build();
         EventShowing s1 = EventShowing.builder().id(10L).event(evt).startTime(NOW.plusDays(2)).endTime(NOW.plusDays(2).plusHours(2)).status(ShowingStatus.OPEN).build();
         TicketType existing = TicketType.builder()
                 .id(20L).event(evt).showing(s1).name("VIP").price(new BigDecimal("300000"))
@@ -456,7 +468,8 @@ class PayosEdgeAndTicketTypesTest {
     void listShowings_existingEvent_returnsShowing() throws Exception {
         TicketTypesService service = ticketTypesService();
 
-        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage").build();
+        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage")
+                .category(Category.builder().active(true).build()).build();
         EventShowing s1 = EventShowing.builder().id(10L).event(evt).startTime(NOW.plusDays(2)).endTime(NOW.plusDays(2).plusHours(2)).status(ShowingStatus.OPEN).build();
         TicketType existing = TicketType.builder()
                 .id(20L).event(evt).showing(s1).name("VIP").price(new BigDecimal("300000"))
@@ -473,7 +486,8 @@ class PayosEdgeAndTicketTypesTest {
     void createForEvent_eventWithoutShowings_createsShowingForTier() throws Exception {
         TicketTypesService service = ticketTypesService();
 
-        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage").build();
+        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage")
+                .category(Category.builder().active(true).build()).build();
         EventShowing s1 = EventShowing.builder().id(10L).event(evt).startTime(NOW.plusDays(2)).endTime(NOW.plusDays(2).plusHours(2)).status(ShowingStatus.OPEN).build();
         when(showingRepository.saveAndFlush(any())).thenAnswer(inv -> {
             EventShowing saved = inv.getArgument(0);
@@ -499,7 +513,8 @@ class PayosEdgeAndTicketTypesTest {
     void updateTier_movingSoldTier_throwsConflict() throws Exception {
         TicketTypesService service = ticketTypesService();
 
-        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage").build();
+        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage")
+                .category(Category.builder().active(true).build()).build();
         EventShowing s1 = EventShowing.builder().id(10L).event(evt).startTime(NOW.plusDays(2)).endTime(NOW.plusDays(2).plusHours(2)).status(ShowingStatus.OPEN).build();
         TicketType existing = TicketType.builder()
                 .id(20L).event(evt).showing(s1).name("VIP").price(new BigDecimal("300000"))
@@ -514,7 +529,8 @@ class PayosEdgeAndTicketTypesTest {
     void deleteTier_withoutSales_deletesTier() throws Exception {
         TicketTypesService service = ticketTypesService();
 
-        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage").build();
+        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage")
+                .category(Category.builder().active(true).build()).build();
         EventShowing s1 = EventShowing.builder().id(10L).event(evt).startTime(NOW.plusDays(2)).endTime(NOW.plusDays(2).plusHours(2)).status(ShowingStatus.OPEN).build();
         TicketType unsold = TicketType.builder().id(21L).event(evt).showing(s1).name("Freebie").soldQuantity(0).totalQuantity(10).maxPerOrder(2).status(TicketTypeStatus.OPEN).build();
         when(ticketTypeRepository.findByIdForUpdate(21L)).thenReturn(Optional.of(unsold));
@@ -527,7 +543,8 @@ class PayosEdgeAndTicketTypesTest {
     void deleteShowing_draftEventWithoutSales_deletesShowing() throws Exception {
         TicketTypesService service = ticketTypesService();
 
-        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage").build();
+        Event evt = Event.builder().id(1L).title("Concert").status(EventStatus.OPEN).venue("Stage")
+                .category(Category.builder().active(true).build()).build();
         EventShowing s1 = EventShowing.builder().id(10L).event(evt).startTime(NOW.plusDays(2)).endTime(NOW.plusDays(2).plusHours(2)).status(ShowingStatus.OPEN).build();
         Event evtNoShowings = Event.builder().id(2L).title("Workshop").status(EventStatus.DRAFT).startTime(NOW.plusDays(5)).build();
         TicketType unsold = TicketType.builder().id(21L).event(evt).showing(s1).name("Freebie").soldQuantity(0).totalQuantity(10).maxPerOrder(2).status(TicketTypeStatus.OPEN).build();

@@ -111,7 +111,7 @@ class UsersCategoriesOrdersControllerTest {
         ReflectionTestUtils.setField(usersService, "vnpayEnabled", true);
         ReflectionTestUtils.setField(usersService, "payosEnabled", true);
 
-        categoriesService = new CategoriesService(categoryRepository, eventRepository);
+        categoriesService = new CategoriesService(categoryRepository, eventRepository, event -> {});
 
         lenient().when(transactionManager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         ordersService = new OrdersService(
@@ -264,7 +264,7 @@ class UsersCategoriesOrdersControllerTest {
         when(categoryRepository.findAllByOrderByCreatedAtDescIdDesc()).thenReturn(List.of(music));
         List<Object[]> catCounts = new ArrayList<>();
         catCounts.add(new Object[]{1L, 3L});
-        when(eventRepository.countEventsGroupedByCategoryId()).thenReturn(catCounts);
+        when(eventRepository.countPublicEventsGroupedByCategoryId()).thenReturn(catCounts);
 
         mockMvc.perform(get("/api/categories"))
                 .andExpect(status().isOk())

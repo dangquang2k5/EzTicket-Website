@@ -162,7 +162,7 @@ public class OrdersController {
                     content = @Content(mediaType = "application/json", schema = @Schema(type = "object"),
                             schemaProperties = @SchemaProperty(name = "email",
                                     schema = @Schema(type = "string", format = "email", example = "khach@example.test")))))
-    @ApiStatus(errors = {400, 404})
+    @ApiStatus(errors = {400, 404, 503})
     @PostMapping("/api/admin/orders/{id}/resend-email")
     @PreAuthorize("hasAuthority('order.resend')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> resendOrderEmail(

@@ -87,6 +87,7 @@ const {
   forShowing,
   applyInventory,
   isInventorySnapshot,
+  nextInventorySnapshot,
   ticketColor,
 } = await import("@/types/events");
 
@@ -380,6 +381,21 @@ describe("event selection and inventory", () => {
   it("forShowing_singleTier_usesTierPriceForBothBounds", () => {
     const focused = forShowing(makeEvent(), 2);
     assert.deepEqual([focused.minPrice, focused.maxPrice], [500000, 500000]);
+  });
+
+  it("nextInventorySnapshot_ignoresStaleAndForeignFramesBeforeUpdatingRevision", () => {
+    const frame = (eventId: number, revision: number, availableQuantity: number) => {
+      const snapshot = makeSnapshot();
+      const tier = { ...snapshot.ticketTypes[0], availableQuantity, heldQuantity: 10 - availableQuantity, soldQuantity: 0 };
+      return { ...snapshot, eventId, revision, ticketTypes: [tier], showings: [{ ...snapshot.showings[0], ticketTypes: [tier] }] };
+    };
+    const current = frame(1, 10, 5);
+    assert.equal(nextInventorySnapshot(current, frame(1, 9, 8), 1), current);
+    assert.equal(nextInventorySnapshot(current, frame(2, 12, 1), 1), current);
+    const latest = nextInventorySnapshot(current, frame(1, 11, 3), 1);
+    assert.equal(latest?.revision, 11);
+    assert.equal(latest?.showings[0].ticketTypes[0].availableQuantity, 3);
+    assert.equal(nextInventorySnapshot(latest, frame(1, 11, 4), 1), latest);
   });
 
   it("isInventorySnapshot_matchingEvent_acceptsValidStock", () => {

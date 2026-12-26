@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { paginate } from "../lib/pagination";
 
 export const ADMIN_PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
 export const DEFAULT_ADMIN_PAGE_SIZE = 10;
@@ -16,14 +17,10 @@ export function useClientPagination<T>(
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(initialPageSize);
 
-  const totalItems = items.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-  const currentPage = Math.min(page, totalPages);
-
-  const paginatedItems = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return items.slice(start, start + pageSize);
-  }, [items, currentPage, pageSize]);
+  const { totalItems, totalPages, currentPage, paginatedItems } = useMemo(
+    () => paginate(items, page - 1, pageSize),
+    [items, page, pageSize]
+  );
 
   const handlePageChange = useCallback(
     (nextPage: number) => {

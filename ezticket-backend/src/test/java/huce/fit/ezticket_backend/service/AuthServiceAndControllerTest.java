@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import huce.fit.ezticket_backend.controller.AuthController;
 import huce.fit.ezticket_backend.dto.auth.ForgotPasswordRequest;
 import huce.fit.ezticket_backend.dto.auth.LoginRequest;
+import huce.fit.ezticket_backend.dto.auth.UpdateProfileRequest;
 import huce.fit.ezticket_backend.dto.auth.RegisterRequest;
 import huce.fit.ezticket_backend.dto.auth.ResetPasswordRequest;
 import huce.fit.ezticket_backend.entity.User;
@@ -13,6 +14,7 @@ import huce.fit.ezticket_backend.exception.AuthException;
 import huce.fit.ezticket_backend.exception.GlobalExceptionHandler;
 import huce.fit.ezticket_backend.repository.UserRepository;
 import huce.fit.ezticket_backend.security.JwtUtils;
+import huce.fit.ezticket_backend.service.mail.SmtpMailDelivery;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -69,8 +71,8 @@ class AuthServiceAndControllerTest {
         ReflectionTestUtils.setField(jwtUtils, "accessTokenExpiration", 900000L);
         ReflectionTestUtils.setField(jwtUtils, "refreshTokenExpiration", 604800000L);
 
-        authService = new AuthService(userRepository, passwordEncoder, jwtUtils, mailSender);
-        ReflectionTestUtils.setField(authService, "mailFrom", "no-reply@ezticket.vn");
+        authService = new AuthService(userRepository, passwordEncoder, jwtUtils,
+                new SmtpMailDelivery(mailSender, "no-reply@ezticket.vn"));
         ReflectionTestUtils.setField(authService, "frontendUrl", "http://localhost:3000/");
         ReflectionTestUtils.setField(authService, "cookieSecure", false);
         ReflectionTestUtils.setField(authService, "refreshTokenExpirationMs", 604800000L);
@@ -85,7 +87,7 @@ class AuthServiceAndControllerTest {
         RegisterRequest req = new RegisterRequest();
         req.setFullName("  Nguyen Van A  ");
         req.setEmail("USER@Example.COM");
-        req.setPassword("Secret1234");
+        req.setPassword("Abcd123!");
         req.setPhone(" 0901234567 ");
         req.setAddress("   ");
 
@@ -105,7 +107,7 @@ class AuthServiceAndControllerTest {
         assertThat(saved.getAddress()).isNull();
         assertThat(saved.getRole()).isEqualTo(UserRole.USER);
         assertThat(saved.getStatus()).isEqualTo(UserStatus.ACTIVE);
-        assertThat(passwordEncoder.matches("Secret1234", saved.getPasswordHash())).isTrue();
+        assertThat(passwordEncoder.matches("Abcd123!", saved.getPasswordHash())).isTrue();
     }
 
     @Test
@@ -187,6 +189,7 @@ class AuthServiceAndControllerTest {
         mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(loginReq)))
                 .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.accessToken").doesNotExist())
                 .andExpect(jsonPath("$.errorCode").value("ROLE_REQUIRED"));
     }
 
@@ -200,6 +203,7 @@ class AuthServiceAndControllerTest {
         activeUser.setRole(null);
         mockMvc.perform(post("/api/auth/refresh").cookie(new Cookie("refreshToken", refreshToken)))
                 .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.accessToken").doesNotExist())
                 .andExpect(jsonPath("$.errorCode").value("ROLE_REQUIRED"));
     }
 
@@ -226,12 +230,14 @@ class AuthServiceAndControllerTest {
 
         LoginRequest loginReq = new LoginRequest();
         loginReq.setEmail(" BUYER@EzTicket.vn ");
-        loginReq.setPassword(rawPw);
         loginReq.setPassword("WrongPass123");
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(loginReq)))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorCode").value("INVALID_CREDENTIALS"))
+                .andExpect(jsonPath("$.accessToken").doesNotExist())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().doesNotExist("Set-Cookie"));
     }
 
     @Test
@@ -249,6 +255,7 @@ class AuthServiceAndControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(loginReq)))
                 .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.accessToken").doesNotExist())
                 .andExpect(jsonPath("$.errorCode").value("ACCOUNT_LOCKED"));
     }
 
@@ -355,5 +362,50 @@ class AuthServiceAndControllerTest {
         return User.builder().id(1L).fullName("Buyer One").email("buyer@ezticket.vn")
                 .passwordHash(passwordEncoder.encode(rawPassword))
                 .role(UserRole.USER).status(UserStatus.ACTIVE).build();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"an@example.test,Abc123!,password", "an.example.test,Abcd123!,email"})
+    void register_invalidInput_rejectsField(String email, String password, String field) throws Exception {
+        var request = new RegisterRequest();
+        request.setFullName("An");
+        request.setEmail(email);
+        request.setPassword(password);
+        mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(result -> assertThat(((org.springframework.web.bind.MethodArgumentNotValidException)
+                        result.getResolvedException()).getFieldErrors()).extracting(e -> e.getField()).containsExactly(field));
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void login_unknownEmail_returnsInvalidCredentials() {
+        var request = new LoginRequest();
+        request.setEmail("unknown@example.test");
+        request.setPassword("Abcd123!");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> authService.login(request))
+                .extracting("errorCode").isEqualTo("INVALID_CREDENTIALS");
+    }
+
+    @Test
+    void updateProfile_validFields_preservesEmail() {
+        var user = activeBuyer("Abcd123!");
+        String email = user.getEmail();
+        when(userRepository.findByEmail(email)).thenReturn(Optional.of(user));
+        new UsersService(userRepository, null, null, null, passwordEncoder)
+                .updateProfile(email, new UpdateProfileRequest("An Lê", "0900000001", null));
+        verify(userRepository).save(user);
+        assertThat(user.getEmail()).isEqualTo(email);
+        assertThat(user.getFullName()).isEqualTo("An Lê");
+        assertThat(user.getPhone()).isEqualTo("0900000001");
+    }
+
+    @Test
+    void updateProfile_alphabeticPhone_failsValidation() {
+        try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            var errors = factory.getValidator().validate(new UpdateProfileRequest("An", "abc", null));
+            assertThat(errors).extracting(v -> v.getPropertyPath().toString()).containsExactly("phone");
+        }
     }
 }

@@ -33,17 +33,39 @@ public class CategoriesController {
 
     @Operation(summary = "Liệt kê danh mục",
             description = "Đường dẫn /api/admin/categories dành cho ADMIN. Khách dùng /api/categories.")
-    @GetMapping({"/api/categories", "/api/admin/categories"})
+    @GetMapping("/api/categories")
     public ResponseEntity<ApiResponse<List<CategoryDto>>> list() {
-        return ResponseEntity.ok(ApiResponse.ok("Lấy danh sách danh mục thành công", categoriesService.listCategories()));
+        return ResponseEntity.ok(ApiResponse.ok("Lấy danh sách danh mục thành công", categoriesService.listPublicCategories()));
     }
 
     @Operation(summary = "Xem chi tiết danh mục",
             description = "Tra cứu theo ID. Đường dẫn có /admin/ yêu cầu vai trò ADMIN.")
     @ApiStatus(errors = {400, 404})
-    @GetMapping({"/api/categories/{id}", "/api/admin/categories/{id}"})
+    @GetMapping("/api/categories/{id}")
     public ResponseEntity<ApiResponse<CategoryDto>> getById(@PathVariable Long id) {
-        return ResponseEntity.ok(ApiResponse.ok("Lấy chi tiết danh mục thành công", categoriesService.getCategory(id)));
+        var category = categoriesService.getPublicCategory(id);
+        return ResponseEntity.ok(ApiResponse.ok("Lấy chi tiết danh mục thành công", category));
+    }
+
+    @GetMapping("/api/admin/categories")
+    public ResponseEntity<ApiResponse<List<CategoryDto>>> listAdmin() {
+        return ResponseEntity.ok(ApiResponse.ok("Danh sách danh mục", categoriesService.listCategories()));
+    }
+
+    @GetMapping("/api/admin/categories/{id}")
+    public ResponseEntity<ApiResponse<CategoryDto>> adminDetail(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.ok("Chi tiết danh mục", categoriesService.getCategory(id)));
+    }
+
+    public record Visibility(@jakarta.validation.constraints.NotNull Boolean active) {}
+
+    @PutMapping("/api/admin/categories/{id}/visibility")
+    @PreAuthorize("hasAuthority('category.update')")
+    @Operation(summary = "Bật hoặc tắt danh mục mà không thay đổi trạng thái sự kiện")
+    @ApiStatus(errors = {400, 404})
+    public ResponseEntity<ApiResponse<CategoryDto>> visibility(@PathVariable Long id,
+            @Valid @RequestBody Visibility request) {
+        return ResponseEntity.ok(ApiResponse.ok("Đã cập nhật danh mục", categoriesService.setActive(id, request.active())));
     }
 
     @Operation(summary = "Tạo danh mục",

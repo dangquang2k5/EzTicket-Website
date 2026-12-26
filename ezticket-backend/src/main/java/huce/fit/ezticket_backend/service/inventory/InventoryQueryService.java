@@ -25,7 +25,7 @@ public class InventoryQueryService {
     private final Clock bookingClock;
 
     public Event publicEvent(Long id) {
-        return events.findById(id).filter(e -> e.getStatus() != EventStatus.DRAFT)
+        return events.findById(id).filter(e -> e.getStatus() != EventStatus.DRAFT && e.getCategory().isActive())
                 .orElseThrow(InventoryQueryService::notFound);
     }
 
@@ -34,7 +34,7 @@ public class InventoryQueryService {
     }
 
     public boolean isPublicEvent(Long id) {
-        return events.findById(id).filter(e -> e.getStatus() != EventStatus.DRAFT).isPresent();
+        return events.findById(id).filter(e -> e.getStatus() != EventStatus.DRAFT && e.getCategory().isActive()).isPresent();
     }
 
     public InventorySnapshot snapshot(Long id, String streamId, long revision, String reason) {
@@ -60,7 +60,7 @@ public class InventoryQueryService {
     }
 
     public PublicEventResponse eventBySlug(String slug) {
-        return events.findBySlug(slug).filter(e -> e.getStatus() != EventStatus.DRAFT)
+        return events.findBySlug(slug).filter(e -> e.getStatus() != EventStatus.DRAFT && e.getCategory().isActive())
                 .map(this::view).orElseThrow(InventoryQueryService::notFound);
     }
 

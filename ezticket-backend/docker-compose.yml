@@ -54,6 +54,9 @@ services:
       REDIS_SSL: "false"
       REDIS_USERNAME: ""
       REDIS_PASSWORD: ""
+      # Local Docker always delivers to Mailpit, even with a personal Brevo .env.
+      MAIL_PROVIDER: smtp
+      BREVO_API_KEY: ""
       MAIL_HOST: mailpit
       MAIL_PORT: 1025
       MAIL_SMTP_AUTH: "false"
