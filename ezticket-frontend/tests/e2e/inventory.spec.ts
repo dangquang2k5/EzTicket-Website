@@ -12,12 +12,12 @@ const fixtureEvent = {
 const showing = { id: 11, startTime: fixtureEvent.startTime, endTime: fixtureEvent.endTime,
   status: "OPEN" as const, salesOpen: true, ticketTypes: [{ ...tier }] };
 
-async function backend(context: BrowserContext, multiple = false) {
+async function backend(context: BrowserContext, multiple = false, revision = 1) {
   const second = { ...showing, id: 12, startTime: "2099-12-02T19:00:00+07:00", endTime: "2099-12-02T22:00:00+07:00",
     ticketTypes: [{ ...tier, id: 2, showingId: 12, price: 200000, totalQuantity: 9, availableQuantity: 9, color: "#3366ff" }] };
   const allShowings = multiple ? [showing, second] : [showing];
   let current: InventorySnapshot = { eventId: 1, eventStatus: "OPEN", salesOpen: true,
-    streamId: "test-stream", revision: 1, asOf: new Date().toISOString(), reason: "SNAPSHOT",
+    streamId: "test-stream", revision, asOf: new Date().toISOString(), reason: "SNAPSHOT",
     ticketTypes: allShowings.flatMap(s => s.ticketTypes), showings: allShowings };
   const sockets: Array<{ socket: WebSocketRoute; subscription: string; closed: boolean }> = [];
   const holds: unknown[] = [];
@@ -154,6 +154,29 @@ test("only a confirmed order shows success and the buyer can place another order
   expect(mock.holds).toHaveLength(1);
 });
 
+test("UT-115 UT-116 UT-117 only newer stock for the current event changes the booking page", async ({ page, context }) => {
+  const mock = await backend(context, false, 10);
+  await page.goto("/booking/realtime-test");
+  await expect.poll(mock.ready).toBe(1);
+  const stock = page.getByTestId("stock-1");
+  const expectStock = (count: number) => expect(stock).toHaveText(`Còn lại: ${count} vé`);
+  const frame = (eventId: number, revision: number, availableQuantity: number) => {
+    const ticketTypes = [{ ...tier, availableQuantity, totalQuantity: Math.max(5, availableQuantity) }];
+    mock.send({ ...mock.current(), eventId, revision, ticketTypes, showings: [{ ...showing, ticketTypes }] });
+  };
+  await expectStock(5);
+  frame(1, 9, 8);
+  frame(2, 12, 1);
+  frame(1, 10, 4);
+  mock.change(3, 2);
+  await expectStock(3);
+  frame(1, 11, 4);
+  frame(1, 10, 5);
+  frame(2, 13, 1);
+  mock.change(2, 3);
+  await expectStock(2);
+});
+
 test("older and malformed frames cannot overwrite the latest stock", async ({ page, context }) => {
   const mock = await backend(context);
   await page.goto("/booking/realtime-test");
@@ -166,15 +189,33 @@ test("older and malformed frames cannot overwrite the latest stock", async ({ pa
   await expect(page.getByTestId("stock-1")).toHaveText("Còn lại: 2 vé");
 });
 
-test("last hold disables buying and an expiry enables it again", async ({ page, context }) => {
+test("UT-118 a change to S2 leaves selected S1 at five tickets", async ({ page, context }) => {
+  const mock = await backend(context, true);
+  await page.goto("/events/realtime-test");
+  await expect.poll(mock.ready).toBe(1);
+  const selector = page.getByLabel("Chọn suất diễn", { exact: true });
+  await expect(selector).toHaveValue("11");
+  mock.change(1, 8, 0, "HOLD_CREATED", 12);
+  await selector.selectOption("12");
+  await expect(page.getByTestId("stock-2")).toHaveText("Còn 1 vé");
+  await selector.selectOption("11");
+  await expect(page.getByTestId("stock-1")).toHaveText("Còn 5 vé");
+});
+
+test("UT-119 UT-120 last hold disables buying and expiry allows exactly two tickets", async ({ page, context }) => {
   const mock = await backend(context);
   await page.goto("/booking/realtime-test");
   await expect.poll(mock.ready).toBe(1);
   mock.change(0, 5);
   await expect(page.getByTestId("stock-1")).toHaveText("Tạm hết vé");
   await expect(page.getByRole("button", { name: "Tăng vé VIP" })).toBeDisabled();
-  mock.change(5, 0, 0, "HOLD_EXPIRED");
-  await expect(page.getByRole("button", { name: "Tăng vé VIP" })).toBeEnabled();
+  mock.change(2, 3, 0, "HOLD_EXPIRED");
+  const increase = page.getByRole("button", { name: "Tăng vé VIP" });
+  await expect(increase).toBeEnabled();
+  await increase.click();
+  await increase.click();
+  await expect(increase).toBeDisabled();
+  await expect(page.getByTestId("tier-1").getByText("2", { exact: true })).toBeVisible();
 });
 
 test("reconnect resubscribes and refreshes missed inventory", async ({ page, context }) => {

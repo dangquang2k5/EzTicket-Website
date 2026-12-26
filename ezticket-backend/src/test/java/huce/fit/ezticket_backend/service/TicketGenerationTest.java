@@ -146,4 +146,26 @@ class TicketGenerationTest {
         assertEquals("Le Van C", tickets.get(1).getHolderName());
         assertEquals("Nguoi Mua Mac Dinh", tickets.get(2).getHolderName());
     }
+
+    @Test
+    void generateTickets_twoUnits_bindsEachQrToItsUuid() {
+        var order = paidOrder();
+        var item = twoItems(order).getFirst();
+        order.setTotalAmount(item.getSubtotal());
+        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
+        when(orderItemRepository.findByOrderId(1L)).thenReturn(List.of(item));
+        when(qrPayloadCodec.sign(anyString(), anyLong())).thenAnswer(inv -> {
+            String code = inv.getArgument(0);
+            String payload = code + "." + inv.getArgument(1);
+            return new QrPayloadCodec.SignedQr(payload, "sig-" + code, payload + ".sig-" + code);
+        });
+        when(ticketRepository.save(any(Ticket.class))).thenAnswer(inv -> inv.getArgument(0));
+        var tickets = ticketsService.generateTickets(1L);
+        assertEquals(2, tickets.size());
+        assertEquals(2, tickets.stream().map(t -> java.util.UUID.fromString(t.getTicketCode())).distinct().count());
+        for (Ticket ticket : tickets) {
+            assertEquals(ticket.getTicketCode() + ".101", ticket.getQrPayload());
+            assertEquals("sig-" + ticket.getTicketCode(), ticket.getQrSignature());
+        }
+    }
 }

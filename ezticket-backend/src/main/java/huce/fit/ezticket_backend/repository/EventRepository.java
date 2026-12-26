@@ -17,10 +17,22 @@ import org.springframework.data.repository.query.Param;
 public interface EventRepository extends JpaRepository<Event, Long> {
     boolean existsBySlug(String slug);
 
+    @Query("select e.id from Event e where e.category.id = :categoryId")
+    java.util.Set<Long> findIdsByCategoryId(@Param("categoryId") Long categoryId);
+
     long countByCategoryId(Long categoryId);
 
     @Query("select e.category.id, count(e) from Event e where e.category.id is not null group by e.category.id")
     List<Object[]> countEventsGroupedByCategoryId();
+
+    @Query("""
+            select e.category.id, count(e) from Event e
+            where e.category.active = true and e.status <> huce.fit.ezticket_backend.entity.enums.EventStatus.DRAFT
+            group by e.category.id
+            """)
+    List<Object[]> countPublicEventsGroupedByCategoryId();
+
+    long countByCategoryIdAndStatusNot(Long categoryId, huce.fit.ezticket_backend.entity.enums.EventStatus status);
 
     Optional<Event> findFirstByBannerUrlContaining(String fragment);
 
@@ -32,7 +44,7 @@ public interface EventRepository extends JpaRepository<Event, Long> {
 
     @EntityGraph(attributePaths = {"category", "organizer"})
     @Query("""
-            select e from Event e where e.status <> huce.fit.ezticket_backend.entity.enums.EventStatus.DRAFT
+            select e from Event e where e.category.active = true and e.status <> huce.fit.ezticket_backend.entity.enums.EventStatus.DRAFT
             order by case when e.status = huce.fit.ezticket_backend.entity.enums.EventStatus.OPEN
                 and exists (select 1 from EventShowing s where s.event = e and s.startTime > :now
                     and s.status = huce.fit.ezticket_backend.entity.enums.ShowingStatus.OPEN)

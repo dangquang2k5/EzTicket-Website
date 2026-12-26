@@ -7,8 +7,6 @@ import huce.fit.ezticket_backend.exception.BookingException;
 import huce.fit.ezticket_backend.repository.OrderRepository;
 import huce.fit.ezticket_backend.repository.TicketRepository;
 import huce.fit.ezticket_backend.service.pdf.TicketPdfService;
-import jakarta.mail.MessagingException;
-import jakarta.mail.internet.MimeMessage;
 import java.math.BigDecimal;
 import java.text.NumberFormat;
 import java.time.format.DateTimeFormatter;
@@ -21,11 +19,8 @@ import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.mail.MailException;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.thymeleaf.TemplateEngine;
@@ -33,8 +28,8 @@ import org.thymeleaf.context.Context;
 
 /**
  * SCRUM-28: gửi email xác nhận đơn kèm PDF vé (BR-10, US-KH-05, H-NEW-03, H-NEW-06).
- * - Luồng nền sau thanh toán: bắt và log lỗi SMTP để không ảnh hưởng trạng thái đơn PAID.
- * - Luồng Admin gửi lại email thủ công (sendOrderConfirmationStrict): báo lỗi 503 rõ ràng nếu máy chủ SMTP không gửi được.
+ * - Luồng nền sau thanh toán ghi nhận lỗi gửi thư và giữ nguyên trạng thái PAID.
+ * - Luồng Admin gửi lại thủ công báo 503 nếu dịch vụ gửi thư gặp lỗi.
  */
 @Slf4j
 @Service
@@ -43,20 +38,17 @@ public class OrderMailServiceImpl implements OrderMailService {
     private static final DateTimeFormatter DATE_TIME_FMT =
             DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy");
 
-    private final JavaMailSender mailSender;
+    private final MailDelivery mailSender;
     private final TemplateEngine templateEngine;
     private final TicketPdfService ticketPdfService;
     private final OrderRepository orderRepository;
     private final TicketRepository ticketRepository;
     private final TransactionTemplate transactionTemplate;
 
-    @Value("${app.mail.from:no-reply@ezticket.vn}")
-    private String mailFrom;
-
     @Value("${app.mail.enabled:true}")
     private boolean mailEnabled = true;
 
-    public OrderMailServiceImpl(JavaMailSender mailSender,
+    public OrderMailServiceImpl(MailDelivery mailSender,
                                 TemplateEngine templateEngine,
                                 TicketPdfService ticketPdfService,
                                 OrderRepository orderRepository,
@@ -65,7 +57,7 @@ public class OrderMailServiceImpl implements OrderMailService {
     }
 
     @Autowired
-    public OrderMailServiceImpl(JavaMailSender mailSender,
+    public OrderMailServiceImpl(MailDelivery mailSender,
                                 TemplateEngine templateEngine,
                                 TicketPdfService ticketPdfService,
                                 OrderRepository orderRepository,
@@ -92,7 +84,7 @@ public class OrderMailServiceImpl implements OrderMailService {
         }
         try {
             doSend(orderId, ticketIds, recipientEmail, recipientName);
-        } catch (MailException | MessagingException | IllegalStateException | IllegalArgumentException e) {
+        } catch (MailException | IllegalStateException | IllegalArgumentException e) {
             String target = (recipientEmail != null && recipientEmail.contains("@"))
                     ? recipientEmail.trim()
                     : resolveRecipientSafe(orderId);
@@ -115,11 +107,11 @@ public class OrderMailServiceImpl implements OrderMailService {
             doSend(orderId, ticketIds, recipientEmail, recipientName);
         } catch (IllegalArgumentException ex) {
             throw new BookingException(HttpStatus.BAD_REQUEST, "INVALID_MAIL_DATA", ex.getMessage());
-        } catch (MailException | MessagingException | IllegalStateException ex) {
+        } catch (MailException | IllegalStateException ex) {
             log.warn("[SCRUM-28] Admin gui lai email that bai orderId={} lyDo={}: {}",
                     orderId, ex.getClass().getSimpleName(), ex.getMessage());
             throw new BookingException(HttpStatus.SERVICE_UNAVAILABLE, "MAIL_SEND_FAILED",
-                    "Không thể gửi email xác nhận lúc này. Vui lòng kiểm tra cấu hình máy chủ SMTP.");
+                    "Không thể gửi email xác nhận lúc này. Vui lòng kiểm tra dịch vụ gửi thư.");
         }
     }
 
@@ -135,7 +127,7 @@ public class OrderMailServiceImpl implements OrderMailService {
             List<Ticket> tickets
     ) {}
 
-    private void doSend(Long orderId, List<Long> ticketIds, String overrideEmail, String overrideName) throws MessagingException {
+    private void doSend(Long orderId, List<Long> ticketIds, String overrideEmail, String overrideName) {
         if (orderId == null || ticketIds == null || ticketIds.isEmpty()) {
             throw new IllegalArgumentException("orderId/ticketIds khong duoc rong");
         }
@@ -192,14 +184,7 @@ public class OrderMailServiceImpl implements OrderMailService {
         ctx.setVariable("ticketCount", data.tickets().size());
         String html = templateEngine.process("mail/order-confirmation", ctx);
 
-        MimeMessage message = mailSender.createMimeMessage();
-        MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-        helper.setFrom(mailFrom);
-        helper.setTo(data.recipient());
-        helper.setSubject("[EzTicket] Xác nhận đặt vé đơn " + data.orderCode());
-        helper.setText(html, true);
-
-        int attached = 0;
+        List<MailDelivery.Pdf> attachments = new ArrayList<>();
         for (Ticket ticket : data.tickets()) {
             byte[] pdf;
             try {
@@ -215,16 +200,15 @@ public class OrderMailServiceImpl implements OrderMailService {
                 continue;
             }
             String code = ticket.getTicketCode() != null ? ticket.getTicketCode() : String.valueOf(ticket.getId());
-            helper.addAttachment("ve-" + code + ".pdf", new ByteArrayResource(pdf));
-            attached++;
+            attachments.add(new MailDelivery.Pdf("ve-" + code + ".pdf", pdf));
         }
-        if (attached == 0) {
+        if (attachments.isEmpty()) {
             throw new IllegalStateException("Khong co file PDF nao de dinh kem, orderId=" + orderId);
         }
 
-        mailSender.send(message);
+        mailSender.sendTickets(data.recipient(), "[EzTicket] Xác nhận đặt vé đơn " + data.orderCode(), html, attachments);
         log.info("[SCRUM-28] Da gui email xac nhan orderId={} toi={} kem {} tep PDF",
-                orderId, maskEmail(data.recipient()), attached);
+                orderId, maskEmail(data.recipient()), attachments.size());
     }
 
     private <T> T inReadTx(Supplier<T> supplier) {

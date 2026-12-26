@@ -16,6 +16,7 @@ public class UpdateProfileRequest {
     private String fullName;
 
     @Size(max = 20, message = "Số điện thoại tối đa 20 ký tự")
+    @jakarta.validation.constraints.Pattern(regexp = "^ *(?:[+]?[0-9][0-9 ().-]*)?$", message = "Số điện thoại không hợp lệ")
     private String phone;
 
     @Size(max = 255, message = "Địa chỉ tối đa 255 ký tự")

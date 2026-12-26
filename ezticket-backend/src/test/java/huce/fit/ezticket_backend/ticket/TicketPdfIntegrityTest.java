@@ -50,6 +50,10 @@ class TicketPdfIntegrityTest extends IntegrationTestSupport {
 
     private Ticket issueTicketWithPdf(String prefix) {
         Event event = newEvent(prefix + "-" + uniqueSuffix());
+        var start = event.getStartTime().toLocalDate().atTime(19, 30);
+        event.setStartTime(start);
+        event.setEndTime(start.plusHours(2));
+        eventRepository.saveAndFlush(event);
         TicketType type = newTicketType(event, "VIP", 3, 4);
         User user = newUser(prefix + "-" + uniqueSuffix() + "@ezticket.test");
         String token = tokenFor(user.getEmail());
@@ -100,6 +104,7 @@ class TicketPdfIntegrityTest extends IntegrationTestSupport {
 
         try (PDDocument document = PDDocument.load(pdf)) {
             String text = new PDFTextStripper().getText(document);
+            assertTrue(text.contains("19:30"), "PDF must show the selected showing time");
             assertTrue(text.contains(ticket.getTicketCode()),
                     "PDF phai chua ma ve " + ticket.getTicketCode());
             assertTrue(text.contains(ticket.getHolderName()),

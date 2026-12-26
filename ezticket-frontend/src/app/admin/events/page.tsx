@@ -226,7 +226,7 @@ export default function AdminEventsPage() {
 
   useEffect(() => {
     let active = true;
-    apiClient<unknown>("/api/categories")
+    apiClient<unknown>("/api/admin/categories")
       .then((res) => {
         const cats = unwrapEnvelope<Array<{ id: number; name: string; slug: string }>>(res.data);
         if (active && res.ok && Array.isArray(cats) && cats.length > 0) {

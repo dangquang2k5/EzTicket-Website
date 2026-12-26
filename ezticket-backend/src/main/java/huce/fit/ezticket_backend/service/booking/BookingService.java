@@ -68,6 +68,9 @@ public class BookingService {
             if (eventId != null && !eventId.equals(type.getEvent().getId())) {
                 throw BookingException.invalid("MIXED_EVENTS", "Một đơn chỉ được chứa vé của cùng một sự kiện.");
             }
+            if (eventId == null && ticketTypes.lockAndCheckCategoryDisabled(type.getEvent().getId())) {
+                throw BookingException.invalid("CATEGORY_DISABLED", "Danh mục đang tạm ngừng bán vé.");
+            }
             eventId = type.getEvent().getId();
             if (showingId != null && !showingId.equals(type.getShowing().getId())) {
                 throw BookingException.invalid("MIXED_SHOWINGS", "Một đơn chỉ được chứa vé của cùng một suất diễn.");

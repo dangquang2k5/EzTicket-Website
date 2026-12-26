@@ -243,20 +243,27 @@ export const api = {
 };
 
 export async function downloadTicketPdf(code: string): Promise<void> {
-  const baseUrl = getApiBaseUrl();
-  const res = await fetchWithSession(`${baseUrl}/api/tickets/${encodeURIComponent(code)}/pdf`, {
+  return downloadFile(`/api/tickets/${encodeURIComponent(code)}/pdf`, `${code}.pdf`, "Tải vé thất bại");
+}
+
+export function downloadAttendees(filters: string) {
+  return downloadFile("/api/admin/attendees/export?" + filters, "ezticket-attendees.xlsx", "Xuất Excel thất bại");
+}
+
+async function downloadFile(path: string, filename: string, fallback: string) {
+  const res = await fetchWithSession(getApiBaseUrl() + path, {
     credentials: "include",
   });
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as ApiEnvelope<unknown> | null;
-    const parsed = extractDetailedError(body, "Tải vé thất bại");
+    const parsed = extractDetailedError(body, fallback);
     throw new ApiError(res.status, parsed.message, parsed.errorCode, parsed.errors);
   }
   const blob = await res.blob();
   const url = window.URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `${code}.pdf`;
+  a.download = filename;
   a.click();
   window.URL.revokeObjectURL(url);
 }

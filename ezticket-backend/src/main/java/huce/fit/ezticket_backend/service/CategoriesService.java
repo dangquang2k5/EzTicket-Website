@@ -3,6 +3,7 @@ package huce.fit.ezticket_backend.service;
 import huce.fit.ezticket_backend.dto.category.CategoryDto;
 import huce.fit.ezticket_backend.dto.category.CategoryReq;
 import huce.fit.ezticket_backend.entity.Category;
+import huce.fit.ezticket_backend.entity.enums.EventStatus;
 import huce.fit.ezticket_backend.exception.AuthException;
 import huce.fit.ezticket_backend.repository.CategoryRepository;
 import huce.fit.ezticket_backend.repository.EventRepository;
@@ -20,22 +21,55 @@ public class CategoriesService {
 
     private final CategoryRepository categoryRepository;
     private final EventRepository eventRepository;
+    private final org.springframework.context.ApplicationEventPublisher publisher;
+
+    @Transactional
+    public CategoryDto setActive(Long id, boolean active) {
+        Category category = categoryRepository.findById(id)
+                .orElseThrow(() -> new AuthException(HttpStatus.NOT_FOUND, "CATEGORY_NOT_FOUND", "Danh mục không tồn tại"));
+        if (category.isActive() != active) {
+            category.setActive(active);
+            categoryRepository.saveAndFlush(category);
+            publisher.publishEvent(new huce.fit.ezticket_backend.event.InventoryChangedEvent(
+                    eventRepository.findIdsByCategoryId(id), active ? "CATEGORY_ENABLED" : "CATEGORY_DISABLED"));
+        }
+        return toDto(category);
+    }
 
     @Transactional(readOnly = true)
     public List<CategoryDto> listCategories() {
+        return listCategories(false);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CategoryDto> listPublicCategories() {
+        return listCategories(true);
+    }
+
+    private List<CategoryDto> listCategories(boolean publicOnly) {
         List<Category> categories = categoryRepository.findAllByOrderByCreatedAtDescIdDesc();
         if (categories.isEmpty()) {
             return List.of();
         }
         Map<Long, Long> countsByCatId = new HashMap<>();
-        for (Object[] row : eventRepository.countEventsGroupedByCategoryId()) {
+        var counts = publicOnly ? eventRepository.countPublicEventsGroupedByCategoryId()
+                : eventRepository.countEventsGroupedByCategoryId();
+        for (Object[] row : counts) {
             if (row != null && row.length >= 2 && row[0] instanceof Number idNum && row[1] instanceof Number cntNum) {
                 countsByCatId.put(idNum.longValue(), cntNum.longValue());
             }
         }
         return categories.stream()
+                .filter(cat -> !publicOnly || cat.isActive())
                 .map(cat -> toDto(cat, countsByCatId.getOrDefault(cat.getId(), 0L)))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public CategoryDto getPublicCategory(Long id) {
+        Category cat = categoryRepository.findById(id).filter(Category::isActive)
+                .orElseThrow(() -> new AuthException(HttpStatus.NOT_FOUND, "CATEGORY_NOT_FOUND", "Danh mục không tồn tại"));
+        return toDto(cat, eventRepository.countByCategoryIdAndStatusNot(id, EventStatus.DRAFT));
     }
 
     @Transactional(readOnly = true)
@@ -115,6 +149,7 @@ public class CategoriesService {
     private CategoryDto toDto(Category cat, long eventCount) {
         return CategoryDto.builder()
                 .id(cat.getId())
+                .active(cat.isActive())
                 .name(cat.getName())
                 .slug(cat.getSlug())
                 .description(cat.getDescription())

@@ -105,6 +105,14 @@ export function applyInventory(event: EventView, snapshot: InventorySnapshot | n
     showings: snapshot.showings.map(s => ({ ...s, ticketTypes: s.ticketTypes.map(tierView) })) };
 }
 
+export function nextInventorySnapshot(current: InventorySnapshot | null, payload: unknown, eventId: number) {
+  if (!isInventorySnapshot(payload, eventId)) return current;
+  if (current?.eventId === eventId && current.streamId === payload.streamId && current.revision >= payload.revision) {
+    return current;
+  }
+  return payload;
+}
+
 export function isInventorySnapshot(value: unknown, eventId: number): value is InventorySnapshot {
   if (!value || typeof value !== "object") return false;
   const snapshot = value as Partial<InventorySnapshot>;

@@ -134,7 +134,7 @@ class VnpayServiceUnitTest {
         Map<String, String> fields = new TreeMap<>();
         fields.put("vnp_TmnCode", "TESTCODE");
         fields.put("vnp_Amount", amount);
-        fields.put("vnp_TxnRef", txnRef);
+        if (txnRef != null) fields.put("vnp_TxnRef", txnRef);
         fields.put("vnp_ResponseCode", code);
         fields.put("vnp_TransactionStatus", txStatus);
         fields.put("vnp_TransactionNo", "00".equals(code) ? "10000042" : "0");
@@ -320,6 +320,7 @@ class VnpayServiceUnitTest {
                 .andExpect(header().string("Location", "http://localhost:3000/payments/result?order=42"))
                 .andExpect(header().string("Referrer-Policy", "no-referrer"));
         verify(locks, never()).withLocks(anyList(), any());
+        org.mockito.Mockito.verifyNoInteractions(transactions);
     }
 
     @Test
@@ -374,5 +375,19 @@ class VnpayServiceUnitTest {
                         .content("{\"bankCode\":\"NCB\",\"locale\":\"vn\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.paymentUrl").isNotEmpty());
+    }
+
+    @Test
+    void notify_missingReference_skipsPayment() throws Exception {
+        var result = notificationService.notify(signedCallback(null, "10000000", "00", "00"));
+        assertThat(result.responseCode()).isNotEqualTo("00");
+        org.mockito.Mockito.verifyNoInteractions(transactions, orders);
+    }
+
+    @Test
+    void notify_unknownReference_skipsPayment() throws Exception {
+        var result = notificationService.notify(signedCallback("EZ123", "10000000", "00", "00"));
+        assertThat(result.responseCode()).isEqualTo("01");
+        org.mockito.Mockito.verifyNoInteractions(transactions);
     }
 }

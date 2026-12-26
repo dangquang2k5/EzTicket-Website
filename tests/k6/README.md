@@ -22,6 +22,19 @@ Trên Linux hoặc macOS dùng `npm` thay `npm.cmd`. Có thể gọi trực ti�
 
 Mỗi lần chạy sẽ tạo một dự án Compose có tên `ezticket-k6-<mã ngẫu nhiên>` dựa trên [cấu hình lab](../postman/compose.yaml). Backend, PostgreSQL, Redis, Mailpit và các volume thuộc riêng lượt đo. Sau khi backend nạp đủ dữ liệu mẫu, k6 gọi `http://api:8080` trên mạng nội bộ của lab. Website ở cổng 8080 và lab Postman ở cổng 18080 trên máy bạn có thể tiếp tục hoạt động.
 
+## Tranh vé cuối và đặt vé trên trình duyệt
+
+Chạy riêng từ gốc dự án với Docker Desktop, Node.js 22 trở lên và cổng 3217 trống. Cài dependencies frontend bằng `npm.cmd --prefix ezticket-frontend ci` nếu máy chưa có. Windows dùng Edge. Trên Linux, cài Chromium bằng Playwright của frontend.
+
+```powershell
+npm.cmd --prefix tests/k6 run live
+```
+
+- [live.mjs](live.mjs) dựng một lab riêng với Spring Boot, PostgreSQL, Redis và Mailpit. Next.js chạy từ bản sao tạm, dùng mã nguồn và CSS hiện tại, không chép file môi trường của ứng dụng.
+- [last-ticket.js](last-ticket.js) đăng ký 20 tài khoản. Mỗi tài khoản gửi một yêu cầu giữ vé trong cùng lượt k6. Chỉ đạt khi một yêu cầu trả 201 và 19 yêu cầu trả 409 do tranh chấp hoặc hết vé. Kiểm tra tồn qua API và đơn trong PostgreSQL. Gửi xác nhận miễn phí hai lần phải chỉ cấp một vé.
+- Trình duyệt dùng sự kiện khác. Kiểm tra đăng nhập, giữ vé, TTL Redis, WebSocket, xác nhận miễn phí, vé cá nhân, PDF, lọc danh sách khách và tải Excel. Dùng chuỗi QR nhận từ API chi tiết vé của chủ vé để thử soát vé và quét lặp. Không cần camera.
+- Lệnh trả mã khác 0 nếu kiểm tra thất bại. Khi kết thúc bình thường hoặc gặp lỗi kiểm thử, chương trình dọn lab và thư mục tạm. Nếu máy bị tắt giữa chừng, tra tên dự án `ezticket-live-...` trong log trước khi dọn. Không dùng dữ liệu Neon hay cổng thanh toán bên ngoài.
+
 ## Thứ tự đo
 
 | Lượt | API | Số VU | Thời gian |

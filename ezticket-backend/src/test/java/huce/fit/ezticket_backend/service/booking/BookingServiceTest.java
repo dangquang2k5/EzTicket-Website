@@ -27,7 +27,7 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class BookingServiceTest {
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-10-23T12:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-10-23T03:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
     private static final LocalDateTime NOW = LocalDateTime.now(CLOCK);
     @Mock TicketInventoryLock locks;
     @Mock ReservationStore reservations;
@@ -92,6 +92,7 @@ class BookingServiceTest {
         assertThat(line.getUnitPrice()).isEqualByComparingTo(price);
         assertThat(line.getQuantity()).isEqualTo(quantity);
         assertThat(line.getSubtotal()).isEqualByComparingTo(expected);
+        assertThat(response.status()).isEqualTo(OrderStatus.HOLDING);
         assertThat(response.expiresAt().toInstant()).isEqualTo(CLOCK.instant().plusSeconds(600));
         assertThat(response.serverTime().getOffset()).isEqualTo(ZoneOffset.ofHours(7));
         verify(reservations).create(42L, response.orderCode(), NOW.plusSeconds(600));
@@ -117,21 +118,21 @@ class BookingServiceTest {
     }
 
     @Test void hold_quantityExceedsUnreservedStock_throwsSoldOut() {
-        var type = tier(2, "100", 10, 3);
+        var type = tier(2, "120000", 10, 6);
         available(type);
-        when(items.heldQuantity(2L, NOW)).thenReturn(5L);
+        when(items.heldQuantity(2L, NOW)).thenReturn(2L);
         assertThatThrownBy(() -> service.hold(buyer.getEmail(), request(2, 3)))
                 .isInstanceOf(BookingException.class).extracting("errorCode").isEqualTo("TICKET_SOLD_OUT");
         verifyNoInteractions(orders, reservations, events);
     }
 
     @Test void hold_quantityEqualsRemainingStock_createsHold() {
-        var type = tier(2, "100", 10, 3);
+        var type = tier(2, "120000", 10, 6);
         available(type);
-        when(items.heldQuantity(2L, NOW)).thenReturn(5L);
+        when(items.heldQuantity(2L, NOW)).thenReturn(2L);
         saveOrder();
-        assertThat(service.hold(buyer.getEmail(), request(2, 2)).totalAmount()).isEqualByComparingTo("200");
-        assertThat(type.getSoldQuantity()).isEqualTo(3);
+        assertThat(service.hold(buyer.getEmail(), request(2, 2)).totalAmount()).isEqualByComparingTo("240000");
+        assertThat(type.getSoldQuantity()).isEqualTo(6);
     }
 
     static Stream<Arguments> invalidRequests() {
@@ -186,8 +187,10 @@ class BookingServiceTest {
     }
 
     @Test void hold_quantityAbovePerOrderLimit_throwsInvalidQuantity() {
-        available(tier(2, "100", 10, 0));
-        assertThatThrownBy(() -> service.hold(buyer.getEmail(), request(2, 5))).extracting("errorCode").isEqualTo("INVALID_QUANTITY");
+        var type = tier(2, "100", 10, 0);
+        type.setMaxPerOrder(2);
+        available(type);
+        assertThatThrownBy(() -> service.hold(buyer.getEmail(), request(2, 3))).extracting("errorCode").isEqualTo("INVALID_QUANTITY");
     }
 
     @Test void hold_itemsFromDifferentShowings_throwsMixedShowings() {
@@ -221,5 +224,102 @@ class BookingServiceTest {
         assertThatThrownBy(() -> service.hold(buyer.getEmail(), request(2, 1))).isInstanceOf(IllegalStateException.class);
         verify(reservations).remove(42L);
         verifyNoInteractions(events);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1,120000", "4,480000"})
+    void hold_boundaryQuantity_savesRequestedUnits(int quantity, String total) {
+        available(tier(2, "120000", 10, 0));
+        saveOrder();
+        var result = service.hold(buyer.getEmail(), request(2, quantity));
+        assertThat(result.status()).isEqualTo(OrderStatus.HOLDING);
+        assertThat(result.totalAmount()).isEqualByComparingTo(total);
+        assertThat(savedOrder().getOrderItems().getFirst().getQuantity()).isEqualTo(quantity);
+    }
+
+    private Order savedOrder() {
+        var captured = ArgumentCaptor.forClass(Order.class);
+        verify(orders).saveAndFlush(captured.capture());
+        return captured.getValue();
+    }
+
+    private HoldTicketRequest twoTiers(int a, int b) {
+        return new HoldTicketRequest(List.of(new HoldTicketRequest.Item(2L, a), new HoldTicketRequest.Item(9L, b)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2,2,4,4,400000", "3,2,4,4,520000", "2,1,4,4,320000", "2,3,2,3,480000"})
+    void hold_twoTiers_enforcesSeparateLimits(int a, int b, int maxA, int maxB, String total) {
+        var first = tier(2, "120000", 10, 0);
+        var second = tier(9, "80000", 10, 0);
+        first.setMaxPerOrder(maxA);
+        second.setMaxPerOrder(maxB);
+        available(first, second);
+        saveOrder();
+        var response = service.hold(buyer.getEmail(), twoTiers(a, b));
+        assertThat(response.status()).isEqualTo(OrderStatus.HOLDING);
+        assertThat(response.totalAmount()).isEqualByComparingTo(total);
+        var lines = savedOrder().getOrderItems();
+        assertThat(lines).extracting(OrderItem::getQuantity).containsExactly(a, b);
+        assertThat(lines.getFirst().getSubtotal()).isEqualByComparingTo(BigDecimal.valueOf(120000L * a));
+        assertThat(lines.getLast().getSubtotal()).isEqualByComparingTo(BigDecimal.valueOf(80000L * b));
+    }
+
+    @Test void hold_noActiveHolds_allowsLastUnit() {
+        available(tier(2, "120000", 10, 9));
+        when(items.heldQuantity(2L, NOW)).thenReturn(0L);
+        saveOrder();
+        assertThat(service.hold(buyer.getEmail(), request(2, 1)).status()).isEqualTo(OrderStatus.HOLDING);
+    }
+
+    @Test void hold_secondTierEmpty_rejectsWholeCart() {
+        available(tier(2, "120000", 3, 0), tier(9, "80000", 3, 3));
+        assertThatThrownBy(() -> service.hold(buyer.getEmail(), twoTiers(1, 1)))
+                .extracting("errorCode").isEqualTo("TICKET_SOLD_OUT");
+        verifyNoInteractions(orders, reservations, events);
+    }
+
+    @Test void hold_differentEvents_rejectsWholeCart() {
+        var second = tier(9, "80000", 3, 0);
+        second.setEvent(Event.builder().id(20L).status(EventStatus.OPEN).build());
+        second.setShowing(EventShowing.builder().id(22L).event(second.getEvent())
+                .startTime(showing.getStartTime()).status(ShowingStatus.OPEN).build());
+        available(tier(2, "120000", 3, 0), second);
+        assertThatThrownBy(() -> service.hold(buyer.getEmail(), twoTiers(1, 1)))
+                .extracting("errorCode").isEqualTo("MIXED_EVENTS");
+        verifyNoInteractions(orders, reservations);
+    }
+
+    @Test void hold_secondShowing_usesOnlySelectedStock() {
+        var second = tier(9, "120000", 3, 0);
+        second.setShowing(EventShowing.builder().id(22L).event(event)
+                .startTime(NOW.plusDays(2)).status(ShowingStatus.OPEN).build());
+        available(second);
+        saveOrder();
+        service.hold(buyer.getEmail(), request(9, 2));
+        var line = savedOrder().getOrderItems().getFirst();
+        assertThat(line.getTicketType()).isSameAs(second);
+        assertThat(second.getTotalQuantity() - line.getQuantity()).isOne();
+        verify(items).heldQuantity(9L, NOW);
+        verifyNoMoreInteractions(items);
+    }
+
+    @Test void hold_beforeMidnight_expiresNextDay() {
+        var clock = Clock.fixed(Instant.parse("2027-01-10T16:55:00Z"), CLOCK.getZone());
+        showing.setStartTime(LocalDateTime.now(clock).plusDays(1));
+        showing.setEndTime(showing.getStartTime().plusHours(2));
+        service = new BookingService(locks, reservations, users, types, orders, items, clock,
+                new InMemoryTransactions(), 600, events);
+        available(tier(2, "120000", 10, 0));
+        saveOrder();
+        var result = service.hold(buyer.getEmail(), request(2, 2));
+        assertThat(result.expiresAt().toLocalDateTime()).isEqualTo(LocalDateTime.of(2027, 1, 11, 0, 5));
+        assertThat(result.expiresAt().toInstant()).isEqualTo(clock.instant().plusSeconds(600));
+    }
+
+    @Test void hold_freeAndPaidTiers_chargesPaidLine() {
+        available(tier(2, "0", 3, 0), tier(9, "80000", 3, 0));
+        saveOrder();
+        assertThat(service.hold(buyer.getEmail(), twoTiers(1, 1)).totalAmount()).isEqualByComparingTo("80000");
     }
 }

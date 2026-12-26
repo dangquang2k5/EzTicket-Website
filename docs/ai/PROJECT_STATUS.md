@@ -10,10 +10,33 @@ Mốc đối chiếu ban đầu ngày 20/12/2026 là `origin/develop` tại `fd2
 | Giao diện | Trang khách, hồ sơ, đơn, vé, trang quản trị và quét vé |
 | Tự động hóa | Workflow backend, frontend, Newman, xuất bản image và triển khai backend. Có bộ k6 riêng. |
 
-**Điểm cần đối chiếu khi tiếp tục SCRUM-33** — Trang admin ở mốc này gọi events, orders và users. Không tìm thấy mapping xuất Excel khách tham dự trong controller của mốc này. Có nhánh `feature/SCRUM-33-admin-dashboard-excel` riêng. Xem diff và hợp đồng API trước khi tích hợp. Không suy ra tính năng đã merge từ tên nhánh hay lịch sử trò chuyện.
+## Kiểm thử trên docs/unit-test-specification
+
+Bản làm việc ngày 26/12/2026 sau a02b90e đã thêm V13 cho bật/tắt danh mục và tích hợp phần báo cáo SCRUM-33 từ f64803a với phân quyền hiện tại. Trang /admin dùng giá dòng đơn và ngày thanh toán. Trang /admin/attendees lọc khách theo sự kiện, suất và ngày thanh toán, tải Excel toàn bộ kết quả. Chưa merge vào develop.
+
+Đã đối chiếu origin/develop tại a275a97, migration cuối ở nhánh đích là V12. Đã sửa dữ liệu S05 của Newman, kiểm tra mở bán từ nháp, kiểm soát quyền đọc báo cáo và loại đơn thiếu xác nhận thanh toán khỏi doanh thu quản trị.
+
+[Đặc tả Word 2.7](../testing/UNIT_TEST_CASES.docx) có 118/118 ca đạt. Giữ nguyên mã, bỏ UT-065 và UT-099 theo phạm vi đã chốt. Maven clean verify trên Docker đạt 805/805, JaCoCo đạt 87,06% dòng. Profile unit-tests riêng đạt 594/594 và qua ngưỡng JaCoCo. Node đạt 75/75, Playwright đạt 52/52 với API giả lập. Lint và build Next.js đạt. Newman đạt 30/30 ca với 60 request trong lab Docker. Bộ kiểm thử logic k6 đạt 29/29. Chưa xác nhận GitHub Actions hoặc Neon.
+
+Đợt rà soát quyền ngày 26/12 đã tách số đếm danh mục công khai khỏi tổng số quản trị. Kiểm thử HTTP xác nhận giới hạn theo chủ đơn, chủ vé và quyền đọc trạng thái thanh toán. Dùng lại token khi thu hồi từng quyền của báo cáo, danh sách khách, xuất Excel và bật/tắt danh mục. Chạy lại Maven và Newman sau khi sửa. Kết quả frontend và k6 từ lượt trước đó.
+
+Sau khi thêm [email Brevo](handoffs/SCRUM-28.md), backend đạt 609/609 unit test trên Windows và 820/820 ca trong lượt Maven clean verify trên Docker Linux. Đã xác nhận ba luồng qua Mailpit. Chưa dùng khóa Brevo thật.
+
+## Kiểm thử trên lab Docker ngày 26/12/2026
+
+- [Hướng dẫn chạy](../../tests/k6/README.md). K6 gửi 5.250 yêu cầu GET ngoài lượt làm nóng, không có lỗi HTTP. Với 50 VU, p95 của danh sách, chi tiết và tồn kho lần lượt là 26,63 ms, 11,86 ms và 11,07 ms. Kết quả chỉ áp dụng cho máy thử và dữ liệu mẫu.
+- Hai lượt tranh vé cuối độc lập đều có 1/20 yêu cầu giữ thành công và 19 phản hồi 409. Gửi xác nhận miễn phí lặp vẫn chỉ bán và cấp một vé.
+- Edge kết nối Next.js và Spring Boot thật, dùng PostgreSQL, Redis và Mailpit riêng. Đã kiểm tra giữ 600 giây, cập nhật qua WebSocket từ 5 xuống 4 vé, xác nhận miễn phí, tải PDF, lọc khách và tải Excel. Lần chạy cuối kiểm tra thêm QR của khách, soát vé thành công rồi từ chối quét lặp với 409 ALREADY_USED và giữ nguyên giờ vào cổng. Dùng chuỗi QR, chưa kiểm tra camera hoặc cổng thanh toán bên ngoài.
 
 ## Bàn giao giữa ba thành viên
 
-Mỗi người cập nhật phần mình phụ trách khi có thay đổi đáng kể. Ghi mã việc, nhánh hoặc PR, hành vi đã đổi, việc còn lại và kết quả đã xác nhận. Dùng mục riêng theo mã việc để tránh sửa cùng dòng. Khi merge, gộp kết quả vào bảng và bỏ ghi chú đã hết hiệu lực. Không ghi tên người phụ trách hoặc phần trăm nếu chưa xác nhận.
+Xem [nhật ký](../../CHANGELOG.md) và [quy trình nhận việc](handoffs/README.md). Các mục dưới đây phản ánh thông tin trong repo ngày 26/12/2026. Kiểm tra Jira, PR và môi trường thực tế trước khi xác nhận hoàn thành.
 
-Để xem thay đổi kể từ mốc trên, chạy `git diff --name-status fd209d8...HEAD` tại gốc và `git status -sb` cho phần chưa commit. Khi cập nhật mốc, thay cả lệnh ví dụ.
+| Scrum | Mốc cần phối hợp |
+|---|---|
+| [28 · Email](handoffs/SCRUM-28.md) | Đã tích hợp Brevo HTTPS và giữ Mailpit local. Đã kiểm tra với HTTP giả lập và Mailpit, chưa gửi qua tài khoản Brevo thật |
+| [33 · Báo cáo](handoffs/SCRUM-33.md) | Đã kiểm tra trong bản làm việc, chưa xác nhận merge |
+| [31 · Backend](handoffs/SCRUM-31.md) | Xác nhận phiên bản chạy trên Cloud và địa chỉ API cho frontend |
+| [34 · Frontend](handoffs/SCRUM-34.md) | Xác nhận URL Vercel, CORS và WebSocket cùng SCRUM-31 |
+| [36 · Demo](handoffs/SCRUM-36.md) | Đã nhập sự kiện và hạng vé vào Neon V12 ngày 26/12. Chưa xác minh kết nối Render và hiển thị trên web |
+| [32 · SRS và slide](handoffs/SCRUM-32.md) | Chốt tài liệu theo phiên bản đã kiểm chứng |

@@ -33,7 +33,7 @@ interface Category {
   slug: string;
   description: string;
   icon: string;
-  eventCount?: number;
+  eventCount?: number; active?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -64,7 +64,7 @@ export default function AdminCategoriesPage() {
             name: string;
             slug: string;
             description?: string;
-            eventCount?: number;
+            eventCount?: number; active?: boolean;
             createdAt?: string;
             updatedAt?: string;
           }>
@@ -76,7 +76,7 @@ export default function AdminCategoriesPage() {
             name: c.name,
             slug: c.slug,
             description: c.description || "",
-            eventCount: c.eventCount,
+            eventCount: c.eventCount, active: c.active ?? true,
             icon:
               c.slug.includes("nhac") || c.slug.includes("music")
                 ? "music"
@@ -250,6 +250,22 @@ export default function AdminCategoriesPage() {
     }
     handleCancel();
   };
+
+  const [changing, setChanging] = useState(false);
+  async function toggleCategory(cat: Category) {
+    const active = cat.active === false;
+    setChanging(true);
+    try {
+      const res = await apiClient(`/api/admin/categories/${cat.id}/visibility`, {
+        method: "PUT", body: JSON.stringify({ active }),
+      });
+      if (!res.ok) return toast.error(res.message || "Không thể đổi trạng thái danh mục");
+      setCategories(prev => prev.map(c => c.id === cat.id ? { ...c, active } : c));
+      toast.success(active ? "Đã bật danh mục" : "Đã ẩn danh mục và ngừng nhận đặt vé mới");
+    } finally {
+      setChanging(false);
+    }
+  }
 
   const handleDelete = async (cat: Category) => {
     if (!confirm(`Xoá danh mục "${cat.name}"? Thao tác này không thể hoàn tác.`)) return;
@@ -476,6 +492,12 @@ export default function AdminCategoriesPage() {
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center justify-center gap-1.5">
+                            <Button role="switch" aria-label={`Trạng thái ${cat.name}`}
+                              aria-checked={cat.active !== false} disabled={changing || isEditing}
+                              variant="outline" size="sm" onClick={() => toggleCategory(cat)}
+                              className={cat.active === false ? "text-muted-foreground" : "text-teal-700"}>
+                              {cat.active === false ? "Đã tắt" : "Đang bật"}
+                            </Button>
                             <Button
                               size="sm"
                               variant="outline"

@@ -337,4 +337,35 @@ class EventsServiceTest {
                     assertThat(ae.getErrorCode()).isEqualTo("INVALID_ORGANIZER_EMAIL");
                 });
     }
+
+    private EventReq openEvent(String start, boolean withTier) {
+        return EventReq.builder().title("E1").organizerName("BTC").categoryId(1L)
+                .status("OPEN").startTime(start)
+                .ticketTypes(withTier ? List.of(TierReq.builder().name("A").price(new BigDecimal("100000"))
+                        .totalQuantity(20).maxPerOrder(4).status("OPEN").build()) : List.of()).build();
+    }
+
+    @Test
+    void createEvent_startsNow_rejectsBeforeSave() {
+        assertThatThrownBy(() -> eventsService.createEvent(openEvent("2026-11-26T10:00", true), null, true))
+                .extracting("errorCode").isEqualTo("INVALID_START_TIME");
+        verify(eventRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void createEvent_openWithoutTiers_rejectsBeforeSave() {
+        assertThatThrownBy(() -> eventsService.createEvent(openEvent("2026-11-27T10:00", false), null, true))
+                .extracting("errorCode").isEqualTo("TIER_REQUIRED");
+        verify(eventRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void createEvent_futureTier_opensSales() {
+        var result = eventsService.createEvent(openEvent("2026-11-27T10:00", true), null, true);
+        assertThat(result.getStatus()).isEqualTo("OPEN");
+        var saved = ArgumentCaptor.forClass(TicketType.class);
+        verify(ticketTypeRepository).save(saved.capture());
+        assertThat(saved.getValue().getPrice()).isEqualByComparingTo("100000");
+        assertThat(saved.getValue().getTotalQuantity()).isEqualTo(20);
+    }
 }

@@ -42,6 +42,7 @@ export function AdminSidebar({ mobileOpen = false, onClose }: AdminSidebarProps)
     {
       title: "GIAO DỊCH & SOÁT VÉ",
       items: [
+        { label: "Khách tham dự", href: "/admin/attendees", icon: Users },
         { label: "Đơn hàng", href: "/admin/orders", icon: ShoppingBag },
         { label: "Soát vé (Check-in)", href: "/admin/scan", icon: QrCode },
       ],

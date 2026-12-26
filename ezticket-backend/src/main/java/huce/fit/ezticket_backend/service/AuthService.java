@@ -11,6 +11,7 @@ import huce.fit.ezticket_backend.entity.enums.UserStatus;
 import huce.fit.ezticket_backend.exception.AuthException;
 import huce.fit.ezticket_backend.repository.UserRepository;
 import huce.fit.ezticket_backend.security.JwtUtils;
+import huce.fit.ezticket_backend.service.mail.MailDelivery;
 import io.jsonwebtoken.JwtException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -27,8 +28,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mail.MailException;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,14 +40,11 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtils jwtUtils;
-    private final JavaMailSender mailSender;
+    private final MailDelivery mailSender;
 
     @Autowired(required = false)
     @Qualifier("ticketTaskExecutor")
     private Executor mailExecutor;
-
-    @Value("${app.mail.from:no-reply@ezticket.vn}")
-    private String mailFrom;
 
     @Value("${app.mail.enabled:true}")
     private boolean mailEnabled = true;
@@ -211,20 +207,18 @@ public class AuthService {
         String base = (frontendUrl != null ? frontendUrl : "http://localhost:3000").replaceAll("/+$", "");
         String resetLink = base + "/reset-password?token=" + URLEncoder.encode(resetToken, StandardCharsets.UTF_8);
 
-        SimpleMailMessage msg = new SimpleMailMessage();
-        msg.setFrom(mailFrom);
-        msg.setTo(user.getEmail());
-        msg.setSubject("[EzTicket] Yêu cầu đặt lại mật khẩu tài khoản");
-        msg.setText("Xin chào " + user.getFullName() + ",\n\n"
+        String recipient = user.getEmail();
+        String subject = "[EzTicket] Yêu cầu đặt lại mật khẩu tài khoản";
+        String text = "Xin chào " + user.getFullName() + ",\n\n"
                 + "Hệ thống EzTicket nhận được yêu cầu đặt lại mật khẩu cho tài khoản của bạn.\n"
                 + "Vui lòng nhấn vào liên kết dưới đây để tạo mật khẩu mới (hiệu lực trong 15 phút và chỉ dùng 1 lần):\n\n"
                 + resetLink + "\n\n"
                 + "Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email này.\n"
-                + "Trân trọng,\nĐội ngũ EzTicket");
+                + "Trân trọng,\nĐội ngũ EzTicket";
 
         Runnable sendTask = () -> {
             try {
-                mailSender.send(msg);
+                mailSender.sendText(recipient, subject, text);
             } catch (MailException ex) {
                 log.warn("Khong gui duoc email dat lai mat khau: {}", ex.getMessage());
             }
