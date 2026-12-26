@@ -38,6 +38,7 @@ Frontend được build sẵn trong image nên lúc mở Docker không cần ch�
    REDIS_HOST=localhost
    REDIS_PORT=6379
    REDIS_SSL=false
+   MAIL_PROVIDER=smtp
    MAIL_HOST=localhost
    MAIL_PORT=1025
    MAIL_SMTP_AUTH=false
@@ -63,7 +64,7 @@ Thanh toán giả lập mặc định tắt. Vé miễn phí vẫn có thể đ�
 
 Sau khi tạo liên kết VNPay hoặc mã PayOS, mỗi đơn chỉ dùng một cổng. Nếu chưa trả tiền, chọn **Hủy giữ chỗ & chọn lại**, sau đó tạo đơn mới để đổi cổng. Nếu đã chuyển tiền, giữ mã đơn và kiểm tra lịch sử thanh toán trước khi thao tác tiếp.
 
-Với Mailpit, mở [hộp thư cục bộ](http://localhost:8025) để kiểm tra thư xác nhận cùng PDF hoặc thư đặt lại mật khẩu. SMTP có tài khoản cần `MAIL_SMTP_AUTH=true` và thông tin của dịch vụ gửi thư.
+Với Mailpit, mở [hộp thư cục bộ](http://localhost:8025) để kiểm tra thư xác nhận cùng PDF hoặc thư đặt lại mật khẩu. Compose local của backend cố định SMTP qua Mailpit. Khi chạy IntelliJ, `MAIL_PROVIDER=brevo` trong `.env` sẽ gửi thư thật nếu bật email và cấu hình hợp lệ. Để thử với Mailpit, đặt `MAIL_PROVIDER=smtp` trong biến môi trường của cấu hình chạy rồi khởi động lại. Xem [cấu hình gửi thư](../README.md).
 
 ## Những lần sử dụng tiếp theo
 

@@ -6,11 +6,11 @@ import huce.fit.ezticket_backend.repository.OrderRepository;
 import huce.fit.ezticket_backend.repository.TicketRepository;
 import huce.fit.ezticket_backend.repository.UserRepository;
 import huce.fit.ezticket_backend.security.JwtUtils;
+import huce.fit.ezticket_backend.service.mail.MailDelivery;
 import huce.fit.ezticket_backend.service.mail.OrderMailServiceImpl;
 import huce.fit.ezticket_backend.service.pdf.TicketPdfService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.thymeleaf.TemplateEngine;
@@ -20,7 +20,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 class EmailDeliveryControlTest {
-    private final JavaMailSender sender = mock(JavaMailSender.class);
+    private final MailDelivery sender = mock(MailDelivery.class);
     private final OrderRepository orders = mock(OrderRepository.class);
     private final TicketRepository tickets = mock(TicketRepository.class);
     private final TicketPdfService pdf = mock(TicketPdfService.class);

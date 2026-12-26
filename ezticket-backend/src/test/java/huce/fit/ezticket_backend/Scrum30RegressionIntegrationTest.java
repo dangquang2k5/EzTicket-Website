@@ -237,4 +237,104 @@ class Scrum30RegressionIntegrationTest extends DatabaseTestSupport {
         assertThat(tickets.findByOrderId(id)).hasSize(1);
         assertThat(types.findById(type.getId()).orElseThrow().getSoldQuantity()).isEqualTo(1);
     }
+
+    @Autowired
+    @org.springframework.beans.factory.annotation.Qualifier("ticketTaskExecutor")
+    private org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor workers;
+
+    @Test
+    void ut055_paymentReturnsWhileDocumentsAreQueued() throws Exception {
+        long id = hold(freeType(4), 2);
+        var ready = new CountDownLatch(workers.getCorePoolSize());
+        var release = new CountDownLatch(1);
+        try {
+            for (int i = 0; i < workers.getCorePoolSize(); i++) {
+                workers.execute(() -> {
+                    ready.countDown();
+                    try {
+                        release.await(20, TimeUnit.SECONDS);
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                    }
+                });
+            }
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(post(freePath(id), Map.of(), token).getStatusCode().value()).isEqualTo(200);
+            assertThat(orders.findById(id).orElseThrow().getStatus()).isEqualTo(OrderStatus.PAID);
+            assertThat(tickets.findByOrderId(id)).hasSize(2);
+            assertThat(workers.getThreadPoolExecutor().getQueue()).isNotEmpty();
+            verifyNoInteractions(pdf, sender);
+        } finally {
+            release.countDown();
+        }
+        awaitTicketWorkers();
+        for (var ticket : tickets.findByOrderId(id)) verify(pdf).generatePdf(ticket.getId());
+        verify(sender).send(any(MimeMessage.class));
+    }
+
+    @Test
+    void ut056_holdingDoesNotScheduleConfirmation() {
+        long id = hold(ticketType("A", 4), 2);
+        awaitTicketWorkers();
+        assertThat(orders.findById(id).orElseThrow().getStatus()).isEqualTo(OrderStatus.HOLDING);
+        assertThat(tickets.findByOrderId(id)).isEmpty();
+        verifyNoInteractions(pdf, sender);
+    }
+
+    @Test
+    void ut011_adminCanReadOrders() {
+        hold(ticketType("A", 4), 1);
+        var response = get("/api/admin/orders", admin());
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(response.getBody().path("data").toString())
+                .contains(orders.findAll().getFirst().getOrderCode());
+    }
+
+    @Test
+    void ut025_anonymousHoldIsUnauthorized() {
+        var tier = ticketType("A", 4);
+        var response = post("/api/bookings/hold", Map.of("items", List.of(Map.of(
+                "ticketTypeId", tier.getId(), "quantity", 1))), null);
+        assertThat(response.getStatusCode().value()).isEqualTo(401);
+        assertThat(orders.count()).isZero();
+    }
+
+    @Test
+    void ut075_fractionalQuantityIsNotRounded() {
+        var tier = ticketType("A", 4);
+        var response = post("/api/bookings/hold", Map.of("items", List.of(Map.of(
+                "ticketTypeId", tier.getId(), "quantity", 1.5))), token);
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat(orders.count()).isZero();
+    }
+
+    @Test
+    void ut106_lockedBuyerCannotReuseToken() {
+        assertThat(get("/api/users/me", token).getStatusCode().value()).isEqualTo(200);
+        buyer.setStatus(huce.fit.ezticket_backend.entity.enums.UserStatus.LOCKED);
+        users.saveAndFlush(buyer);
+        assertThat(get("/api/users/me", token).getStatusCode().value()).isEqualTo(401);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"ticket.checkin", "ticket.verify"})
+    void ut104And105_adminPermissionsAreReloadedForEachRequest(String permission) {
+        var tier = ticketType("A", 4);
+        var ticket = issued(tier, 1).getFirst();
+        String staff = admin();
+        var data = Map.of("showingId", tier.getShowing().getId(),
+                "qrContent", ticket.getQrPayload() + "." + ticket.getQrSignature());
+        String verifyPath = "/api/tickets/verify";
+        assertThat(post(verifyPath, data, staff).getStatusCode().value()).isEqualTo(200);
+        String path = permission.equals("ticket.verify") ? verifyPath
+                : "/api/tickets/" + ticket.getTicketCode() + "/check-in";
+        assertThat(jdbc.update("delete from role_permissions where role_code='ADMIN' and permission_code=?", permission))
+                .isEqualTo(1);
+        try {
+            assertThat(post(path, data, staff).getStatusCode().value()).isEqualTo(403);
+            assertThat(tickets.findById(ticket.getId()).orElseThrow().getStatus().name()).isEqualTo("VALID");
+        } finally {
+            jdbc.update("insert into role_permissions(role_code,permission_code) values ('ADMIN',?)", permission);
+        }
+    }
 }

@@ -13,6 +13,13 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface TicketTypeRepository extends JpaRepository<TicketType, Long> {
+    // A concurrent change to category visibility must wait until this hold commits.
+    @Query(value = """
+            select not c.is_active from categories c join events e on e.category_id = c.id
+            where e.id = :eventId for share of c
+            """, nativeQuery = true)
+    boolean lockAndCheckCategoryDisabled(@Param("eventId") Long eventId);
+
     boolean existsByShowingIdAndName(Long showingId, String name);
 
     List<TicketType> findByShowingIdOrderByIdAsc(Long showingId);

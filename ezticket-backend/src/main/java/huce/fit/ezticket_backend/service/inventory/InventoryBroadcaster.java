@@ -58,7 +58,7 @@ public class InventoryBroadcaster {
             try {
                 if (pending.remove(entry.getKey(), entry.getValue())) publishNow(entry.getKey(), entry.getValue());
             } catch (BookingException e) {
-                if (e.getHttpStatus().value() == 404 && "EVENT_DELETED".equals(entry.getValue())) {
+                if (e.getHttpStatus().value() == 404 && ("EVENT_DELETED".equals(entry.getValue()) || "CATEGORY_DISABLED".equals(entry.getValue()))) {
                     synchronized (stripe(entry.getKey())) {
                         var payload = queries.closedSnapshot(
                                 entry.getKey(), streamId, revision.incrementAndGet(), entry.getValue());

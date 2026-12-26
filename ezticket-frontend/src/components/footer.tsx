@@ -1,3 +1,4 @@
+import { FooterCategories } from "./footer-categories";
 import React from "react";
 import Link from "next/link";
 import { Ticket, Phone, Mail, ShieldCheck, QrCode } from "lucide-react";
@@ -42,31 +43,7 @@ export function Footer() {
               Danh mục sự kiện
             </h4>
             <ul className="space-y-2.5 text-xs text-teal-100/80">
-              <li>
-                <Link href="/events?category=am-nhac" className="hover:text-amber-300 transition-colors">
-                  Âm nhạc &amp; Concert
-                </Link>
-              </li>
-              <li>
-                <Link href="/events?category=cong-nghe" className="hover:text-amber-300 transition-colors">
-                  Công nghệ &amp; Hội nghị
-                </Link>
-              </li>
-              <li>
-                <Link href="/events?category=the-thao" className="hover:text-amber-300 transition-colors">
-                  Thể thao &amp; Giải đấu
-                </Link>
-              </li>
-              <li>
-                <Link href="/events?category=workshop" className="hover:text-amber-300 transition-colors">
-                  Hội thảo &amp; Workshop
-                </Link>
-              </li>
-              <li>
-                <Link href="/events?category=nghe-thuat" className="hover:text-amber-300 transition-colors">
-                  Sân khấu &amp; Nghệ thuật
-                </Link>
-              </li>
+              <FooterCategories />
             </ul>
           </div>
 

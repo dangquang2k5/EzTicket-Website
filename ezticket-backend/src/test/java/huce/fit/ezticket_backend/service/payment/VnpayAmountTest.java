@@ -12,7 +12,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class VnpayAmountTest {
     @ParameterizedTest
-    @CsvSource({"0.01,1", "100000,10000000", "100000.25,10000025", "9999999999.99,999999999999"})
+    @CsvSource({"0.01,1", "100000,10000000", "150000.00,15000000", "100000.25,10000025", "9999999999.99,999999999999"})
     void amountInProviderUnits_supportedAmount_convertsExactly(String value, long expected) {
         assertThat(VnpayGateway.amountInMinorUnits(new BigDecimal(value))).isEqualTo(expected);
     }

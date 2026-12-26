@@ -27,6 +27,21 @@ class RolePermissionsIntegrationTest extends DatabaseTestSupport {
     }
 
     @Test
+    void publishDraft_requiresFutureScheduleAndTier() {
+        String admin = adminTokenFor(newAdmin("publisher@example.test").getEmail());
+        String path = "/api/admin/events/" + event.getId();
+        jdbc.update("update events set status='DRAFT' where id=?", event.getId());
+        var missing = put(path, Map.of("status", "OPEN", "startTime", "2099-01-10T19:00:00"), admin);
+        assertThat(missing.getBody().path("errorCode").asText()).isEqualTo("TIER_REQUIRED");
+        assertThat(events.findById(event.getId()).orElseThrow().getStatus().name()).isEqualTo("DRAFT");
+        ticketType("VIP", 5);
+        var past = put(path, Map.of("status", "OPEN", "startTime", "2020-01-10T19:00:00",
+                "endTime", "2020-01-10T22:00:00"), admin);
+        assertThat(past.getBody().path("errorCode").asText()).isEqualTo("INVALID_START_TIME");
+        assertThat(put(path, Map.of("status", "OPEN"), admin).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
     void scheduleEditingRequiresThePermissionForTheActualWrite() {
         String admin = adminTokenFor(newAdmin("scheduler@example.test").getEmail());
         String endpoint = "/api/admin/events";
@@ -78,6 +93,7 @@ class RolePermissionsIntegrationTest extends DatabaseTestSupport {
         jdbc.update("delete from role_permissions where role_code='ADMIN' and permission_code='showing.read.all'");
         try {
             var restricted = put(showingPath, Map.of("status", "CANCELLED"), admin);
+            assertThat(get("/api/admin/reports/dashboard", admin).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
             assertThat(restricted.getStatusCode()).isEqualTo(HttpStatus.OK);
             var receipt = restricted.getBody().path("data");
             assertThat(receipt.path("status").asText()).isEqualTo("CANCELLED");
@@ -121,6 +137,11 @@ class RolePermissionsIntegrationTest extends DatabaseTestSupport {
         assertThat(post("/api/admin/events", draft, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(post("/api/admin/events", draft, admin).getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(events.count()).isEqualTo(2);
+        String categoryPath = "/categories/" + event.getCategory().getId();
+        assertThat(get("/api/categories", null).getBody().at("/data/0/eventCount").asInt()).isOne();
+        assertThat(get("/api" + categoryPath, token).getBody().at("/data/eventCount").asInt()).isOne();
+        assertThat(get("/api/admin/categories", admin).getBody().at("/data/0/eventCount").asInt()).isEqualTo(2);
+        assertThat(get("/api/admin" + categoryPath, admin).getBody().at("/data/eventCount").asInt()).isEqualTo(2);
         var catalog = get("/api/events", null);
         assertThat(catalog.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(catalog.getBody().path("data")).hasSize(1);
@@ -147,6 +168,7 @@ class RolePermissionsIntegrationTest extends DatabaseTestSupport {
         String admin = adminTokenFor(newAdmin("staff@example.test").getEmail());
         assertThat(get(path, null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(get(path, other).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(get("/api/payments/orders/" + id, other).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         for (String allowed : List.of(token, admin)) {
             var detail = get(path, allowed);
             assertThat(detail.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -170,6 +192,7 @@ class RolePermissionsIntegrationTest extends DatabaseTestSupport {
         assertThat(download.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(download.getBody()).startsWith("%PDF-".getBytes(StandardCharsets.US_ASCII));
         assertThat(get(path + "/pdf", other).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(get(path, other).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         var scan = Map.of("showingId", tier.getShowing().getId());
         assertThat(post(path + "/check-in", scan, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(tickets.findById(ticket.getId()).orElseThrow().getStatus()).isEqualTo(TicketStatus.VALID);

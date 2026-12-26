@@ -37,6 +37,11 @@ spring:
             enable: false
 
 app:
+  mail:
+    provider: smtp
+    enabled: true
+    from: no-reply@example.test
+    brevo-api-key: ""
   payment:
     demo-enabled: true
   seed:

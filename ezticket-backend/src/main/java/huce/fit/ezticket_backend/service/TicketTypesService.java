@@ -55,7 +55,7 @@ public class TicketTypesService {
     @Transactional(readOnly = true)
     public List<ShowingDto> listPublicShowings(Long eventId) {
         Event event = eventRepository.findById(eventId)
-                .filter(e -> e.getStatus() != EventStatus.DRAFT)
+                .filter(e -> e.getStatus() != EventStatus.DRAFT && e.getCategory().isActive())
                 .orElseThrow(() -> new AuthException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Sự kiện không tồn tại"));
         LocalDateTime now = LocalDateTime.now(bookingClock);
         return mapShowingsBatch(List.of(event.getId()), now).getOrDefault(event.getId(), List.of());

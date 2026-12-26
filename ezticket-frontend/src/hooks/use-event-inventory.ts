@@ -4,15 +4,13 @@ import { Client } from "@stomp/stompjs";
 import { useCallback, useEffect, useState } from "react";
 import { getApiBaseUrl } from "@/lib/api";
 import { publicGet } from "@/lib/events-api";
-import { isInventorySnapshot, type InventorySnapshot } from "@/types/events";
+import { nextInventorySnapshot, type InventorySnapshot } from "@/types/events";
 
 export function useEventInventory(eventId?: number) {
   const [snapshot, setSnapshot] = useState<InventorySnapshot | null>(null);
   const [liveEventId, setLiveEventId] = useState<number | null>(null);
   const accept = useCallback((payload: unknown) => {
-    if (!eventId || !isInventorySnapshot(payload, eventId)) return;
-    setSnapshot(current => current?.eventId === payload.eventId && current.streamId === payload.streamId
-      && current.revision >= payload.revision ? current : payload);
+    if (eventId) setSnapshot(current => nextInventorySnapshot(current, payload, eventId));
   }, [eventId]);
   const refresh = useCallback(async (signal?: AbortSignal) => {
     if (!eventId) return;

@@ -811,7 +811,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"API Open {{runId}}\",\n  \"slug\": \"api-open-{{runId}}\",\n  \"categoryId\": {{categoryId}},\n  \"organizerName\": \"EzTicket Lab {{runId}}\",\n  \"venue\": \"Test Hall\", \"city\": \"Ha Noi\",\n  \"status\": \"OPEN\",\n  \"startTime\": \"2099-01-10T19:00:00\",\n  \"endTime\": \"2099-01-10T22:00:00\"\n}",
+              "raw": "{\n  \"title\": \"API Open {{runId}}\",\n  \"slug\": \"api-open-{{runId}}\",\n  \"categoryId\": {{categoryId}},\n  \"organizerName\": \"EzTicket Lab {{runId}}\",\n  \"venue\": \"Test Hall\", \"city\": \"Ha Noi\",\n  \"status\": \"OPEN\",\n  \"startTime\": \"2099-01-10T19:00:00\",\n  \"endTime\": \"2099-01-10T22:00:00\",\n  \"ticketTypes\": [{\"name\": \"API Initial\", \"showingIndex\": 0, \"price\": 100000, \"totalQuantity\": 10, \"maxPerOrder\": 4, \"status\": \"OPEN\"}]\n}",
               "options": {
                 "raw": {
                   "language": "json"

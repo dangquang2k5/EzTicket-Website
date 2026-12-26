@@ -89,7 +89,14 @@ public class OrdersService {
     @Transactional(readOnly = true)
     public List<OrderResponse> listAllOrders() {
         return orderRepository.findAllByOrderByCreatedAtDescIdDesc().stream()
-                .map(orderService::toResponse)
+                .map(order -> {
+                    OrderResponse dto = orderService.toResponse(order);
+                    // Revenue requires explicit payment confirmation, even for legacy orders.
+                    if (order.getStatus() == OrderStatus.PAID && order.getPaymentStatus() == null) {
+                        dto.setPaymentStatus(null);
+                    }
+                    return dto;
+                })
                 .toList();
     }
 

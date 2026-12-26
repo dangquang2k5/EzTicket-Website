@@ -12,7 +12,22 @@ docker compose logs -f backend
 
 Khi log hiển thị `Started EzticketBackendApplication`, mở [trang web](http://localhost:3000) và [API danh mục](http://localhost:8080/api/categories). Để quay lại chạy backend bằng IntelliJ, dùng `docker compose stop backend`.
 
-Đặt `MAIL_ENABLED=false` trong môi trường backend để tạm tắt gửi email xác nhận đơn và email đặt lại mật khẩu. API quên mật khẩu vẫn trả thông báo chung nhưng không gửi thư, thao tác gửi lại email của admin trả `503 MAIL_DISABLED`. Thanh toán, phát hành QR và tạo PDF tiếp tục hoạt động. Sau khi phát hành phiên bản có hỗ trợ cờ này, thay biến trên Render và chọn **Save and deploy**. Đặt `MAIL_ENABLED=true` để bật lại khi SMTP đã được cấu hình, mặc định email được bật. Cờ này không tự gửi bù các email đã bỏ qua.
+## Email xác nhận vé và đặt lại mật khẩu
+
+- **Thử trên máy**. Docker Compose của backend luôn dùng SMTP nội bộ. Đọc thư trong [Mailpit](http://localhost:8025). Khi chạy IntelliJ, backend đọc `ezticket-backend/.env`. Đặt `MAIL_PROVIDER=smtp` trong Run Configuration để dùng Mailpit nếu file này đang chọn Brevo. SMTP là mặc định.
+- **Gửi thật qua Brevo**. Chọn `MAIL_PROVIDER=brevo`, `MAIL_ENABLED=true`, `MAIL_FROM` là email đã xác minh, `MAIL_FROM_NAME=EzTicket` và `FRONTEND_URL` là URL giao diện nhận liên kết đặt lại mật khẩu. Đặt `BREVO_API_KEY` trong môi trường riêng của backend. Dùng API key có quyền giao dịch email, giữ khóa ngoài Git và frontend. Xem [biến mẫu](ezticket-backend/.env.example). Khởi động lại backend sau khi đổi cấu hình.
+- **Kiểm tra**. Dùng tài khoản thử đang hoạt động để yêu cầu đặt lại mật khẩu. Xác nhận đơn miễn phí rồi kiểm tra PDF và thử gửi lại từ quản trị đơn hàng. Đối chiếu hộp thư và nhật ký giao dịch của Brevo. HTTP 201 từ Brevo chỉ xác nhận đã nhận yêu cầu gửi.
+- **Tạm dừng**. Đặt `MAIL_ENABLED=false` để ngừng gửi. API quên mật khẩu vẫn trả thông báo chung. Admin gửi lại nhận `503 MAIL_DISABLED`. Thanh toán, QR và PDF tiếp tục hoạt động. Khi bật lại, hệ thống không tự gửi bù.
+
+## Làm việc cùng AI
+
+Mở toàn bộ repository và bắt đầu với [AGENTS.md](AGENTS.md). Xem [tổng quan](docs/ai/PROJECT_CONTEXT.md) và [trạng thái bàn giao](docs/ai/PROJECT_STATUS.md) để biết mốc mã nguồn đang được mô tả. Mỗi thành viên cập nhật tài liệu liên quan trong cùng PR với phần mình sửa. Các thành viên khác nhận được bản cập nhật khi đồng bộ nhánh đã merge.
+
+Xem [nhật ký thay đổi](CHANGELOG.md) và [bàn giao theo Scrum](docs/ai/handoffs/README.md). Codex, Claude Code, Gemini CLI, Cursor và GitHub Copilot có file hướng dẫn chung trong repo. Việc tự đọc phụ thuộc công cụ và cấu hình của từng máy.
+
+Nếu công cụ chưa tự đọc hướng dẫn hoặc bạn tiếp tục trong phiên chat cũ sau khi pull, dùng lời nhắc mẫu sau.
+
+> Đọc lại AGENTS.md, nhật ký mới và bàn giao SCRUM-34. Tóm tắt thay đổi ảnh hưởng tới frontend, kiểm tra mã trên nhánh này rồi tiếp tục SCRUM-34. Khi xong, cập nhật tài liệu cùng code.
 
 ## Swagger UI và OpenAPI
 

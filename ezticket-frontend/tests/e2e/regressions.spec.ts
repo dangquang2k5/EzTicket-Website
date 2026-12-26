@@ -225,9 +225,9 @@ test("free tickets are issued through confirmation without direct checkout", asy
   expect(state.checkoutCalls).toBe(0);
 });
 
-test("the payment result waits for server confirmation", async ({ page, context }) => {
+test("UT-102 the payment result waits for server confirmation", async ({ page, context }) => {
   const state = await backend(context);
-  await page.goto("/payments/result?order=17");
+  await page.goto("/payments/result?order=17&success=true&code=00&status=PAID");
   await expect(page.getByRole("status")).toContainText("Đang chờ xác nhận");
   await expect(page.getByText("Thanh toán thành công", { exact: true })).toHaveCount(0);
   state.paid = true;
@@ -247,6 +247,30 @@ test("a delayed holding response cannot overwrite a confirmed free order", async
   await (await response).finished();
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
   await expect(page.getByText("Đặt vé miễn phí thành công", { exact: true })).toBeVisible();
+});
+
+test("UT-016 UT-017 search by name and suggest another keyword for an empty result", async ({ page, context }) => {
+  await backend(context);
+  const events = [
+    { ...eventFixture(1), title: "Đêm nhạc" },
+    { ...eventFixture(2), title: "Kịch mùa hè", category: { id: 2, name: "Sân khấu", slug: "theater" } },
+  ];
+  await context.route(url => url.pathname === "/api/events", route => route.fulfill({
+    headers: { "access-control-allow-origin": route.request().headers().origin ?? "http://localhost:3100",
+      "access-control-allow-credentials": "true" }, json: { success: true, data: events },
+  }));
+  await page.goto("/events");
+  const first = page.getByText("Đêm nhạc", { exact: true });
+  const second = page.getByText("Kịch mùa hè", { exact: true });
+  await expect(second).toBeVisible();
+  const search = page.getByPlaceholder(/Tìm theo tên sự kiện/);
+  await search.fill("nhạc");
+  await expect(first).toBeVisible();
+  await expect(second).toHaveCount(0);
+  await search.fill("bóng đá");
+  await expect(first).toHaveCount(0);
+  await expect(second).toHaveCount(0);
+  await expect(page.getByText(/Hãy thử từ khóa khác/)).toBeVisible();
 });
 
 test("catalog search includes events after the first hundred", async ({ page, context }) => {
@@ -346,4 +370,32 @@ test("events catalog paginates cleanly and home page caps upcoming grid", async 
   await page.goto("/");
   await expect(page.getByRole("link", { name: /Xem tất cả 101 sự kiện/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Regression Event 7", exact: true })).toHaveCount(0);
+});
+
+test("UT-021 bật tắt danh mục và hiển thị sự kiện công khai", async ({ context, page }) => {
+  await backend(context, { admin: true });
+  let active = true;
+  await page.route(url => ["/api/categories", "/api/admin/categories", "/api/admin/categories/1/visibility", "/api/events"].includes(url.pathname), async route => {
+    const req = route.request();
+    const headers = { "access-control-allow-origin": req.headers().origin, "access-control-allow-credentials": "true",
+      "access-control-allow-methods": "GET,PUT,OPTIONS", "access-control-allow-headers": "authorization,content-type" };
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    if (req.method() === "PUT") active = req.postDataJSON().active;
+    const cat = { id: 1, name: "Âm nhạc", slug: "music", active, eventCount: 2 };
+    const data = new URL(req.url()).pathname === "/api/events"
+      ? active ? [eventFixture(), { ...eventFixture(2), status: "CLOSED", salesOpen: false }] : []
+      : req.method() === "PUT" ? cat : req.url().endsWith("/api/categories") && !active ? [] : [cat];
+    await route.fulfill({ headers, json: { success: true, data } });
+  });
+  for (const enabled of [false, true]) {
+    await page.goto("/admin/categories");
+    const toggle = page.getByRole("switch", { name: "Trạng thái Âm nhạc" });
+    await expect(toggle).toHaveAttribute("aria-checked", String(!enabled));
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-checked", String(enabled));
+    await page.goto("/events");
+    if (!enabled) await expect(page.getByText("Không tìm thấy sự kiện nào")).toBeVisible();
+    await expect(page.locator('footer a[href="/events?category=music"]')).toHaveCount(enabled ? 1 : 0);
+    for (const id of [1, 2]) await expect(page.getByText("Regression Event " + id, { exact: true })).toHaveCount(enabled ? 1 : 0);
+  }
 });

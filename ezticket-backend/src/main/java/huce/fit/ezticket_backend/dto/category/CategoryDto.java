@@ -20,6 +20,7 @@ public class CategoryDto {
     @Schema(nullable = true)
     private String description;
     private long eventCount;
+    private boolean active;
     private LocalDateTime createdAt;
     @Schema(nullable = true)
     private LocalDateTime updatedAt;
