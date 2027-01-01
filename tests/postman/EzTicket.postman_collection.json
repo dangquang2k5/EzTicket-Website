@@ -983,6 +983,40 @@
           "response": []
         },
         {
+          "name": "API-02 · Danh sách rút gọn ẩn sự kiện nháp",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "url": "{{baseUrl}}/api/events/cards?page=0&size=100",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"API-02 | Danh sách rút gọn | HTTP 200\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const events = pm.response.json().data;",
+                  "  pm.expect(events.some(e => e.status === 'DRAFT' || +e.id === +pm.environment.get('draftEventId'))).to.eql(false);",
+                  "  const card = events.find(e => +e.id === +pm.environment.get('eventId'));",
+                  "  pm.expect(card.tierCount).to.be.above(0);",
+                  "  pm.expect(card.openTierCount).to.be.within(0, card.tierCount);",
+                  "  pm.expect(card.heldQuantity).to.be.at.least(0);",
+                  "  pm.expect(card.availableQuantity).to.be.at.least(0);",
+                  "  pm.expect(card.minPrice).to.eql(0);",
+                  "  pm.expect(card.showings.reduce((sum, s) => sum + s.availableQuantity, 0)).to.eql(card.availableQuantity);",
+                  "  pm.expect(card.showings.some(s => s.status === 'OPEN' && s.availableQuantity > 0 && s.minPrice === 0)).to.eql(true);",
+                  "  pm.expect(card).not.to.have.property('ticketTypes');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
           "name": "API-03 · Đọc sự kiện theo slug",
           "request": {
             "method": "GET",

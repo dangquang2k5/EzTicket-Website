@@ -208,6 +208,10 @@ test("UT-119 UT-120 last hold disables buying and expiry allows exactly two tick
   await expect.poll(mock.ready).toBe(1);
   mock.change(0, 5);
   await expect(page.getByTestId("stock-1")).toHaveText("Tạm hết vé");
+  mock.change(0, 0, 5, "PAYMENT_SUCCEEDED");
+  await expect(page.getByTestId("stock-1")).toHaveText("Hết vé");
+  mock.change(0, 5);
+  await expect(page.getByTestId("stock-1")).toHaveText("Tạm hết vé");
   await expect(page.getByRole("button", { name: "Tăng vé VIP" })).toBeDisabled();
   mock.change(2, 3, 0, "HOLD_EXPIRED");
   const increase = page.getByRole("button", { name: "Tăng vé VIP" });
@@ -226,6 +230,15 @@ test("reconnect resubscribes and refreshes missed inventory", async ({ page, con
   mock.change(4, 1);
   await expect.poll(mock.ready).toBe(1);
   await expect(page.getByText("Còn 4 vé", { exact: true })).toBeVisible();
+});
+
+test("catalog showing link selects the requested performance and ignores unknown IDs", async ({ page, context }) => {
+  await backend(context, true);
+  await page.goto("/events/realtime-test?showing=12");
+  await expect(page.getByLabel("Chọn suất diễn", { exact: true })).toHaveValue("12");
+  await expect(page.getByTestId("stock-2")).toHaveText("Còn 9 vé");
+  await page.goto("/events/realtime-test?showing=9999");
+  await expect(page.getByLabel("Chọn suất diễn", { exact: true })).toHaveValue("11");
 });
 
 test("organizer and showing selection display the right date price and isolated live stock", async ({ page, context }, testInfo) => {

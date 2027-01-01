@@ -82,6 +82,7 @@ const {
 const {
   tierView,
   availableTickets,
+  showingLabel,
   canSelectTickets,
   defaultShowing,
   forShowing,
@@ -91,7 +92,22 @@ const {
   ticketColor,
 } = await import("@/types/events");
 
-const { listPublicEvents, getPublicEvent } = await import("@/lib/events-api");
+const { catalogImage } = await import("@/lib/catalog-image");
+describe("catalog images", () => {
+  const root = "https://res.cloudinary.com/demo/image/upload/";
+  const file = "v123/ticketbox_banners/banner.jpg";
+  it("uses a shared limited-size preview for public originals", () => {
+    assert.equal(catalogImage(root + file), root + "c_limit,w_960,q_auto,f_auto/" + file);
+  });
+  it("preserves signed, transformed, external and local URLs", () => {
+    for (const url of [root + "s--abc--/" + file, root + "w_300/" + file,
+      root + file + "?token=signed", "/event-placeholder.svg", "https://example.com/" + file]) {
+      assert.equal(catalogImage(url), url);
+    }
+  });
+});
+
+const { listPublicEvents, listEventCards, getPublicEvent } = await import("@/lib/events-api");
 
 const originalFetch = globalAny.fetch;
 const originalApiUrl = process.env.NEXT_PUBLIC_API_URL;
@@ -352,6 +368,13 @@ describe("event selection and inventory", () => {
     assert.equal(makeTier().zone, "VIP");
   });
 
+  it("showingLabel_allTiersClosed_doesNotReportSoldOut", () => {
+    const showing = makeEvent().showings[1];
+    assert.equal(showingLabel({ ...showing, status: "SOLD_OUT", ticketTypes: [
+      { ...makeTier(), status: "CLOSED", availableQuantity: 0 },
+    ] }), "Tạm đóng");
+  });
+
   it("availableTickets_reportedQuantity_returnsAvailableCount", () => {
     assert.equal(availableTickets(makeTier()), 5);
   });
@@ -376,6 +399,20 @@ describe("event selection and inventory", () => {
   it("canSelectTickets_closedShowing_rejectsSelection", () => {
     const event = makeEvent();
     assert.equal(canSelectTickets(event, event.showings[0].ticketTypes[0]), false);
+  });
+
+  it("forShowing_lastFreeTicketHeldAndReleased_updatesBothPriceRanges", () => {
+    const snapshot = makeSnapshot();
+    const free = { ...snapshot.ticketTypes[0], id: 11, price: 0, availableQuantity: 0, heldQuantity: 5 };
+    snapshot.ticketTypes.push(free);
+    snapshot.showings[0].ticketTypes.push(free);
+    const held = applyInventory(makeEvent(), snapshot);
+    assert.equal(held.minPrice, 500000);
+    assert.equal(forShowing(held, 2).minPrice, 500000);
+    free.heldQuantity = 0;
+    free.availableQuantity = 5;
+    const released = forShowing(applyInventory(held, snapshot), 2);
+    assert.deepEqual([released.minPrice, released.maxPrice], [0, 500000]);
   });
 
   it("forShowing_singleTier_usesTierPriceForBothBounds", () => {
@@ -475,6 +512,49 @@ describe("public events API", () => {
 
   it("getPublicEvent_singleTier_setsMinimumPrice", async () => {
     assert.equal((await loadEvent()).minPrice, 300000);
+  });
+
+  it("listEventCards_noAvailability_usesNearestNonCancelledDateOrLastPastSlot", async () => {
+    const slots = [
+      { startTime: "2020-02-10T15:00:00+07:00", salesOpen: false },
+      { startTime: "2020-01-10T15:00:00+07:00", salesOpen: false },
+      { startTime: "2099-01-10T15:00:00+07:00", salesOpen: false, status: "CANCELLED" },
+      { startTime: "2099-03-10T15:00:00+07:00", salesOpen: true, availableQuantity: 0 },
+    ];
+    globalAny.fetch = async () => Response.json({ success: true, data: [
+      { ...event, id: 1, showings: slots }, { ...event, id: 2, showings: slots.slice(0, 3) },
+    ] });
+    const [upcoming, past] = await listEventCards();
+    assert.equal(upcoming.startTime, slots[3].startTime);
+    assert.equal(past.startTime, slots[0].startTime);
+  });
+
+  it("listEventCards_compactPayload_preservesFreeTicketsAndAvailability", async () => {
+    globalAny.fetch = async (url) => {
+      assert.match(String(url), /\/api\/events\/cards\?page=0&size=100/);
+      return Response.json({ success: true, data: [{
+        id: 1, title: "Live", category: event.category, descriptionText: " Demo ", tierCount: 2,
+        minPrice: 0, totalQuantity: 50, soldQuantity: 12, availableQuantity: 29, showings: [],
+      }] });
+    };
+    const [card] = await listEventCards();
+    assert.equal(card.description, "Demo");
+    assert.equal(card.minPrice, 0);
+    assert.equal(card.availableQuantity, 29);
+  });
+
+  it("listEventCards_missingEndpoint_usesLegacyCatalog", async () => {
+    const urls: string[] = [];
+    globalAny.fetch = async (url) => {
+      urls.push(String(url));
+      return urls.length === 1
+        ? Response.json({ success: false }, { status: 404 })
+        : Response.json({ success: true, data: [event] });
+    };
+    const [card] = await listEventCards();
+    assert.equal(urls.length, 2);
+    assert.match(urls[1], /\/api\/events\?page=0/);
+    assert.equal(card.minPrice, 300000);
   });
 
   it("listPublicEvents_repeatedFullPage_stopsPaginationWithError", async () => {

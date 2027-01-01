@@ -71,7 +71,6 @@ services:
       REDIS_PORT: "6379"
       MAIL_HOST: mail
       MAIL_PORT: "1025"
-      MAIL_SMTP_AUTH: "false"
       APP_SEED_ENABLED: "true"
       ADMIN_EMAIL: admin.api@example.test
       ADMIN_NAME: EzTicket API Lab

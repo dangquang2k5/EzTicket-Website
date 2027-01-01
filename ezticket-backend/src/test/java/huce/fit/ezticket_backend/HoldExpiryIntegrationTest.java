@@ -19,6 +19,17 @@ class HoldExpiryIntegrationTest extends DatabaseTestSupport {
     @Autowired OrderExpiryService expiry;
 
     @Test
+    void scanDetectsEndedEventEvenWhenLastShowingAlreadyClosed() {
+        ticketType("Standard", 2);
+        assertThat(expiry.dueWork().getSchedules()).isFalse();
+        assertThat(expiry.dueWork().getHolds()).isFalse();
+        jdbc.update("update event_showings set start_time = timestamp '2020-01-01', end_time = null, status = 'CLOSED' where event_id = ?", event.getId());
+        assertThat(expiry.dueWork().getSchedules()).isTrue();
+        assertThat(expiry.syncPastShowingsAndEvents()).isOne();
+        assertThat(expiry.dueWork().getSchedules()).isFalse();
+    }
+
+    @Test
     void realTtlReleasesStockEvenBeforeCleanupJobThenCleanupIsIdempotent() {
         var type = ticketType("Last", 1);
         var body = Map.of("items", List.of(Map.of("ticketTypeId", type.getId(), "quantity", 1)));
@@ -27,6 +38,7 @@ class HoldExpiryIntegrationTest extends DatabaseTestSupport {
         Long firstId = first.getBody().path("data").path("orderId").asLong();
         await().atMost(Duration.ofSeconds(6)).until(() -> !redisson.getBucket(ReservationStore.key(firstId)).isExists());
         assertThat(orders.findById(firstId).orElseThrow().getStatus()).isEqualTo(OrderStatus.HOLDING);
+        assertThat(expiry.dueWork().getHolds()).isTrue();
         var second = post("/api/bookings/hold", body, token);
         assertThat(second.getStatusCode().value()).isEqualTo(201);
         assertThat(expiry.expireOverdueHolds()).isEqualTo(1);

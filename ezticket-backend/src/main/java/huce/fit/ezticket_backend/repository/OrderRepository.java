@@ -70,6 +70,23 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     boolean existsByOrderItemsTicketTypeEventId(Long eventId);
 
+    interface DueWork {
+        boolean getHolds();
+        boolean getSchedules();
+    }
+
+    // Avoid starting write transactions and issuing an empty UPDATE on every idle tick.
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM orders WHERE status = 'HOLDING' AND hold_expires_at < :now) AS holds,
+                   (EXISTS (SELECT 1 FROM event_showings WHERE status = 'OPEN'
+                            AND COALESCE(end_time, start_time) < :now)
+                    OR EXISTS (SELECT 1 FROM events e WHERE e.status = 'OPEN'
+                               AND EXISTS (SELECT 1 FROM event_showings s WHERE s.event_id = e.id)
+                               AND NOT EXISTS (SELECT 1 FROM event_showings s WHERE s.event_id = e.id
+                                               AND COALESCE(s.end_time, s.start_time) >= :now))) AS schedules
+            """, nativeQuery = true)
+    DueWork findDueWork(@Param("now") LocalDateTime now);
+
     boolean existsByOrderItemsTicketTypeId(Long ticketTypeId);
 
     /** Job quet don HOLDING qua han (BR-02) - ORDER BY id ASC chong deadlock khi quet song song. */

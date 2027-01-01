@@ -15,7 +15,22 @@ class MailDeliveryConfigTest {
             .withUserConfiguration(MailDeliveryConfig.class)
             .withBean(ObjectMapper.class, ObjectMapper::new)
             .withBean(JavaMailSender.class, JavaMailSenderImpl::new)
-            .withPropertyValues("app.mail.from=sender@example.test", "app.mail.brevo-api-key=");
+            .withPropertyValues("app.mail.from=sender@example.test");
+
+    @Test
+    void gmailUsesOnlyOAuthCredentials() {
+        context.withPropertyValues("app.mail.provider=gmail", "app.mail.gmail.client-id=id",
+                "app.mail.gmail.client-secret=secret", "app.mail.gmail.refresh-token=refresh",
+                "app.mail.gmail.sender-email=sender@example.test")
+                .run(ctx -> assertThat(ctx.getBean(MailDelivery.class)).isInstanceOf(GmailMailDelivery.class));
+    }
+
+    @Test
+    void gmailMissingConfigurationFailsOnlyWhenEnabled() {
+        var gmail = context.withPropertyValues("app.mail.provider=gmail");
+        gmail.run(ctx -> assertThat(ctx).hasFailed());
+        gmail.withPropertyValues("app.mail.enabled=false").run(ctx -> assertThat(ctx).hasNotFailed());
+    }
 
     @Test
     void selectProvider_noSetting_usesSmtp() {
@@ -23,27 +38,8 @@ class MailDeliveryConfigTest {
     }
 
     @Test
-    void selectProvider_brevoConfigured_usesOnlyBrevo() {
-        context.withPropertyValues("app.mail.provider=brevo", "app.mail.brevo-api-key=test-key")
-                .run(ctx -> assertThat(ctx.getBean(MailDelivery.class)).isInstanceOf(BrevoMailDelivery.class));
-    }
-
-    @Test
-    void selectProvider_brevoWithoutKey_rejectsIncompleteConfiguration() {
-        context.withPropertyValues("app.mail.provider=brevo")
-                .run(ctx -> assertThat(ctx.getStartupFailure()).hasRootCauseMessage(
-                        "Brevo requires BREVO_API_KEY, MAIL_FROM and MAIL_FROM_NAME"));
-    }
-
-    @Test
-    void selectProvider_deliveryDisabled_allowsMissingKey() {
-        context.withPropertyValues("app.mail.provider=brevo", "app.mail.enabled=false")
-                .run(ctx -> assertThat(ctx).hasNotFailed());
-    }
-
-    @Test
     void selectProvider_unknownSetting_rejectsTypo() {
-        context.withPropertyValues("app.mail.provider=brev")
+        context.withPropertyValues("app.mail.provider=unknown")
                 .run(ctx -> assertThat(ctx).hasFailed());
     }
 }

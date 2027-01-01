@@ -6,6 +6,7 @@
 |---|---|---|
 | Phiên | POST /api/auth/{register,login,refresh,logout,forgot-password,reset-password} | Các lựa chọn trong ngoặc là các route riêng. Duy trì cookie refresh đúng host và path |
 | Hồ sơ | GET /api/users/me, PUT /api/users/profile, PUT /api/users/change-password | Tài khoản đăng nhập. Khi cập nhật, bỏ qua phone nếu null, xóa nếu để trống. Số điện thoại tối đa 20 ký tự, chấp nhận dấu + ở đầu, chữ số, khoảng trắng, dấu chấm, gạch nối và ngoặc tròn. |
+| Thẻ sự kiện | GET /api/events/cards?page=0&size=100 | Công khai, page ≥ 0, size từ 1 đến 100 |
 | Danh mục | GET /api/categories, /api/events, /api/events/by-slug/{slug}, /api/events/{id}/showings, /api/events/{id}/inventory | Công khai |
 | Số sự kiện trong danh mục | GET /api/categories và /api/categories/{id} | Chỉ trả danh mục đang bật. eventCount loại sự kiện DRAFT, kể cả khi người gọi đã đăng nhập |
 | Số sự kiện trong quản trị | GET /api/admin/categories và /api/admin/categories/{id} | ADMIN xem được cả danh mục tắt và tổng số sự kiện bao gồm bản nháp |
@@ -29,6 +30,12 @@ Ví dụ body giữ hai vé của một hạng, thay 101 bằng ID từ tồn kh
 ```
 
 Kết quả thành công có data gồm orderId, orderCode, status, totalAmount, serverTime, expiresAt. Xem xét 400 cho giỏ sai, 404 khi thiếu hạng, 409 khi xung đột tồn và 503 khi dịch vụ không sẵn sàng. ApiResponse có success, message, data và trường lỗi như errorCode, errors. Đăng ký trả text, callback có quy ước riêng.
+
+Hai trường bổ sung của thẻ sự kiện là openTierCount (số hạng chưa đóng thuộc các suất mở bán, kể cả hạng đã hết vé) và heldQuantity (số vé đang được giữ còn hạn trong các hạng này). salesOpen thể hiện lịch bán. Chỉ hiện nút đặt khi sự kiện OPEN, salesOpen, có hạng đang bán và availableQuantity dương.
+
+Danh sách `/api/events/cards` có cùng thứ tự và bộ lọc như `/api/events`. Mỗi thẻ có thông tin hiển thị, descriptionText, category, minPrice, tierCount, totalQuantity, soldQuantity, availableQuantity và showings. Mỗi suất trả id, startTime, status, salesOpen, availableQuantity và minPrice, không kèm danh sách hạng vé. startTime của sự kiện vẫn là đầu khoảng thời gian tổng thể.
+
+minPrice là giá thấp nhất của hạng còn vé khả dụng trong phạm vi sự kiện hoặc suất tương ứng. Nếu không còn vé, API vẫn trả số 0 để giữ tương thích. Chỉ hiểu 0 là miễn phí khi người dùng có thể mua vé. Lấy hạng vé và ban tổ chức qua API chi tiết theo slug. Giao diện dùng `/events/{slug}?showing={id}` để mở suất từ thẻ nhiều suất. Mã lạ hoặc thuộc suất đã hủy được bỏ qua.
 
 STOMP/SockJS kết nối `/ws-ezticket`, subscribe `/topic/events/{eventId}`. Đối chiếu InventorySnapshot và use-event-inventory.ts trước khi đổi payload. Không dùng dữ liệu của một suất thay cho toàn sự kiện.
 

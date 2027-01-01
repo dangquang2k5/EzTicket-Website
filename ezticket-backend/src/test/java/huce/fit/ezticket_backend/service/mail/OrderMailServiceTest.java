@@ -166,7 +166,7 @@ class OrderMailServiceTest {
     }
 
     @Test
-    void sendOrderConfirmation_brevoUnavailable_preservesPaidOrder() {
+    void sendOrderConfirmation_gmailUnavailable_preservesPaidOrder() {
         MailDelivery delivery = org.mockito.Mockito.mock(MailDelivery.class);
         var orders = new OrderMailServiceImpl(delivery, realTemplateEngine, ticketPdfService,
                 orderRepository, ticketRepository);
@@ -175,7 +175,7 @@ class OrderMailServiceTest {
         when(orderRepository.findForMail(501L)).thenReturn(Optional.of(order));
         when(ticketRepository.findAllByIdIn(List.of(1L))).thenReturn(List.of(ticketFixture(1L, "ONE", order)));
         when(ticketPdfService.getPdfBytes(1L)).thenReturn(new byte[]{1});
-        doThrow(new MailSendException("Brevo HTTP 503")).when(delivery).sendTickets(any(), any(), any(), any());
+        doThrow(new MailSendException("Gmail HTTP 503")).when(delivery).sendTickets(any(), any(), any(), any());
 
         assertThatCode(() -> orders.sendOrderConfirmation(501L, List.of(1L))).doesNotThrowAnyException();
 

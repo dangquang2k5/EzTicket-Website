@@ -18,6 +18,7 @@ import { cn, normalizeVietnamIso } from "@/lib/utils";
 import {
   applyInventory,
   availableTickets,
+  emptyStockLabel,
   canSelectTickets,
   defaultShowing,
   forShowing,
@@ -1538,7 +1539,7 @@ function BookingForm({
                             </span>
                           ) : available === 0 ? (
                             <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">
-                              Hết vé
+                              {emptyStockLabel(tier)}
                             </span>
                           ) : (
                             <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D1FAE5] text-[#065F46]">
@@ -1555,7 +1556,7 @@ function BookingForm({
                               ? "Đã đóng bán"
                               : available > 0
                                 ? `Còn lại: ${available} vé`
-                                : "Tạm hết vé"}
+                                : emptyStockLabel(tier)}
                           </span>
                           <span>·</span>
                           <span>Tối đa {tier.maxPerOrder} vé/đơn</span>

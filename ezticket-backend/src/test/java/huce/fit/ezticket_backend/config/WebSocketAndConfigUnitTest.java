@@ -265,7 +265,9 @@ class WebSocketAndConfigUnitTest {
         BookingConfig bookingConfig = new BookingConfig();
         Config redissonCfg = new Config();
         redissonCfg.useSingleServer().setUsername("").setPassword("  ");
-        bookingConfig.bookingRedisConfiguration().customize(redissonCfg);
+        bookingConfig.bookingRedisConfiguration(1, 8).customize(redissonCfg);
+        assertThat(redissonCfg.useSingleServer().getConnectionMinimumIdleSize()).isOne();
+        assertThat(redissonCfg.useSingleServer().getConnectionPoolSize()).isEqualTo(8);
         assertThat(redissonCfg.getThreads()).isEqualTo(2);
         assertThat(redissonCfg.getNettyThreads()).isEqualTo(4);
         assertThat(redissonCfg.useSingleServer().getUsername()).isNull();

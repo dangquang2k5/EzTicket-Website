@@ -413,13 +413,52 @@ test.describe("Post-Refactor Audit & Regressions", () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test("catalog starts before JavaScript loads on a direct visit", async ({ page }) => {
+    await page.route("**/_next/static/**/*.js*", route => route.abort());
+    await page.route("**/api/events/cards*", route => route.fulfill({ json: { success: true, data: [] } }));
+    for (const path of ["/", "/events"]) {
+      const request = page.waitForRequest("**/api/events/cards?page=0&size=100", { timeout: 5000 });
+      await page.goto(path, { waitUntil: "commit" });
+      expect((await request).method()).toBe("GET");
+    }
+  });
+
+  test("catalog retries a failed request without showing an empty result during loading", async ({ page }) => {
+    let requests = 0;
+    let release!: () => void;
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/api/events/cards*", async route => {
+      if (++requests === 1) return route.fulfill({ status: 400, json: { success: false } });
+      await wait;
+      await route.fulfill({ json: { success: true, data: [] } });
+    });
+    await page.goto("/events");
+    await page.getByRole("button", { name: "Thử lại" }).click();
+    await expect(page.getByText("Đang tải danh sách sự kiện…")).toBeVisible();
+    await expect(page.getByText("Không tìm thấy sự kiện nào")).toHaveCount(0);
+    release();
+    await expect(page.getByText("Không tìm thấy sự kiện nào")).toBeVisible();
+    expect(requests).toBe(2);
+  });
+
   test("public catalog, dark mode toggle, and footer payment labels render cleanly without errors", async ({
     page,
   }) => {
     const pageErrors: string[] = [];
     page.on("pageerror", (err) => pageErrors.push(err.message));
 
-    await page.route("**/api/events*", async (route) => {
+    let cardRequests = 0;
+    const original = "https://res.cloudinary.com/demo/image/upload/v123/banner.jpg";
+    let previewFailed = false;
+    await page.route("https://res.cloudinary.com/demo/**", route => {
+      if (route.request().url() !== original) {
+        previewFailed = true;
+        return route.fulfill({ status: 403 });
+      }
+      return route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"/>' });
+    });
+    await page.route("**/api/events/cards*", async (route) => {
+      cardRequests++;
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -430,10 +469,10 @@ test.describe("Post-Refactor Audit & Regressions", () => {
             {
               id: 1,
               title: "Symphony Night",
+              tierCount: 1, minPrice: 500000, totalQuantity: 100, availableQuantity: 90, soldQuantity: 10,
               slug: "symphony-night",
-              description: "Concert",
               descriptionText: "Concert",
-              bannerUrl: "https://cdn.ezticket.vn/legacy.jpg",
+              bannerUrl: original,
               venue: "Nhà hát Lớn",
               address: "1 Tràng Tiền",
               city: "Hà Nội",
@@ -442,23 +481,7 @@ test.describe("Post-Refactor Audit & Regressions", () => {
               status: "OPEN",
               salesOpen: true,
               category: { id: 1, name: "Âm nhạc & Concert", slug: "am-nhac" },
-              showings: [],
-              ticketTypes: [
-                {
-                  id: 1,
-                  showingId: 1,
-                  name: "Standard",
-                  price: 500000,
-                  totalQuantity: 100,
-                  soldQuantity: 10,
-                  heldQuantity: 0,
-                  availableQuantity: 90,
-                  maxPerOrder: 4,
-                  status: "OPEN",
-                  zone: "A",
-                },
-              ],
-              organizer: null,
+              showings: [{ startTime: "2026-12-30T20:00:00", salesOpen: true }],
             },
           ],
         }),
@@ -468,6 +491,9 @@ test.describe("Post-Refactor Audit & Regressions", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
     await expect(page.getByText("Symphony Night").first()).toBeVisible();
+    expect(cardRequests).toBe(1);
+    await expect(page.getByAltText("Symphony Night").first()).toHaveAttribute("src", original);
+    expect(previewFailed).toBe(true);
 
     const footer = page.getByRole("contentinfo");
     await expect(footer.getByText("PayOS VietQR")).toBeVisible();
@@ -486,6 +512,7 @@ test.describe("Post-Refactor Audit & Regressions", () => {
 
     await page.goto("/events");
     await expect(page.getByText("Symphony Night").first()).toBeVisible();
+    expect(cardRequests).toBe(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(
       true
     );

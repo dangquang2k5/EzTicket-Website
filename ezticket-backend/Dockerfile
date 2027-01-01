@@ -12,5 +12,8 @@ WORKDIR /app
 RUN install -d -o ezticket -g ezticket /app/storage
 COPY --from=build /build/target/*.jar /app/backend.jar
 USER ezticket
+# Keep C1 startup on small instances and allow compiled code to grow beyond 48 MiB.
+# 160 MiB heap at the tested 512 MiB limit, scaling with container memory.
+ENV JAVA_TOOL_OPTIONS="-XX:TieredStopAtLevel=1 -XX:+UseSerialGC -XX:ReservedCodeCacheSize=96m -XX:MaxRAMPercentage=31.25"
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/app/backend.jar"]

@@ -4,6 +4,7 @@ import huce.fit.ezticket_backend.dto.event.BannerUploadDto;
 import huce.fit.ezticket_backend.dto.event.EventDto;
 import huce.fit.ezticket_backend.dto.event.EventReq;
 import huce.fit.ezticket_backend.dto.inventory.InventorySnapshot;
+import huce.fit.ezticket_backend.dto.inventory.EventCard;
 import huce.fit.ezticket_backend.dto.inventory.PublicEventResponse;
 import huce.fit.ezticket_backend.dto.showing.ShowingDto;
 import huce.fit.ezticket_backend.security.Permissions;
@@ -87,6 +88,10 @@ public class EventsService {
     @Transactional(readOnly = true)
     public List<PublicEventResponse> listPublicEvents(int page, int size) {
         return inventoryQueryService.listEvents(page, size);
+    }
+
+    public List<EventCard> listCards(int page, int size) {
+        return inventoryQueryService.listCards(page, size);
     }
 
     @Transactional(readOnly = true)
