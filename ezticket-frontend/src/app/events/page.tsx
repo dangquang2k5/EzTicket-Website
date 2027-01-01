@@ -8,7 +8,9 @@ import { Footer } from "@/components/footer";
 import { CustomSelect } from "@/components/ui/custom-select";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { EventImage } from "@/components/ui/event-image";
-import { usePublicEvents } from "@/hooks/use-public-events";
+import { preloadEventCards, useEventCards } from "@/hooks/use-public-events";
+import { CatalogSkeleton } from "@/components/events/catalog-skeleton";
+import { cardForMonth, cardHref } from "@/lib/events-api";
 import { useClientPagination } from "@/hooks/use-client-pagination";
 import { Input } from "@/components/ui/input";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -24,6 +26,7 @@ import {
   Sparkles,
   SlidersHorizontal,
 } from "lucide-react";
+import { isSellingStock, saleLabel, startingPrice } from "@/types/events";
 import { cn, isEventPast, normalizeVi, normalizeVietnamIso } from "@/lib/utils";
 
 const CATEGORY_EQUIVALENTS: Record<string, string[]> = {
@@ -39,6 +42,7 @@ const CATEGORY_EQUIVALENTS: Record<string, string[]> = {
 };
 
 export default function EventsPage() {
+  preloadEventCards();
   return (
     <Suspense fallback={<div className="min-h-screen bg-[#F7F5F0] dark:bg-[#0B1615]" />}>
       <EventsPageWrapper />
@@ -67,7 +71,7 @@ function EventsPageContent({
   initialCity: string;
   initialCategory: string;
 }) {
-  const { events, loading, error } = usePublicEvents();
+  const { events, loading, error, retry, stale, slow } = useEventCards();
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [selectedCategory, setSelectedCategory] = useState(initialCategory);
   const [selectedCity, setSelectedCity] = useState(initialCity);
@@ -107,7 +111,7 @@ function EventsPageContent({
     () => [
       { id: "ALL", name: "Tất cả thời gian" },
       ...Array.from(
-        new Set(events.flatMap((event) => event.showings.map((s) => s.startTime.slice(0, 7))))
+        new Set(events.flatMap((event) => event.schedule.map(s => s.month)))
       )
         .sort()
         .map((month) => ({
@@ -120,6 +124,8 @@ function EventsPageContent({
 
   const filteredEvents = useMemo(() => {
     return events
+      .map(event => cardForMonth(event, selectedTimeRange))
+      .filter(event => event !== null)
       .filter((event) => {
         if (searchQuery.trim()) {
           const query = normalizeVi(searchQuery);
@@ -147,29 +153,21 @@ function EventsPageContent({
           return false;
         }
 
-        if (selectedTimeRange !== "ALL") {
-          if (!event.showings.some((s) => s.startTime.startsWith(selectedTimeRange))) {
-            return false;
-          }
-        }
-
-        if (quickFilter === "SELLING" && !(event.salesOpen && event.status === "OPEN")) {
+        if (quickFilter === "SELLING" && !isSellingStock(event)) {
           return false;
         }
 
-        if (quickFilter === "FREE" && !(event.ticketTypes.length > 0 && event.minPrice === 0)) {
+        if (quickFilter === "FREE" && !(isSellingStock(event) && event.minPrice === 0)) {
           return false;
         }
 
         return true;
       })
       .sort((a, b) => {
+        if (isSellingStock(a) !== isSellingStock(b)) return isSellingStock(a) ? -1 : 1;
         if (sortBy === "PRICE_ASC") return a.minPrice - b.minPrice;
         if (sortBy === "PRICE_DESC") return b.minPrice - a.minPrice;
-        if (a.salesOpen !== b.salesOpen) return a.salesOpen ? -1 : 1;
-        const nextTime = (event: typeof a) =>
-          event.showings.find((showing) => showing.salesOpen)?.startTime ?? event.startTime;
-        return new Date(normalizeVietnamIso(nextTime(a))).getTime() - new Date(normalizeVietnamIso(nextTime(b))).getTime();
+        return Date.parse(normalizeVietnamIso(a.startTime)) - Date.parse(normalizeVietnamIso(b.startTime));
       });
   }, [events, searchQuery, selectedCategory, selectedCity, selectedTimeRange, quickFilter, sortBy]);
 
@@ -422,16 +420,24 @@ function EventsPageContent({
         className="scroll-mt-20 container mx-auto max-w-7xl px-4 py-10 sm:px-6 flex-1"
       >
         {loading && (
-          <p role="status" className="mb-6 text-sm text-muted-foreground">
-            Đang tải danh sách sự kiện…
-          </p>
+          <>
+            <p role="status" className="mb-6 text-sm text-muted-foreground">
+              {slow ? "Đang kết nối máy chủ. Lần tải đầu có thể mất khoảng một phút." : "Đang tải danh sách sự kiện…"}
+            </p>
+            <CatalogSkeleton />
+          </>
         )}
         {error && (
           <p role="alert" className="mb-6 text-sm text-destructive">
-            Không tải được sự kiện: {error}. Hãy kiểm tra backend đang chạy.
+            Chưa tải được sự kiện. <button onClick={retry} className="font-semibold underline p-3">Thử lại</button>
           </p>
         )}
-        {filteredEvents.length === 0 ? (
+        {stale && (
+          <p role="status" className="mb-6 text-sm text-amber-800 dark:text-amber-300">
+            Chưa cập nhật được giá và số vé. Đang hiển thị dữ liệu lần tải trước.
+          </p>
+        )}
+        {loading || error ? null : filteredEvents.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-border bg-card p-12 text-center max-w-lg mx-auto space-y-4 my-6">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
               <Search className="h-7 w-7" />
@@ -447,7 +453,7 @@ function EventsPageContent({
         ) : (
           <>
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {paginatedEvents.map((event) => {
+              {paginatedEvents.map((event, index) => {
               const startDate = new Date(normalizeVietnamIso(event.startTime));
               const formattedDate = startDate.toLocaleDateString("vi-VN", {
                 timeZone: "Asia/Ho_Chi_Minh",
@@ -461,7 +467,7 @@ function EventsPageContent({
                 hour: "2-digit",
                 minute: "2-digit",
               });
-              const isSelling = event.salesOpen && event.status === "OPEN";
+              const isSelling = isSellingStock(event);
               const ended = isEventPast(event.status, event.salesOpen, event.endTime, event.startTime);
 
               return (
@@ -471,12 +477,14 @@ function EventsPageContent({
                 >
                   {/* Clickable Banner Image */}
                   <Link
-                    href={`/events/${event.slug}`}
+                    href={cardHref(event)}
                     className="relative h-48 w-full overflow-hidden bg-muted block"
                     style={{ backgroundImage: "url('/event-placeholder.svg')", backgroundSize: "cover", backgroundPosition: "center" }}
                   >
                     <EventImage
                       src={event.bannerUrl}
+                      catalog
+                      priority={index === 0}
                       alt={event.title}
                       className="object-cover transition-transform duration-500 group-hover:scale-105"
                     />
@@ -495,19 +503,13 @@ function EventsPageContent({
                           ? "bg-emerald-600/95 text-white"
                           : ended
                             ? "bg-slate-700/90 text-slate-200"
-                            : event.status === "SOLD_OUT"
+                            : saleLabel(event, ended) === "Hết vé"
                               ? "bg-rose-600/95 text-white"
                               : "bg-amber-500/95 text-slate-950"
                       )}
                     >
                       {isSelling && <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />}
-                      {isSelling
-                        ? "Đang mở bán"
-                        : ended
-                          ? "Đã kết thúc"
-                          : event.status === "SOLD_OUT"
-                            ? "Hết vé"
-                            : "Tạm đóng"}
+                      {saleLabel(event, ended)}
                     </span>
 
                     {/* Date & City on banner */}
@@ -528,7 +530,7 @@ function EventsPageContent({
 
                   {/* Body Content */}
                   <CardHeader className="p-5 pb-3 flex-1">
-                    <Link href={`/events/${event.slug}`} className="block">
+                    <Link href={cardHref(event)} className="block">
                       <h3 className="text-base font-bold tracking-tight text-foreground line-clamp-2 group-hover:text-primary transition-colors leading-snug">
                         {event.title}
                       </h3>
@@ -550,16 +552,12 @@ function EventsPageContent({
                     <div>
                       <span className="text-[11px] text-muted-foreground block">Giá vé từ</span>
                       <span className="font-mono text-base font-extrabold text-primary">
-                        {event.ticketTypes.length === 0
-                          ? "Đang cập nhật"
-                          : event.minPrice > 0
-                            ? `${event.minPrice.toLocaleString("vi-VN")} ₫`
-                            : "Miễn phí"}
+                        {startingPrice(event.minPrice, isSelling, event.tierCount > 0)}
                       </span>
                     </div>
 
                     <Link
-                      href={`/events/${event.slug}`}
+                      href={cardHref(event)}
                       className={cn(
                         buttonVariants({ size: "sm" }),
                         "gap-1.5 rounded-xl font-semibold shadow-xs shadow-primary/20"

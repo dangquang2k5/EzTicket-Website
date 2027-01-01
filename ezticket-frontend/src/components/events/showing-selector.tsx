@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import type { Showing } from "@/types/events";
+import { showingLabel, type Showing } from "@/types/events";
 import { normalizeVietnamIso } from "@/lib/utils";
 import { CalendarClock } from "lucide-react";
 
@@ -26,13 +26,6 @@ export function showingTime(showing: Pick<Showing, "startTime" | "endTime">): st
     : "";
   return start + (end ? " – " + end : "");
 }
-
-const labels = {
-  OPEN: "Đang mở bán",
-  SOLD_OUT: "Tạm hết vé",
-  CLOSED: "Đã đóng bán",
-  CANCELLED: "Đã hủy",
-};
 
 export function ShowingSelector({
   showings,
@@ -77,7 +70,7 @@ export function ShowingSelector({
         >
           {showings.map((s) => (
             <option key={s.id} value={s.id}>
-              {showingTime(s)} · {labels[s.status]}
+              {showingTime(s)} · {showingLabel(s)}
             </option>
           ))}
         </select>
@@ -85,7 +78,7 @@ export function ShowingSelector({
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F7F5F0]/80 dark:bg-[#0B1615]/70 border border-border px-3.5 py-2.5 text-xs sm:text-sm font-semibold">
           <span>{showingTime(selected)}</span>
           <span className="text-xs font-bold text-[#0F766E] dark:text-teal-400">
-            {labels[selected.status]}
+            {showingLabel(selected)}
           </span>
         </div>
       ) : (

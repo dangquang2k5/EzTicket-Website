@@ -6,6 +6,7 @@ import huce.fit.ezticket_backend.dto.event.BannerUploadDto;
 import huce.fit.ezticket_backend.dto.event.EventDto;
 import huce.fit.ezticket_backend.dto.event.EventReq;
 import huce.fit.ezticket_backend.dto.inventory.InventorySnapshot;
+import huce.fit.ezticket_backend.dto.inventory.EventCard;
 import huce.fit.ezticket_backend.dto.inventory.PublicEventResponse;
 import huce.fit.ezticket_backend.security.Permissions;
 import huce.fit.ezticket_backend.service.EventsService;
@@ -40,6 +41,16 @@ import org.springframework.web.multipart.MultipartFile;
 public class EventsController {
 
     private final EventsService eventsService;
+
+    @Operation(summary = "Danh sách sự kiện rút gọn cho trang chủ và tìm kiếm")
+    @ApiStatus(errors = {400})
+    @GetMapping("/api/events/cards")
+    public ResponseEntity<ApiResponse<List<EventCard>>> cards(
+            @Parameter(schema = @Schema(minimum = "0")) @RequestParam(defaultValue = "0") int page,
+            @Parameter(schema = @Schema(minimum = "1", maximum = "100")) @RequestParam(defaultValue = "100") int size) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(ApiResponse.ok("Danh sách sự kiện", eventsService.listCards(page, size)));
+    }
 
     @Operation(summary = "Tìm sự kiện công khai",
             description = "Danh sách được phân trang từ 0 và không hiển thị sự kiện nháp.")

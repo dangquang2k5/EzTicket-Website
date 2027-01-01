@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { EventImage } from "@/components/ui/event-image";
@@ -15,6 +15,9 @@ import { useAuth } from "@/context/auth-context";
 import {
   applyInventory,
   availableTickets,
+  emptyStockLabel,
+  showingLabel,
+  startingPrice,
   canSelectTickets,
   defaultShowing,
   forShowing,
@@ -39,6 +42,7 @@ import {
 
 export default function EventDetailClient({ slug }: { slug: string }) {
   const catalog = usePublicEvent(slug);
+  const requestedShowing = Number(useSearchParams().get("showing"));
   const { snapshot, live } = useEventInventory(catalog.event?.id);
   const event = catalog.event ? applyInventory(catalog.event, snapshot) : null;
   const [hasFloatingBar, setHasFloatingBar] = useState(false);
@@ -67,7 +71,8 @@ export default function EventDetailClient({ slug }: { slug: string }) {
         </main>
       ) : (
         <EventContent
-          key={event.id}
+          key={`${event.id}:${requestedShowing}`}
+          requestedShowing={requestedShowing}
           catalog={event}
           live={live}
           onFloatingBarChange={setHasFloatingBar}
@@ -79,23 +84,30 @@ export default function EventDetailClient({ slug }: { slug: string }) {
 }
 
 function EventContent({
+  requestedShowing,
   catalog,
   live,
   onFloatingBarChange,
 }: {
   catalog: EventView;
+  requestedShowing: number;
   live: boolean;
   onFloatingBarChange: (visible: boolean) => void;
 }) {
   const router = useRouter();
   const { isAuthenticated } = useAuth();
-  const [showingId, setShowingId] = useState(() => defaultShowing(catalog)?.id);
+  const [showingId, setShowingId] = useState(() =>
+    catalog.showings.find(s => s.id === requestedShowing && s.status !== "CANCELLED")?.id
+      ?? defaultShowing(catalog)?.id);
   const event = forShowing(catalog, showingId);
   const showing = event.showings.find((s) => s.id === showingId);
 
   const [quantities, setQuantities] = useState<Record<number, number>>({});
 
   const isEnded = isEventPast(event.status, event.salesOpen, event.endTime, event.startTime);
+
+  const canBuy = event.ticketTypes.some(t => canSelectTickets(event, t));
+  const statusLabel = isEnded ? "Đã kết thúc" : showing ? showingLabel(showing) : "Chưa mở bán";
 
   const formatDateTime = (isoString?: string) => {
     if (!isoString) return "";
@@ -210,15 +222,15 @@ function EventContent({
                 )}
                 <span
                   className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
-                    event.salesOpen
+                    canBuy
                       ? "bg-[#D1FAE5] text-[#065F46]"
                       : isEnded
                         ? "bg-slate-700/90 text-slate-100"
                         : "bg-amber-200 text-amber-950"
                   }`}
                 >
-                  {event.salesOpen && <span className="h-1.5 w-1.5 rounded-full bg-[#065F46] animate-pulse" />}
-                  {event.salesOpen ? "ĐANG MỞ BÁN" : isEnded ? "ĐÃ KẾT THÚC" : "NGỪNG BÁN"}
+                  {canBuy && <span className="h-1.5 w-1.5 rounded-full bg-[#065F46] animate-pulse" />}
+                  {statusLabel.toUpperCase()}
                 </span>
               </div>
 
@@ -258,15 +270,11 @@ function EventContent({
                 <div>
                   <span className="text-xs text-teal-200/80 block">Giá vé của suất đang chọn từ</span>
                   <strong className="text-2xl sm:text-3xl font-extrabold font-mono text-amber-300">
-                    {event.ticketTypes.length === 0
-                      ? "Đang cập nhật"
-                      : event.minPrice > 0
-                        ? `${event.minPrice.toLocaleString("vi-VN")} ₫`
-                        : "Miễn phí"}
+                    {startingPrice(event.minPrice, canBuy, event.ticketTypes.length > 0)}
                   </strong>
                 </div>
 
-                {event.salesOpen && (
+                {canBuy && (
                   <button
                     type="button"
                     onClick={scrollToTickets}
@@ -352,7 +360,7 @@ function EventContent({
                               </span>
                             ) : available === 0 ? (
                               <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
-                                Hết vé
+                                {emptyStockLabel(tier)}
                               </span>
                             ) : (
                               <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#D1FAE5] text-[#065F46]">
@@ -411,7 +419,7 @@ function EventContent({
                               ? "Đã đóng bán"
                               : available > 0
                                 ? `Còn ${available} vé`
-                                : "Tạm hết vé"}
+                                : emptyStockLabel(tier)}
                           </span>
                         </div>
                       </div>

@@ -7,9 +7,11 @@ import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { CustomSelect } from "@/components/ui/custom-select";
 import { EventImage } from "@/components/ui/event-image";
-import { usePublicEvents } from "@/hooks/use-public-events";
-import { availableTickets } from "@/types/events";
+import { preloadEventCards, useEventCards } from "@/hooks/use-public-events";
+import { CatalogSkeleton } from "@/components/events/catalog-skeleton";
 import { isEventPast, normalizeVi, normalizeVietnamIso } from "@/lib/utils";
+import { isSellingStock, saleLabel, startingPrice } from "@/types/events";
+import { cardHref } from "@/lib/events-api";
 import {
   Search,
   Calendar,
@@ -34,8 +36,9 @@ import {
 } from "lucide-react";
 
 export default function HomePage() {
+  preloadEventCards();
   const router = useRouter();
-  const { events: catalogEvents, loading } = usePublicEvents();
+  const { events: catalogEvents, loading, error, retry, stale, slow } = useEventCards();
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [selectedCity, setSelectedCity] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
@@ -45,15 +48,14 @@ export default function HomePage() {
 
   const allEvents = useMemo(() => {
     return catalogEvents.map((e) => {
-      const totalQty = e.ticketTypes.reduce((sum, t) => sum + (t.totalQuantity || 0), 0);
-      const soldQty = e.ticketTypes.reduce((sum, t) => sum + (t.soldQuantity || 0), 0);
-      const availQty = e.ticketTypes.reduce((sum, t) => sum + availableTickets(t), 0);
+      const { totalQuantity: totalQty, soldQuantity: soldQty, availableQuantity: availQty } = e;
       const fillRate = totalQty > 0 ? Math.min(100, Math.round((soldQty / totalQty) * 100)) : 65;
 
       return {
         id: e.id,
         title: e.title,
         slug: e.slug,
+        href: cardHref(e),
         description: e.description,
         categorySlug: e.category.slug,
         categoryName: e.category.name,
@@ -63,8 +65,9 @@ export default function HomePage() {
         startTime: e.startTime,
         endTime: e.endTime,
         minPrice: e.minPrice,
-        hasTiers: e.ticketTypes.length > 0,
-        salesOpen: e.salesOpen,
+        hasTiers: e.tierCount > 0,
+        salesOpen: isSellingStock(e),
+        saleLabel: saleLabel(e),
         status: e.status,
         isPast: isEventPast(e.status, e.salesOpen, e.endTime, e.startTime),
         showingsCount: e.showings?.length || 1,
@@ -205,9 +208,9 @@ export default function HomePage() {
       });
 
     return [...filtered].sort((a, b) => {
+      if (a.salesOpen !== b.salesOpen) return a.salesOpen ? -1 : 1;
       if (sortBy === "PRICE_ASC") return a.minPrice - b.minPrice;
       if (sortBy === "PRICE_DESC") return b.minPrice - a.minPrice;
-      if (a.salesOpen !== b.salesOpen) return a.salesOpen ? -1 : 1;
       return new Date(normalizeVietnamIso(a.startTime)).getTime() - new Date(normalizeVietnamIso(b.startTime)).getTime();
     });
   }, [activeEventsBase, selectedCategory, selectedCity, searchQuery, sortBy, matchesCategory]);
@@ -232,6 +235,11 @@ export default function HomePage() {
   return (
     <div className="min-h-screen bg-[#F7F5F0] dark:bg-[#0B1615] flex flex-col font-sans transition-colors">
       <Navbar />
+      {stale && (
+        <p role="status" className="bg-amber-50 px-4 py-3 text-center text-sm text-amber-900">
+          Chưa cập nhật được giá và số vé. Đang hiển thị dữ liệu lần tải trước.
+        </p>
+      )}
 
       {/* HERO STAGE SECTION */}
       <section className="relative bg-gradient-to-br from-[#051917] via-[#0B3B36] to-[#0F766E] text-white border-b border-teal-900/40 overflow-hidden">
@@ -329,7 +337,7 @@ export default function HomePage() {
               <div className="pt-3 grid grid-cols-3 gap-4 max-w-lg border-t border-white/15">
                 <div>
                   <p className="text-lg sm:text-2xl font-extrabold text-white">
-                    {activeEventsBase.length || "10"}+
+                    {loading || error ? "…" : activeEventsBase.filter(e => e.salesOpen).length}
                   </p>
                   <p className="text-[11px] text-teal-200/85">Sự kiện đang mở</p>
                 </div>
@@ -345,6 +353,22 @@ export default function HomePage() {
             </div>
 
             {/* Right Column: Spotlight Perforated Ticket Card */}
+            {loading && (
+              <div role="status" className="lg:col-span-5 rounded-2xl border border-white/15 bg-white/5 overflow-hidden">
+                <div className="h-60 sm:h-68 motion-safe:animate-pulse bg-white/10" />
+                <div className="p-6 space-y-4 text-sm text-teal-100">
+                  <div className="h-5 w-3/4 rounded bg-white/15" />
+                  <div className="h-3 w-1/2 rounded bg-white/10" />
+                  <p>{slow ? "Đang kết nối máy chủ. Lần tải đầu có thể mất khoảng một phút." : "Đang tải sự kiện nổi bật…"}</p>
+                </div>
+              </div>
+            )}
+            {error && (
+              <div role="alert" className="lg:col-span-5 rounded-2xl border border-white/15 bg-white/5 p-6">
+                <p>Chưa tải được sự kiện. Vui lòng thử lại.</p>
+                <button onClick={retry} className="mt-4 rounded-full bg-white px-5 py-3 font-semibold text-teal-900">Thử lại</button>
+              </div>
+            )}
             {featuredEvent && (
               <div
                 className="lg:col-span-5 space-y-3"
@@ -352,7 +376,7 @@ export default function HomePage() {
                 onMouseLeave={() => setIsSpotlightPaused(false)}
               >
                 <div className="relative rounded-2xl overflow-hidden bg-[#082421] border border-white/20 shadow-2xl group">
-                  <Link href={`/events/${featuredEvent.slug}`} className="block">
+                  <Link href={featuredEvent.href} className="block">
                     {/* Poster Top */}
                     <div
                       className="relative h-60 sm:h-68 w-full overflow-hidden bg-[#082421]"
@@ -360,6 +384,7 @@ export default function HomePage() {
                     >
                       <EventImage
                         src={featuredEvent.bannerUrl}
+                        catalog
                         alt={featuredEvent.title}
                         priority
                         className="object-cover transition-transform duration-700 group-hover:scale-105"
@@ -410,14 +435,12 @@ export default function HomePage() {
                       <div>
                         <span className="text-[11px] text-teal-200/75 block">Giá vé mở bán từ</span>
                         <span className="text-lg font-extrabold text-amber-300 font-mono">
-                          {featuredEvent.minPrice > 0
-                            ? `${featuredEvent.minPrice.toLocaleString("vi-VN")} ₫`
-                            : "Miễn phí"}
+                          {startingPrice(featuredEvent.minPrice, featuredEvent.salesOpen, featuredEvent.hasTiers)}
                         </span>
                       </div>
                       <span className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-400 group-hover:bg-amber-300 text-slate-950 font-bold text-xs transition-colors shadow-sm">
                         <Ticket className="w-3.5 h-3.5" />
-                        Chọn vé ngay
+                        {featuredEvent.salesOpen ? "Chọn vé ngay" : featuredEvent.isPast ? "Đã kết thúc" : featuredEvent.saleLabel}
                       </span>
                     </div>
                   </Link>
@@ -504,7 +527,7 @@ export default function HomePage() {
               {hotEvents.map((ev, i) => (
                 <Link
                   key={`hot-${ev.id}-${ev.slug}`}
-                  href={`/events/${ev.slug}`}
+                  href={ev.href}
                   className="group bg-white dark:bg-[#132220] rounded-2xl border border-border overflow-hidden shadow-xs hover:shadow-xl hover:border-[#0F766E]/50 transition-all flex flex-col sm:flex-row"
                 >
                   {/* Poster Left */}
@@ -514,6 +537,7 @@ export default function HomePage() {
                   >
                     <EventImage
                       src={ev.bannerUrl}
+                      catalog
                       alt={ev.title}
                       className="object-cover transition-transform duration-500 group-hover:scale-105"
                     />
@@ -549,7 +573,7 @@ export default function HomePage() {
                         <div className="flex justify-between text-[11px]">
                           <span className="text-slate-500 dark:text-slate-400">Tình trạng vé</span>
                           <span className="font-semibold text-amber-600 dark:text-amber-400">
-                            {ev.availQty > 0 ? `Còn ${ev.availQty} vé khả dụng` : "Đang mở bán"}
+                            {`Còn ${ev.availQty} vé khả dụng`}
                           </span>
                         </div>
                         <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
@@ -564,7 +588,7 @@ export default function HomePage() {
                         <div>
                           <span className="text-[10px] text-slate-400 block">Giá vé từ</span>
                           <strong className="text-sm font-extrabold font-mono text-[#0F766E] dark:text-teal-400">
-                            {ev.minPrice > 0 ? `${ev.minPrice.toLocaleString("vi-VN")} ₫` : "Miễn phí"}
+                            {startingPrice(ev.minPrice, ev.salesOpen, ev.hasTiers)}
                           </strong>
                         </div>
                         <span className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-[#0F766E] text-white text-xs font-bold group-hover:bg-[#115E59] transition-colors">
@@ -675,19 +699,8 @@ export default function HomePage() {
           </div>
 
           {/* Upcoming Events Grid */}
-          {loading && upcomingEvents.length === 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {[1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className="h-96 rounded-2xl bg-white dark:bg-[#132220] border border-border animate-pulse p-4 space-y-4"
-                >
-                  <div className="h-48 rounded-xl bg-slate-200 dark:bg-slate-800" />
-                  <div className="h-4 w-3/4 rounded bg-slate-200 dark:bg-slate-800" />
-                  <div className="h-3 w-1/2 rounded bg-slate-200 dark:bg-slate-800" />
-                </div>
-              ))}
-            </div>
+          {error ? null : loading && upcomingEvents.length === 0 ? (
+            <CatalogSkeleton />
           ) : upcomingEvents.length === 0 ? (
             <div className="bg-white dark:bg-[#132220] rounded-2xl border border-dashed border-border p-12 text-center space-y-3">
               <Ticket className="w-10 h-10 text-slate-400 mx-auto" />
@@ -708,7 +721,7 @@ export default function HomePage() {
                 return (
                   <Link
                     key={`${event.id}-${event.slug}`}
-                    href={`/events/${event.slug}`}
+                    href={event.href}
                     className="group flex flex-col bg-white dark:bg-[#132220] rounded-2xl overflow-hidden border border-border shadow-xs hover:shadow-xl hover:-translate-y-1 hover:border-[#0F766E]/45 transition-all duration-300"
                   >
                     {/* Poster Banner */}
@@ -718,6 +731,7 @@ export default function HomePage() {
                     >
                       <EventImage
                         src={event.bannerUrl}
+                        catalog
                         alt={event.title}
                         className="object-cover transition-transform duration-500 group-hover:scale-105"
                       />
@@ -747,13 +761,13 @@ export default function HomePage() {
                             <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
                             Đang mở bán
                           </span>
-                        ) : event.status === "SOLD_OUT" ? (
+                        ) : event.saleLabel === "Hết vé" ? (
                           <span className="inline-block px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-600/95 text-white shadow-sm">
                             Hết vé
                           </span>
                         ) : (
                           <span className="inline-block px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-700/90 text-white shadow-sm">
-                            Tạm đóng
+                            {event.saleLabel}
                           </span>
                         )}
                       </div>
@@ -799,11 +813,7 @@ export default function HomePage() {
                             Giá vé từ
                           </span>
                           <strong className="text-base font-extrabold font-mono text-[#0F766E] dark:text-teal-400">
-                            {!event.hasTiers
-                              ? "Đang cập nhật"
-                              : event.minPrice > 0
-                                ? `${event.minPrice.toLocaleString("vi-VN")} ₫`
-                                : "Miễn phí"}
+                            {startingPrice(event.minPrice, isSelling, event.hasTiers)}
                           </strong>
                         </div>
 
@@ -931,6 +941,7 @@ export default function HomePage() {
                 >
                   <EventImage
                     src={c.image}
+                    fetchPriority="low"
                     alt={c.name}
                     className="object-cover transition-transform duration-700 group-hover:scale-110"
                   />
@@ -972,11 +983,12 @@ export default function HomePage() {
               {endedEvents.slice(0, 3).map((event) => (
                 <Link
                   key={`ended-${event.id}-${event.slug}`}
-                  href={`/events/${event.slug}`}
+                  href={event.href}
                   className="group flex items-center gap-3.5 bg-white/80 dark:bg-[#132220]/70 rounded-2xl p-3 border border-border opacity-80 hover:opacity-100 transition-all"
                 >
                   <EventImage
                     src={event.bannerUrl}
+                    catalog
                     alt={event.title}
                     fill={false}
                     width={96}

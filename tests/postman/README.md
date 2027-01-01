@@ -20,7 +20,7 @@ Newman nằm trong `node_modules` của thư mục này. Có thể đóng Postma
 
 ### Đọc kết quả
 
-Kết quả mong đợi là **30 ca API, 60 request, 60 assertion đạt**. Các mã 400, 401, 403, 404 và 409 là kết quả đúng ở những ca kiểm tra từ chối yêu cầu. Một request bị bỏ qua, thiếu assertion hoặc trả sai kết quả sẽ làm lệnh thất bại.
+Kết quả mong đợi là **30 ca API, 61 request, 61 assertion đạt**. API-02 kiểm tra cả hai dạng danh sách sự kiện. Các mã 400, 401, 403, 404 và 409 là kết quả đúng ở những ca kiểm tra từ chối yêu cầu. Một request bị bỏ qua, thiếu assertion hoặc trả sai kết quả sẽ làm lệnh thất bại.
 
 Mở `reports/<runId>/` theo đường dẫn cuối màn hình. Có 6 báo cáo JUnit XML, gồm `API-01-25.xml` và một file cho mỗi ca từ `API-26.xml` đến `API-30.xml`. Nếu có lỗi, tìm tên request đầu tiên thất bại và thẻ `failure` hoặc `system-err`. Các nhóm sau có thể chưa chạy.
 

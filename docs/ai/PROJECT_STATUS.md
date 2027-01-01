@@ -1,5 +1,23 @@
 # Trạng thái bàn giao
 
+31/12/2026 · Nhánh `perf/optimize-event-loading` đã đo và điều chỉnh [heap và CodeCache trong Docker](handoffs/SCRUM-31.md). Chưa triển khai lên Render.
+
+31/12/2026 · Nhánh `perf/optimize-event-loading` đã điều chỉnh [lần tải đầu khi Render khởi động](handoffs/SCRUM-34.md). Chưa triển khai.
+
+31/12/2026 · Nhánh `perf/optimize-event-loading` bổ sung [tự cập nhật thẻ sự kiện](handoffs/SCRUM-34.md) trên trang chủ và danh sách. Chưa triển khai.
+
+31/12/2026 · Nhánh `perf/optimize-event-loading` đã đồng bộ [ngày diễn, lọc tháng và liên kết suất](handoffs/SCRUM-34.md). Chưa triển khai.
+
+31/12/2026 · Nhánh `perf/optimize-event-loading` tính [giá khởi điểm theo vé khả dụng](handoffs/SCRUM-34.md). Chưa triển khai.
+
+30/12/2026 · Nhánh `perf/optimize-event-loading` đã sửa [trạng thái bán vé theo tồn kho](handoffs/SCRUM-34.md). Đã kiểm tra local, chưa triển khai.
+
+30/12/2026 · Trên nhánh perf/optimize-event-loading đã thêm [Gmail API cho SCRUM-28](handoffs/SCRUM-28.md). Chưa triển khai hoặc gửi bằng tài khoản Google thật.
+
+Ngày 27/12/2026, nhánh tối ưu bổ sung cấu hình tài nguyên cho Docker và prod, giảm công việc nền và dùng ảnh xem trước. Xem [số đo và cấu hình triển khai](handoffs/SCRUM-31.md).
+
+Trên nhánh `perf/optimize-event-loading`, trang chủ và danh sách sự kiện tải sớm API thẻ rút gọn. Xem [kết quả đo trong lab và cách kiểm tra sau triển khai](handoffs/SCRUM-34.md) và [thời gian phản hồi bản cũ trên Render](handoffs/SCRUM-31.md). Chưa triển khai thay đổi này.
+
 Mốc đối chiếu ban đầu ngày 20/12/2026 là `origin/develop` tại `fd209d8` (PR #43). Đây là hiện trạng mã trong Git. Trạng thái Jira, lần chạy CI gần nhất và phiên bản đang phục vụ trên cloud cần kiểm tra riêng.
 
 | Phạm vi | Đã thấy trên nhánh chung |
@@ -20,7 +38,7 @@ Bản làm việc ngày 26/12/2026 sau a02b90e đã thêm V13 cho bật/tắt da
 
 Đợt rà soát quyền ngày 26/12 đã tách số đếm danh mục công khai khỏi tổng số quản trị. Kiểm thử HTTP xác nhận giới hạn theo chủ đơn, chủ vé và quyền đọc trạng thái thanh toán. Dùng lại token khi thu hồi từng quyền của báo cáo, danh sách khách, xuất Excel và bật/tắt danh mục. Chạy lại Maven và Newman sau khi sửa. Kết quả frontend và k6 từ lượt trước đó.
 
-Sau khi thêm [email Brevo](handoffs/SCRUM-28.md), backend đạt 609/609 unit test trên Windows và 820/820 ca trong lượt Maven clean verify trên Docker Linux. Đã xác nhận ba luồng qua Mailpit. Chưa dùng khóa Brevo thật.
+Sau khi thêm [email giao dịch](handoffs/SCRUM-28.md), backend đạt 609/609 unit test trên Windows và 820/820 ca trong lượt Maven clean verify trên Docker Linux. Đã xác nhận ba luồng qua Mailpit. Chưa gửi thư thật.
 
 ## Kiểm thử trên lab Docker ngày 26/12/2026
 
@@ -34,7 +52,7 @@ Xem [nhật ký](../../CHANGELOG.md) và [quy trình nhận việc](handoffs/REA
 
 | Scrum | Mốc cần phối hợp |
 |---|---|
-| [28 · Email](handoffs/SCRUM-28.md) | Đã tích hợp Brevo HTTPS và giữ Mailpit local. Đã kiểm tra với HTTP giả lập và Mailpit, chưa gửi qua tài khoản Brevo thật |
+| [28 · Email](handoffs/SCRUM-28.md) | Nhánh tối ưu hỗ trợ Gmail API và giữ Mailpit local. Chưa xác nhận gửi qua Gmail thật |
 | [33 · Báo cáo](handoffs/SCRUM-33.md) | Đã kiểm tra trong bản làm việc, chưa xác nhận merge |
 | [31 · Backend](handoffs/SCRUM-31.md) | Xác nhận phiên bản chạy trên Cloud và địa chỉ API cho frontend |
 | [34 · Frontend](handoffs/SCRUM-34.md) | Xác nhận URL Vercel, CORS và WebSocket cùng SCRUM-31 |

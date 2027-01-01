@@ -43,6 +43,77 @@ class BookingIntegrationTest extends DatabaseTestSupport {
     }
 
     @Test
+    void cardsUseEditedDescriptionWithoutWaitingForCacheExpiry() {
+        ticketType("Standard", 2);
+        for (String text : List.of("Before", "After")) {
+            jdbc.update("update events set description = ? where id = ?", "<b>" + text + "</b>", event.getId());
+            assertThat(get("/api/events/cards", null).getBody().path("data").get(0).path("descriptionText").asText())
+                    .isEqualTo(text);
+        }
+    }
+
+    @Test
+    void cardsSeparateFullyHeldShowingFromLaterAvailableShowing() {
+        var first = ticketType("Early", 1);
+        var later = ticketType("Late", 3);
+        later.setShowing(showings.save(EventShowing.builder().event(event)
+                .startTime(event.getStartTime().plusHours(2)).build()));
+        types.save(later);
+        orderId(hold(first.getId(), 1));
+        var slots = get("/api/events/cards", null).getBody().at("/data/0/showings");
+        assertThat(slots.size()).isEqualTo(2);
+        assertThat(slots.at("/0/availableQuantity").asInt(-1)).isZero();
+        assertThat(slots.at("/0/status").asText()).isEqualTo("SOLD_OUT");
+        assertThat(slots.at("/1/availableQuantity").asInt(-1)).isEqualTo(3);
+        assertThat(slots.at("/1/id").asLong()).isEqualTo(later.getShowing().getId());
+        assertThat(slots.at("/1/minPrice").decimalValue()).isEqualByComparingTo("100000");
+    }
+
+    @Test
+    void cardPriceTracksFreeStockAndFallsBackToPaidTickets() {
+        var free = ticketType("Free", 1);
+        ticketType("VIP", 5);
+        jdbc.update("update ticket_types set price = 0 where id = ?", free.getId());
+        assertThat(firstCardPrice()).isZero();
+        var order = orderId(hold(free.getId(), 1));
+        assertThat(firstCardPrice()).isEqualByComparingTo("100000");
+        jdbc.update("update orders set hold_expires_at = ? where id = ?", java.time.LocalDateTime.now(bookingClock).minusMinutes(1), order);
+        assertThat(firstCardPrice()).isZero();
+        jdbc.update("update ticket_types set sold_quantity = 1 where id = ?", free.getId());
+        assertThat(firstCardPrice()).isEqualByComparingTo("100000");
+    }
+
+    private java.math.BigDecimal firstCardPrice() {
+        var price = get("/api/events/cards", null).getBody().at("/data/0/minPrice");
+        assertThat(price.isNumber()).isTrue();
+        return price.decimalValue();
+    }
+
+    @Test
+    void cards_activeHold_isolatedByEventAndReflectsAvailability() {
+        var tier = ticketType("VIP", 10);
+        orderId(hold(tier.getId(), 2));
+        var second = events.save(Event.builder().category(event.getCategory()).title("Second").slug("second")
+                .venue("Ha Noi").status(EventStatus.OPEN).startTime(event.getStartTime().plusDays(3)).build());
+        showings.save(EventShowing.builder().event(second).startTime(second.getStartTime()).build());
+        var response = rest.getForEntity("/api/events/cards", JsonNode.class);
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(response.getHeaders().getCacheControl()).contains("no-store");
+        var rows = response.getBody().path("data");
+        assertThat(rows.size()).isEqualTo(2);
+        assertThat(rows.get(0).path("id").asLong()).isEqualTo(event.getId());
+        assertThat(rows.get(0).path("availableQuantity").asLong()).isEqualTo(8);
+        assertThat(rows.get(0).path("heldQuantity").asLong(-1)).isEqualTo(2);
+        assertThat(rows.get(0).path("openTierCount").asInt(-1)).isOne();
+        assertThat(rows.get(1).path("openTierCount").asInt(-1)).isZero();
+        assertThat(rows.get(0).path("minPrice").decimalValue()).isEqualByComparingTo("100000");
+        assertThat(rows.get(0).has("ticketTypes")).isFalse();
+        assertThat(rows.get(0).at("/showings/0").has("ticketTypes")).isFalse();
+        assertThat(rows.get(1).path("tierCount").asInt(-1)).isZero();
+        assertThat(rows.get(1).path("showings").size()).isOne();
+    }
+
+    @Test
     void holdReservesOnlyRequestedQuantityFor600SecondsWithServerPrices() {
         TicketType type = ticketType("VIP", 10);
         var response = hold(type.getId(), 2);

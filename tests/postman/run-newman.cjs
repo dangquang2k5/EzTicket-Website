@@ -106,8 +106,8 @@ async function testApi() {
   const sqlGroups = groups.slice(9);
   const items = groups.flatMap(group => group.item);
   const cases = new Set(items.map(item => item.name.match(/^API-(\d{2})/)?.[1]).filter(Boolean));
-  if (items.length !== 60 || cases.size !== 30 || sqlGroups.length !== 5) {
-    throw new Error('Kiểm tra lại phạm vi bộ test gồm 30 ca API và 60 request.');
+  if (items.length !== 61 || cases.size !== 30 || sqlGroups.length !== 5) {
+    throw new Error('Kiểm tra lại phạm vi bộ test gồm 30 ca API và 61 request.');
   }
   let result = await runGroup(core, environment, port);
   let assertions = result.assertions;

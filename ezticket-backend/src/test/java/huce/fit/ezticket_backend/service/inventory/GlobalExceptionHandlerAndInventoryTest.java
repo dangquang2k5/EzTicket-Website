@@ -457,6 +457,7 @@ class GlobalExceptionHandlerAndInventoryTest {
         ResultSet rs = mock(ResultSet.class);
         when(rs.next()).thenReturn(true, true, true, false);
         when(rs.getLong("showing_id")).thenReturn(100L, 101L, 102L);
+        when(rs.getLong("event_id")).thenReturn(2L);
         when(rs.getTimestamp("start_time")).thenReturn(
                 Timestamp.valueOf(NOW.plusDays(1)),
                 Timestamp.valueOf(NOW.plusDays(2)),
@@ -492,9 +493,24 @@ class GlobalExceptionHandlerAndInventoryTest {
     }
 
     @Test
+    void listEvents_multipleEvents_readsAllInventoryInOneQuery() {
+        var service = new InventoryQueryService(eventRepository, jdbcTemplate, CLOCK);
+        var category = Category.builder().id(4L).name("Music").slug("music").build();
+        var first = Event.builder().id(9L).category(category).status(EventStatus.OPEN).build();
+        var second = Event.builder().id(2L).category(category).status(EventStatus.OPEN).build();
+        when(eventRepository.findPublicEvents(NOW, PageRequest.of(0, 12))).thenReturn(List.of(first, second));
+        when(jdbcTemplate.query(anyString(), any(ResultSetExtractor.class), any(), eq(9L), eq(2L)))
+                .thenReturn(java.util.Map.of());
+
+        assertThat(service.listEvents(0, 12)).extracting(PublicEventResponse::id).containsExactly(9L, 2L);
+        verify(jdbcTemplate).query(anyString(), any(ResultSetExtractor.class), any(), eq(9L), eq(2L));
+        org.mockito.Mockito.verifyNoMoreInteractions(jdbcTemplate);
+    }
+
+    @Test
     void eventBySlug_publicEvent_returnsEvent() throws Exception {
         when(jdbcTemplate.query(anyString(), any(ResultSetExtractor.class), any(), eq(2L)))
-                .thenReturn(List.of());
+                .thenReturn(java.util.Map.of());
         InventoryQueryService service = new InventoryQueryService(eventRepository, jdbcTemplate, CLOCK);
         Event open = Event.builder()
                 .id(2L)

@@ -152,7 +152,7 @@ class OpenApiIntegrationTest extends IntegrationTestSupport {
         var withoutBearer = Set.of(
                 "post /api/auth/register", "post /api/auth/login", "post /api/auth/refresh",
                 "post /api/auth/logout", "post /api/auth/forgot-password", "post /api/auth/reset-password",
-                "get /api/categories", "get /api/categories/{id}", "get /api/events",
+                "get /api/categories", "get /api/categories/{id}", "get /api/events", "get /api/events/cards",
                 "get /api/events/by-slug/{slug}", "get /api/events/{id}/inventory", "get /api/events/{eventId}/showings",
                 "get /api/payments/config", "get /api/payments/payos/return", "post /api/payments/payos/webhook",
                 "get /api/payments/vnpay/ipn", "get /api/payments/vnpay/return");
