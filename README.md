@@ -14,9 +14,30 @@ Khi log hiển thị `Started EzticketBackendApplication`, mở [trang web](http
 
 ## Email xác nhận vé và đặt lại mật khẩu
 
-- **Thử trên máy**. Docker Compose của backend luôn dùng SMTP nội bộ. Đọc thư trong [Mailpit](http://localhost:8025). Khi chạy IntelliJ, backend đọc `ezticket-backend/.env`. Đặt `MAIL_PROVIDER=smtp` trong Run Configuration để dùng Mailpit nếu file này đang chọn Brevo. SMTP là mặc định.
-- **Gửi thật qua Brevo**. Chọn `MAIL_PROVIDER=brevo`, `MAIL_ENABLED=true`, `MAIL_FROM` là email đã xác minh, `MAIL_FROM_NAME=EzTicket` và `FRONTEND_URL` là URL giao diện nhận liên kết đặt lại mật khẩu. Đặt `BREVO_API_KEY` trong môi trường riêng của backend. Dùng API key có quyền giao dịch email, giữ khóa ngoài Git và frontend. Xem [biến mẫu](ezticket-backend/.env.example). Khởi động lại backend sau khi đổi cấu hình.
-- **Kiểm tra**. Dùng tài khoản thử đang hoạt động để yêu cầu đặt lại mật khẩu. Xác nhận đơn miễn phí rồi kiểm tra PDF và thử gửi lại từ quản trị đơn hàng. Đối chiếu hộp thư và nhật ký giao dịch của Brevo. HTTP 201 từ Brevo chỉ xác nhận đã nhận yêu cầu gửi.
+### Gmail API trên Render
+
+Trong Environment của backend, chọn các giá trị dưới đây. Điền bốn biến GMAIL bằng thông tin riêng của tài khoản đã cấp quyền. Không đưa token, client secret hay file JSON vào Git, frontend hoặc ảnh chụp.
+
+```dotenv
+MAIL_ENABLED=true
+MAIL_PROVIDER=gmail
+MAIL_FROM_NAME=EzTicket
+FRONTEND_URL=https://ez-ticket-website.vercel.app
+GMAIL_CLIENT_ID=
+GMAIL_CLIENT_SECRET=
+GMAIL_REFRESH_TOKEN=
+GMAIL_SENDER_EMAIL=
+```
+
+Bật Gmail API, dùng OAuth Client của EzTicket với quyền [gmail.send](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send), chế độ Offline. GMAIL_SENDER_EMAIL là tài khoản đã cấp quyền. Khi dùng OAuth Playground, chọn Use your own OAuth credentials. Không dùng mật khẩu Gmail, App Password hay access token thay refresh token. Gmail không dùng MAIL_FROM.
+
+Sau khi triển khai phiên bản hỗ trợ Gmail, lưu biến và khởi động lại. Kiểm tra thư đặt lại mật khẩu, PDF của đơn miễn phí và thao tác gửi lại của admin bằng tài khoản thử. Xem cả thư đã gửi và thư rác. Phản hồi thành công từ API quên mật khẩu không xác nhận thư đã đến.
+
+Khi OAuth ở External / Testing, [refresh token cho gmail.send hết hạn sau 7 ngày](https://developers.google.com/identity/protocols/oauth2#expiration). Nếu thấy Gmail OAuth HTTP 400, kiểm tra Client ID và secret, cấp quyền lại bằng cùng tài khoản và client, thay GMAIL_REFRESH_TOKEN rồi khởi động lại. Backend chỉ tự làm mới access token khi refresh token còn hiệu lực.
+
+### Các cấu hình khác
+
+- **Thử trên máy**. Docker Compose của backend luôn dùng SMTP nội bộ. Đọc thư trong [Mailpit](http://localhost:8025). Khi chạy IntelliJ, backend đọc `ezticket-backend/.env`. Đặt `MAIL_PROVIDER=smtp` trong Run Configuration để dùng Mailpit nếu file này đang chọn Gmail. SMTP là mặc định.
 - **Tạm dừng**. Đặt `MAIL_ENABLED=false` để ngừng gửi. API quên mật khẩu vẫn trả thông báo chung. Admin gửi lại nhận `503 MAIL_DISABLED`. Thanh toán, QR và PDF tiếp tục hoạt động. Khi bật lại, hệ thống không tự gửi bù.
 
 ## Làm việc cùng AI

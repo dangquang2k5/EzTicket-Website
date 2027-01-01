@@ -62,6 +62,10 @@ public class OrderExpiryService {
         this.bookingClock = bookingClock;
     }
 
+    public OrderRepository.DueWork dueWork() {
+        return orderRepository.findDueWork(LocalDateTime.now(bookingClock));
+    }
+
     @Transactional
     public int expireOverdueHolds() {
         return expireOverdue(LocalDateTime.now(bookingClock));

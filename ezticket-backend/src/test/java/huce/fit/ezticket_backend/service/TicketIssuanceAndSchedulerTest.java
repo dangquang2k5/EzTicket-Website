@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import huce.fit.ezticket_backend.entity.Ticket;
+import huce.fit.ezticket_backend.repository.OrderRepository;
 import huce.fit.ezticket_backend.event.OrderPaidEvent;
 import huce.fit.ezticket_backend.event.TicketIssuanceListener;
 import huce.fit.ezticket_backend.event.TicketsReadyEvent;
@@ -72,8 +73,21 @@ class TicketIssuanceAndSchedulerTest {
     }
 
     @Test
+    void idleScanSkipsBothWriteTransactions() {
+        var expiry = mock(OrderExpiryService.class);
+        when(expiry.dueWork()).thenReturn(mock(OrderRepository.DueWork.class));
+        new OrderExpiryScheduler(expiry).scan();
+        verify(expiry, never()).expireOverdueHolds();
+        verify(expiry, never()).syncPastShowingsAndEvents();
+    }
+
+    @Test
     void scan_scheduledRun_expiresHoldsAndSynchronizesPastEvents() {
         OrderExpiryService expiryService = mock(OrderExpiryService.class);
+        var due = mock(OrderRepository.DueWork.class);
+        when(expiryService.dueWork()).thenReturn(due);
+        when(due.getHolds()).thenReturn(true);
+        when(due.getSchedules()).thenReturn(true);
         OrderExpiryScheduler scheduler = new OrderExpiryScheduler(expiryService);
 
         scheduler.scan();

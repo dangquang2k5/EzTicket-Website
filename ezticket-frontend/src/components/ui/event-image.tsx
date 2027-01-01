@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
+import { catalogImage } from "@/lib/catalog-image";
 
 const DEFAULT_FALLBACK = "/event-placeholder.svg";
 
@@ -15,6 +16,8 @@ interface EventImageProps {
   sizes?: string;
   className?: string;
   priority?: boolean;
+  catalog?: boolean;
+  fetchPriority?: "low" | "auto" | "high";
 }
 
 /**
@@ -31,10 +34,13 @@ export function EventImage({
   sizes,
   className,
   priority = false,
+  catalog = false,
+  fetchPriority,
 }: EventImageProps) {
   const cleanSrc = src && src.trim() ? src.trim() : fallbackSrc;
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const resolvedSrc = failedSrc === cleanSrc ? fallbackSrc : cleanSrc;
+  const preview = catalog ? catalogImage(cleanSrc) : cleanSrc;
+  const [failed, setFailed] = useState<string | null>(null);
+  const resolvedSrc = failed === cleanSrc ? fallbackSrc : failed === preview ? cleanSrc : preview;
 
   return (
     <Image
@@ -45,11 +51,12 @@ export function EventImage({
       width={fill ? undefined : width}
       height={fill ? undefined : height}
       sizes={sizes}
-      priority={priority}
+      loading={priority ? "eager" : "lazy"}
+      fetchPriority={priority ? "high" : fetchPriority}
       className={className}
       onError={() => {
         if (resolvedSrc !== fallbackSrc) {
-          setFailedSrc(cleanSrc);
+          setFailed(resolvedSrc);
         }
       }}
     />

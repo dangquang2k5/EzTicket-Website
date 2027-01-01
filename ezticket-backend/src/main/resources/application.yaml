@@ -92,14 +92,6 @@ spring:
   mail:
     host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:1025}
-    username: ${MAIL_USERNAME:}
-    password: ${MAIL_PASSWORD:}
-    properties:
-      mail:
-        smtp:
-          auth: ${MAIL_SMTP_AUTH:false}
-          starttls:
-            enable: true
 # --- /SCRUM-28 ---
 
 # --- CẤU HÌNH JWT & BẢO MẬT ---
@@ -148,7 +140,11 @@ app:
     provider: ${MAIL_PROVIDER:smtp}
     from: ${MAIL_FROM:no-reply@ezticket.vn}
     from-name: ${MAIL_FROM_NAME:EzTicket}
-    brevo-api-key: ${BREVO_API_KEY:}
+    gmail:
+      client-id: ${GMAIL_CLIENT_ID:}
+      client-secret: ${GMAIL_CLIENT_SECRET:}
+      refresh-token: ${GMAIL_REFRESH_TOKEN:}
+      sender-email: ${GMAIL_SENDER_EMAIL:}
 
   # --- SCRUM-35: giu cho / thanh toan / don het han ---
   booking:

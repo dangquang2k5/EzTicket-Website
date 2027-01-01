@@ -1,5 +1,11 @@
 # Quy tắc nghiệp vụ
 
+Thẻ sự kiện hiển thị và sắp xếp theo suất gần nhất còn đặt được. Lọc tháng theo giờ Việt Nam, chỉ xét các suất còn đặt được trong tháng đó khi sự kiện vẫn bán vé. Giá khởi điểm và bộ lọc miễn phí khi đó cũng tính trong tháng đã chọn. Nếu toàn sự kiện không còn suất đặt được, dùng các suất tương lai chưa hủy để tra lịch, ưu tiên ngày gần nhất. Nếu tất cả đã qua, dùng suất cuối chưa hủy. Khi không có lịch hợp lệ, giữ ngày bao quát của sự kiện và không đưa vào bộ lọc tháng.
+
+Giá khởi điểm trên thẻ sự kiện tính trên mọi suất đang bán. Trang chi tiết tính riêng theo suất đã chọn. Loại các hạng đóng, đã bán hết hoặc đang được giữ hết. Bộ lọc “Vé miễn phí” chỉ nhận sự kiện còn vé giá 0. Khi không còn vé khả dụng, hiển thị dấu “—” ở giá khởi điểm. Khi chưa có hạng vé, hiển thị “Đang cập nhật”.
+
+Khi suất còn trong lịch bán và lượng khả dụng bằng 0, hiển thị “Tạm hết vé” nếu có vé đang giữ còn hạn, “Hết vé” nếu không còn vé giữ. Sự kiện chưa có hạng vé hiển thị “Chưa mở bán”. Không dùng riêng salesOpen để kết luận khách có thể mua vé.
+
 ## Tạo sự kiện
 
 - Khi tạo sự kiện ở trạng thái OPEN, mọi suất phải bắt đầu sau thời điểm hiện tại và phải có ít nhất một hạng vé có tên. DRAFT có thể lưu khi chưa có lịch và chưa có hạng vé. Khi chuyển sang OPEN, cần ít nhất một suất tương lai và một hạng vé. Giữ nguyên các suất đã qua của sự kiện nhiều suất.

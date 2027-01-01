@@ -1,10 +1,10 @@
 # Production profile: tat SQL console, tat seed mac dinh, bat buoc secret tu moi truong.
 spring:
-  mail:
-    properties:
-      mail:
-        smtp:
-          auth: ${MAIL_SMTP_AUTH:true}
+  datasource:
+    hikari:
+      minimum-idle: 1
+      maximum-pool-size: 6
+      idle-timeout: 120000
   jpa:
     show-sql: false
     properties:
@@ -12,6 +12,9 @@ spring:
         format_sql: false
 
 app:
+  redisson:
+    minimum-idle: 1
+    pool-size: 8
   seed:
     enabled: ${APP_SEED_ENABLED:false}
   cookie:

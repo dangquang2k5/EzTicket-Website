@@ -127,7 +127,7 @@ Phần này mô tả phương án Render và Vercel. Nhóm cần tài khoản d�
 |---|---|
 | `SPRING_PROFILES_ACTIVE` | `prod` |
 | `DEMO_PAYMENT_ENABLED` | `false`. Profile production chặn giả lập ngay cả khi cờ được bật nhầm. Nếu chưa cấu hình cổng thật, kiểm tra bằng vé miễn phí. |
-| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SMTP_AUTH` | Dùng cấu hình SMTP của nhà cung cấp. Với SMTP yêu cầu đăng nhập, đặt `MAIL_SMTP_AUTH=true`. |
+| `MAIL_PROVIDER=gmail` | Cấu hình OAuth cho backend theo [hướng dẫn](../README.md). Dùng smtp với Mailpit ở local. |
 | `PORT`, `SERVER_PORT` | Đặt cả hai là `8080` để khớp với Spring Boot. [Cấu hình cổng](https://render.com/docs/web-services#port-binding) |
 | `DB_URL` | Dạng `jdbc:postgresql://<host>/<database>?sslmode=require` theo thông tin kết nối Neon |
 | `DB_USERNAME`, `DB_PASSWORD` | Tài khoản database demo |

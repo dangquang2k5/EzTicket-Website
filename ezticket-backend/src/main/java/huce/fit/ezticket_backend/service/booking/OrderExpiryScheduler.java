@@ -13,7 +13,8 @@ public class OrderExpiryScheduler {
 
     @Scheduled(fixedDelayString = "${app.booking.expiry-scan-ms:30000}")
     public void scan() {
-        orderExpiryService.expireOverdueHolds();
-        orderExpiryService.syncPastShowingsAndEvents();
+        var due = orderExpiryService.dueWork();
+        if (due.getHolds()) orderExpiryService.expireOverdueHolds();
+        if (due.getSchedules()) orderExpiryService.syncPastShowingsAndEvents();
     }
 }
